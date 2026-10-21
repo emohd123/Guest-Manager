@@ -96,11 +96,11 @@ android {
 
     namespace 'com.eventshub.app'
     defaultConfig {
-        applicationId 'com.eventshub.app'
+        applicationId 'iticket.info'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "0.3.0"
+        versionCode 4
+        versionName "0.3.1"
     }
     signingConfigs {
         debug {
