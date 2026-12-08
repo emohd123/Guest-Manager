@@ -140,6 +140,7 @@ export async function startBenefitPayment(input: BenefitInitInput): Promise<Bene
       password: config.tranportalPassword,
       id: config.tranportalId,
       currencycode: BHD_CURRENCY_CODE,
+      cardType: "D",
       trackId: input.trackId,
       udf1: "",
       udf2: input.udf2 ?? "",
@@ -176,16 +177,21 @@ export async function startBenefitPayment(input: BenefitInitInput): Promise<Bene
     | undefined;
 
   if (String(first?.status) === "1" && typeof first?.result === "string") {
-    const separator = first.result.indexOf(":");
-    const paymentId = first.result.slice(0, separator).trim();
-    const pageUrl = first.result.slice(separator + 1).trim();
-    if (paymentId && pageUrl) {
+    const result = first.result.trim();
+    if (/^https?:\/\//i.test(result)) {
+      const paymentId = new URL(result).searchParams.get("PaymentID") ?? new URL(result).searchParams.get("paymentid") ?? "";
+      return { ok: true, paymentId, paymentUrl: result };
+    }
+    const separator = result.indexOf(":");
+    const paymentId = result.slice(0, separator).trim();
+    const pageUrl = result.slice(separator + 1).trim();
+    if (separator > 0 && paymentId && pageUrl) {
       const joiner = pageUrl.includes("?") ? "&" : "?";
       return { ok: true, paymentId, paymentUrl: `${pageUrl}${joiner}PaymentID=${encodeURIComponent(paymentId)}` };
     }
   }
 
-  console.error("[benefit] Payment init rejected:", { error: first?.error, errorText: first?.errorText });
+  console.error("[benefit] Payment init rejected:", { httpStatus: response.status, error: first?.error, errorText: first?.errorText, raw: text.slice(0, 500) });
   return {
     ok: false,
     error: first?.error ?? "INIT_FAILED",
