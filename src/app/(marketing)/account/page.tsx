@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/marketplace";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
+import { EventTicketCard, groupTicketsByEvent } from "@/components/account/event-ticket-groups";
 
 type AccountSummary = {
   profile: { email: string; name: string };
@@ -51,14 +52,7 @@ export default function AccountPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const upcomingTickets = useMemo(
-    () =>
-      (summary?.tickets ?? []).filter((ticket) => {
-        const startsAt = ticket.events?.starts_at;
-        return startsAt ? new Date(startsAt) >= new Date() : true;
-      }),
-    [summary?.tickets]
-  );
+  const upcomingGroups = useMemo(() => groupTicketsByEvent(summary?.tickets ?? []).upcoming, [summary?.tickets]);
 
   async function signOut() {
     await createClient().auth.signOut();
@@ -206,9 +200,9 @@ export default function AccountPage() {
 
         <section className="mt-12">
           <h2 className="text-2xl font-black">{tr("Upcoming tickets")}</h2>
-          <div className="mt-5 grid gap-4 lg:grid-cols-2">
-            {upcomingTickets.length > 0 ? (
-              upcomingTickets.map((ticket) => <TicketRow key={ticket.id} ticket={ticket} />)
+          <div className="mt-5 space-y-6">
+            {upcomingGroups.length > 0 ? (
+              upcomingGroups.map((group) => <EventTicketCard key={group.key} group={group} />)
             ) : (
               <EmptyPanel icon={Ticket} title={tr("No upcoming tickets")} body={tr("Buy or register for an event and tickets linked to this email will appear here.")} />
             )}

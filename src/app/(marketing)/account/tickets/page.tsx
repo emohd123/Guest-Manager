@@ -2,11 +2,11 @@
 
 import { usePublicCopy } from "@/lib/use-public-copy";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TicketRow } from "../page";
+import { EventTicketGroups, groupTicketsByEvent } from "@/components/account/event-ticket-groups";
 
 export default function TicketsPage() {
   const tr = usePublicCopy();
@@ -25,12 +25,50 @@ export default function TicketsPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const summary = useMemo(() => {
+    const { upcoming } = groupTicketsByEvent(tickets);
+    return { upcomingEvents: upcoming.length, upcomingTickets: upcoming.reduce((sum, group) => sum + group.tickets.length, 0) };
+  }, [tickets]);
+
   return (
-    <main className="min-h-screen bg-white px-4 py-28 text-slate-900 sm:px-6">
-      <div className="mx-auto max-w-4xl">
-        <Link href={tr.href("/account")} className="inline-flex items-center gap-2 text-sm font-black text-cyan-700"><ArrowLeft className="h-4 w-4" />  {tr("Back to account")}</Link>
-        <div className="mt-6 flex items-center gap-3"><Ticket className="h-7 w-7 text-cyan-600" /><div><p className="text-xs font-black uppercase tracking-[.24em] text-cyan-600">{tr("Buyer account")}</p><h1 className="text-4xl font-black">{tr("My tickets")}</h1></div></div>
-        {loading ? <p className="mt-8 text-slate-500">{tr("Loading your tickets…")}</p> : error ? <div className="mt-8"><p className="text-slate-600">{error}</p><Button asChild className="mt-5 rounded-full bg-slate-950 text-white"><Link href={tr.href("/account/login")}>{tr("Sign in")}</Link></Button></div> : tickets.length ? <div className="mt-8 space-y-5">{tickets.map((ticket) => <TicketRow key={ticket.id} ticket={ticket} />)}</div> : <div className="mt-8 rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">{tr("No tickets are linked to this account yet.")}</div>}
+    <main dir={tr.locale === "ar" ? "rtl" : "ltr"} className="min-h-screen bg-slate-50 px-4 pb-28 pt-24 text-slate-900 dark:bg-slate-950 dark:text-white sm:px-6 sm:pt-28">
+      <div className="mx-auto max-w-3xl">
+        <Link href={tr.href("/account")} className="inline-flex items-center gap-2 text-sm font-black text-cyan-700 dark:text-cyan-300">
+          <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+          {tr("Back to account")}
+        </Link>
+        <div className="mt-5 flex items-center gap-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950">
+            <Ticket className="h-6 w-6" />
+          </span>
+          <div>
+            <h1 className="text-3xl font-black tracking-tight sm:text-4xl">{tr("My tickets")}</h1>
+            {!loading && !error && tickets.length ? (
+              <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
+                {summary.upcomingTickets} {summary.upcomingTickets === 1 ? tr("ticket") : tr("tickets")} · {summary.upcomingEvents} {summary.upcomingEvents === 1 ? tr("upcoming event") : tr("upcoming events")}
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="mt-8 space-y-4" aria-busy="true" aria-label={tr("Loading your tickets…")}>
+            {[0, 1].map((key) => <div key={key} className="h-56 animate-pulse rounded-3xl bg-white dark:bg-slate-900" />)}
+          </div>
+        ) : error ? (
+          <div className="mt-8 rounded-3xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-slate-600 dark:text-slate-300">{tr(error)}</p>
+            <Button asChild className="mt-5 rounded-full bg-slate-950 text-white"><Link href={tr.href("/account/login")}>{tr("Sign in")}</Link></Button>
+          </div>
+        ) : tickets.length ? (
+          <div className="mt-8"><EventTicketGroups tickets={tickets} /></div>
+        ) : (
+          <div className="mt-8 rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500 dark:border-slate-700 dark:bg-slate-900">
+            <Ticket className="mx-auto h-8 w-8 text-slate-400" />
+            <p className="mt-3">{tr("No tickets are linked to this account yet.")}</p>
+            <Button asChild className="mt-5 rounded-full bg-slate-950 text-white"><Link href={tr.href("/events")}>{tr("Browse events")}</Link></Button>
+          </div>
+        )}
       </div>
     </main>
   );
