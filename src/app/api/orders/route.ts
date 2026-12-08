@@ -17,6 +17,10 @@ import {
   promotions,
 } from "@/server/db/schema";
 import { generateAndSendTicket } from "@/server/actions/generateAndSendTicket";
+import { createBenefitCheckout } from "@/server/payments/benefit-orders";
+import { isBenefitConfigured } from "@/lib/benefit";
+import { createMpgsCheckout } from "@/server/payments/mpgs-orders";
+import { isMpgsConfigured } from "@/lib/mpgs";
 import { createClient as createSupabaseServerClient } from "@/lib/supabase/server";
 import { bookSeatsIoObjects, readSeatsIoChartKey, readSeatsIoEventKey, readSeatsIoObjectInfos, readSeatsIoPricing, releaseSeatsIoObjects, seatsIoEventKeyFor } from "@/lib/seatsio";
 
@@ -64,6 +68,7 @@ export async function POST(request: NextRequest) {
       seatHoldToken,
       seatsIo,
       promoCode,
+      paymentMethod,
     } = body as {
       companySlug?: string;
       eventSlug?: string;
@@ -81,6 +86,7 @@ export async function POST(request: NextRequest) {
       seatHoldToken?: string;
       seatsIo?: boolean;
       promoCode?: string;
+      paymentMethod?: "card" | "benefit" | "mpgs";
     };
 
     const buyerName =
@@ -385,7 +391,82 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (subtotal > 0 && paymentMethod === "benefit") {
+      if (!isBenefitConfigured()) {
+        throw new CheckoutValidationError("BENEFIT payments are not available right now. Please pay by card.");
+      }
+      if (currencies[0] !== "BHD") {
+        throw new CheckoutValidationError("BENEFIT only accepts payments in Bahraini Dinar (BHD).");
+      }
+      try {
+        const { checkoutUrl } = await createBenefitCheckout({
+          origin: request.nextUrl.origin,
+          companyId: resolvedCompany.id,
+          eventId: event[0].id,
+          companySlug: companySlug ?? "",
+          eventSlug: eventSlug ?? event[0].slug ?? "",
+          eventTitle: event[0].title,
+          attendeeName: resolvedAttendeeName,
+          attendeeEmail: resolvedAttendeeEmail,
+          cartItems: normalizedCartItems,
+          seatHoldToken: seatHoldToken ?? null,
+          subtotal,
+          serviceFee: subtotal * 0.1,
+          discount: grossSubtotal - subtotal,
+          currency: currencies[0],
+          promoCode: appliedPromo?.code ?? "",
+          discountPercentage,
+        });
+        return NextResponse.json({ checkoutUrl });
+      } catch (benefitError) {
+        console.error("[orders] BENEFIT checkout failed:", benefitError);
+        return NextResponse.json(
+          { error: "BENEFIT payment could not be started. Please try again or pay by card.", code: "BENEFIT_INIT_FAILED" },
+          { status: 502 },
+        );
+      }
+    }
+
+    if (subtotal > 0 && paymentMethod === "mpgs") {
+      if (!isMpgsConfigured()) {
+        throw new CheckoutValidationError("Visa / Mastercard payments are not available right now. Please choose BENEFIT debit card.");
+      }
+      if (currencies[0] !== "BHD") {
+        throw new CheckoutValidationError("Card payments are only available in Bahraini Dinar (BHD).");
+      }
+      try {
+        const { checkoutUrl } = await createMpgsCheckout({
+          origin: request.nextUrl.origin,
+          companyId: resolvedCompany.id,
+          eventId: event[0].id,
+          companySlug: companySlug ?? "",
+          eventSlug: eventSlug ?? event[0].slug ?? "",
+          eventTitle: event[0].title,
+          attendeeName: resolvedAttendeeName,
+          attendeeEmail: resolvedAttendeeEmail,
+          cartItems: normalizedCartItems,
+          seatHoldToken: seatHoldToken ?? null,
+          subtotal,
+          serviceFee: subtotal * 0.1,
+          discount: grossSubtotal - subtotal,
+          currency: currencies[0],
+          promoCode: appliedPromo?.code ?? "",
+          discountPercentage,
+        });
+        return NextResponse.json({ checkoutUrl });
+      } catch (mpgsError) {
+        console.error("[orders] Card (MPGS) checkout failed:", mpgsError);
+        return NextResponse.json(
+          { error: "Card payment could not be started. Please try again or pay with BENEFIT.", code: "MPGS_INIT_FAILED" },
+          { status: 502 },
+        );
+      }
+    }
+
     if (subtotal > 0) {
+      if (!process.env.STRIPE_SECRET_KEY?.trim()) {
+        throw new CheckoutValidationError("Card payments aren't available right now. Please choose BENEFIT debit card.");
+      }
       const stripe = getStripeClient();
       const origin = request.nextUrl.origin;
       const serviceFee = subtotal * 0.1;

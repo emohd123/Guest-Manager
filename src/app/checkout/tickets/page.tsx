@@ -2,12 +2,14 @@
 
 import { usePublicCopy } from "@/lib/use-public-copy";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, CreditCard, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/marketplace";
+
+type PaymentMethod = "card" | "benefit" | "mpgs";
 
 type CartItem = {
   ticketTypeId: string;
@@ -42,6 +44,30 @@ function TicketCheckout() {
   const [promoCode, setPromoCode] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; percentage: number } | null>(null);
   const [promoLoading, setPromoLoading] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("benefit");
+  const [benefitEnabled, setBenefitEnabled] = useState(false);
+  const [stripeEnabled, setStripeEnabled] = useState(false);
+  const [mpgsEnabled, setMpgsEnabled] = useState(false);
+  const [paymentStatusLoaded, setPaymentStatusLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/payments/benefit/status")
+      .then((response) => (response.ok ? response.json() : { enabled: false, stripeEnabled: false, mpgsEnabled: false }))
+      .then((result: { enabled?: boolean; stripeEnabled?: boolean; mpgsEnabled?: boolean }) => {
+        if (!active) return;
+        setBenefitEnabled(Boolean(result.enabled));
+        setStripeEnabled(Boolean(result.stripeEnabled));
+        setMpgsEnabled(Boolean(result.mpgsEnabled));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setPaymentStatusLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const companySlug = searchParams.get("company") ?? "";
   const eventSlug = searchParams.get("event") ?? "";
   const selectedSeatIds = (searchParams.get("seats") ?? "").split(",").filter(Boolean);
@@ -68,6 +94,20 @@ function TicketCheckout() {
   const serviceFee = discountedSubtotal > 0 ? discountedSubtotal * 0.1 : 0;
   const total = discountedSubtotal + serviceFee;
   const totalTickets = cartItems.reduce((count, item) => count + item.quantity, 0);
+  const isBhd = currency.toUpperCase() === "BHD";
+  const showBenefit = benefitEnabled && total > 0 && isBhd;
+  const showMpgs = mpgsEnabled && total > 0 && isBhd;
+  // Visa / Mastercard (Mastercard Gateway) replaces the Stripe card option when it is configured.
+  const cardMethod: PaymentMethod | null = showMpgs ? "mpgs" : stripeEnabled ? "card" : null;
+  const availableMethods: PaymentMethod[] = [...(showBenefit ? ["benefit" as const] : []), ...(cardMethod ? [cardMethod] : [])];
+  const effectivePaymentMethod: PaymentMethod = availableMethods.includes(paymentMethod) ? paymentMethod : (availableMethods[0] ?? "card");
+  const showPaymentChoice = showBenefit || showMpgs;
+  const onlinePaymentUnavailable = paymentStatusLoaded && total > 0 && availableMethods.length === 0;
+  const paymentOptions = [
+    { value: "benefit", label: "BENEFIT debit card", hint: "Bahrain debit (ATM) cards" },
+    { value: "mpgs", label: "Visa / Mastercard", hint: "Credit and debit cards" },
+    { value: "card", label: "Credit card", hint: "Visa, Mastercard and others" },
+  ] as const;
 
   const applyPromo = async () => {
     if (!promoCode.trim()) return;
@@ -114,7 +154,7 @@ function TicketCheckout() {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "content-type": "application/json", ...(sessionData.session?.access_token ? { authorization: `Bearer ${sessionData.session.access_token}` } : {}) },
-        body: JSON.stringify({ companySlug, eventSlug, cartItems, selectedSeatIds, seatHoldToken, seatsIo, promoCode: appliedPromo?.code }),
+        body: JSON.stringify({ companySlug, eventSlug, cartItems, selectedSeatIds, seatHoldToken, seatsIo, promoCode: appliedPromo?.code, paymentMethod: effectivePaymentMethod }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? "Checkout failed");
@@ -163,6 +203,20 @@ function TicketCheckout() {
           {appliedPromo && <p className="mt-2 text-sm font-bold text-emerald-700">{tr.locale === "ar" ? `تم تطبيق خصم ${appliedPromo.percentage}٪.` : `${appliedPromo.percentage}% discount applied.`}</p>}
         </div>
         {subtotal === 0 && <p className="mt-5 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-5 w-5 shrink-0" />  {tr("Free tickets are added directly to your account.")}</p>}
+        {showPaymentChoice && (
+          <fieldset className="mt-5 rounded-xl border border-zinc-200 bg-white p-4">
+            <legend className="px-1 text-xs font-black uppercase tracking-wider text-zinc-600">{tr("Pay with")}</legend>
+            <div className={`mt-1 grid gap-2 ${availableMethods.length > 1 ? "sm:grid-cols-2" : ""}`}>
+              {paymentOptions.filter((option) => availableMethods.includes(option.value)).map((option) => (
+                <label key={option.value} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${effectivePaymentMethod === option.value ? "border-cyan-500 bg-cyan-50" : "border-zinc-200 hover:border-zinc-300"}`}>
+                  <input type="radio" name="paymentMethod" value={option.value} checked={effectivePaymentMethod === option.value} onChange={() => setPaymentMethod(option.value)} className="mt-1 accent-cyan-600" />
+                  <span><strong className="block text-zinc-950">{tr(option.label)}</strong><span className="text-zinc-500">{tr(option.hint)}</span></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {onlinePaymentUnavailable && <p role="status" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">{tr("Online payment isn't available yet.")}</p>}
         {checkoutError && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{tr(checkoutError)}</p>}
         <button type="button" disabled={submitting} onClick={submit} className="mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 px-5 font-black text-white shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"><CreditCard className="h-5 w-5" />{submitting ? tr("Processing…") : total === 0 ? tr("Get free tickets") : tr("Continue to secure payment")}</button>
       </section>
