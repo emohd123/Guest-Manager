@@ -1,4 +1,8 @@
 export const publicArabicCopy: Record<string, string> = {
+  "View tickets": "عرض التذاكر",
+  "Open event page": "صفحة الفعالية",
+  "Back to my tickets": "العودة إلى تذاكري",
+  "These tickets are not in your account.": "هذه التذاكر غير موجودة في حسابك.",
   "Upcoming events": "الفعاليات القادمة",
   "Past events": "الفعاليات السابقة",
   "Upcoming": "قادمة",

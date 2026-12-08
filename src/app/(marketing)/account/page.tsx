@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/marketplace";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
-import { EventTicketCard, groupTicketsByEvent } from "@/components/account/event-ticket-groups";
+import { EventSummaryCard, groupTicketsByEvent } from "@/components/account/event-ticket-groups";
 
 type AccountSummary = {
   profile: { email: string; name: string };
@@ -200,9 +200,9 @@ export default function AccountPage() {
 
         <section className="mt-12">
           <h2 className="text-2xl font-black">{tr("Upcoming tickets")}</h2>
-          <div className="mt-5 space-y-6">
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {upcomingGroups.length > 0 ? (
-              upcomingGroups.map((group) => <EventTicketCard key={group.key} group={group} />)
+              upcomingGroups.map((group) => <EventSummaryCard key={group.key} group={group} />)
             ) : (
               <EmptyPanel icon={Ticket} title={tr("No upcoming tickets")} body={tr("Buy or register for an event and tickets linked to this email will appear here.")} />
             )}
