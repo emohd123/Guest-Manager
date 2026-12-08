@@ -33,8 +33,9 @@ export function getParam(params: URLSearchParams, name: string) {
   return "";
 }
 
-export function benefitResultUrl(origin: string, outcome: BenefitOutcome) {
+export function benefitResultUrl(origin: string, outcome: BenefitOutcome, via?: "card") {
   const url = new URL("/checkout/benefit-result", origin);
+  if (via) url.searchParams.set("via", via);
   url.searchParams.set("status", outcome.status);
   url.searchParams.set("message", outcome.message);
   if (outcome.orderNumber) url.searchParams.set("order", outcome.orderNumber);

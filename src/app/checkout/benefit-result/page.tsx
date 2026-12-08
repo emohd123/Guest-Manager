@@ -12,6 +12,7 @@ function BenefitResult() {
   const orderNumber = searchParams.get("order");
   const company = searchParams.get("company");
   const event = searchParams.get("event");
+  const via = searchParams.get("via");
   const eventHref = company && event ? `/e/${company}/${event}#tickets` : "/";
 
   const paid = status === "paid";
@@ -30,7 +31,7 @@ function BenefitResult() {
         <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${tone}`}>
           <Icon className="h-7 w-7" />
         </div>
-        <p className="mt-5 text-xs font-black uppercase tracking-[.18em] text-cyan-700">BENEFIT payment</p>
+        <p className="mt-5 text-xs font-black uppercase tracking-[.18em] text-cyan-700">{via === "card" ? "Card payment" : "BENEFIT payment"}</p>
         <h1 className="mt-1 text-3xl font-black tracking-tight text-zinc-950">{title}</h1>
         <p className="mt-3 text-sm text-zinc-600">
           {paid ? "Your tickets are ready and have been emailed to you." : message}
