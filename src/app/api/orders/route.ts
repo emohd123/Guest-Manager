@@ -17,6 +17,8 @@ import {
   promotions,
 } from "@/server/db/schema";
 import { generateAndSendTicket } from "@/server/actions/generateAndSendTicket";
+import { createBenefitCheckout } from "@/server/payments/benefit-orders";
+import { isBenefitConfigured } from "@/lib/benefit";
 import { createClient as createSupabaseServerClient } from "@/lib/supabase/server";
 import { bookSeatsIoObjects, readSeatsIoChartKey, readSeatsIoEventKey, readSeatsIoObjectInfos, readSeatsIoPricing, releaseSeatsIoObjects, seatsIoEventKeyFor } from "@/lib/seatsio";
 
@@ -64,6 +66,7 @@ export async function POST(request: NextRequest) {
       seatHoldToken,
       seatsIo,
       promoCode,
+      paymentMethod,
     } = body as {
       companySlug?: string;
       eventSlug?: string;
@@ -81,6 +84,7 @@ export async function POST(request: NextRequest) {
       seatHoldToken?: string;
       seatsIo?: boolean;
       promoCode?: string;
+      paymentMethod?: "card" | "benefit";
     };
 
     const buyerName =
@@ -383,6 +387,42 @@ export async function POST(request: NextRequest) {
         { error: "Please checkout one currency at a time." },
         { status: 400 },
       );
+    }
+
+    if (subtotal > 0 && paymentMethod === "benefit") {
+      if (!isBenefitConfigured()) {
+        throw new CheckoutValidationError("BENEFIT payments are not available right now. Please pay by card.");
+      }
+      if (currencies[0] !== "BHD") {
+        throw new CheckoutValidationError("BENEFIT only accepts payments in Bahraini Dinar (BHD).");
+      }
+      try {
+        const { checkoutUrl } = await createBenefitCheckout({
+          origin: request.nextUrl.origin,
+          companyId: resolvedCompany.id,
+          eventId: event[0].id,
+          companySlug: companySlug ?? "",
+          eventSlug: eventSlug ?? event[0].slug ?? "",
+          eventTitle: event[0].title,
+          attendeeName: resolvedAttendeeName,
+          attendeeEmail: resolvedAttendeeEmail,
+          cartItems: normalizedCartItems,
+          seatHoldToken: seatHoldToken ?? null,
+          subtotal,
+          serviceFee: subtotal * 0.1,
+          discount: grossSubtotal - subtotal,
+          currency: currencies[0],
+          promoCode: appliedPromo?.code ?? "",
+          discountPercentage,
+        });
+        return NextResponse.json({ checkoutUrl });
+      } catch (benefitError) {
+        console.error("[orders] BENEFIT checkout failed:", benefitError);
+        return NextResponse.json(
+          { error: "BENEFIT payment could not be started. Please try again or pay by card.", code: "BENEFIT_INIT_FAILED" },
+          { status: 502 },
+        );
+      }
     }
 
     if (subtotal > 0) {

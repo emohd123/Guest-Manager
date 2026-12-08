@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, CreditCard, Ticket } from "lucide-react";
 import { toast } from "sonner";
@@ -38,6 +38,21 @@ function TicketCheckout() {
   const [promoCode, setPromoCode] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; percentage: number } | null>(null);
   const [promoLoading, setPromoLoading] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "benefit">("benefit");
+  const [benefitEnabled, setBenefitEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/payments/benefit/status")
+      .then((response) => (response.ok ? response.json() : { enabled: false }))
+      .then((result: { enabled?: boolean }) => {
+        if (active) setBenefitEnabled(Boolean(result.enabled));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
   const companySlug = searchParams.get("company") ?? "";
   const eventSlug = searchParams.get("event") ?? "";
   const selectedSeatIds = (searchParams.get("seats") ?? "").split(",").filter(Boolean);
@@ -64,6 +79,7 @@ function TicketCheckout() {
   const serviceFee = discountedSubtotal > 0 ? discountedSubtotal * 0.1 : 0;
   const total = discountedSubtotal + serviceFee;
   const totalTickets = cartItems.reduce((count, item) => count + item.quantity, 0);
+  const showBenefit = benefitEnabled && total > 0 && currency.toUpperCase() === "BHD";
 
   const applyPromo = async () => {
     if (!promoCode.trim()) return;
@@ -108,7 +124,7 @@ function TicketCheckout() {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "content-type": "application/json", ...(sessionData.session?.access_token ? { authorization: `Bearer ${sessionData.session.access_token}` } : {}) },
-        body: JSON.stringify({ companySlug, eventSlug, cartItems, selectedSeatIds, seatHoldToken, seatsIo, promoCode: appliedPromo?.code }),
+        body: JSON.stringify({ companySlug, eventSlug, cartItems, selectedSeatIds, seatHoldToken, seatsIo, promoCode: appliedPromo?.code, paymentMethod: showBenefit ? paymentMethod : "card" }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? "Checkout failed");
@@ -154,6 +170,22 @@ function TicketCheckout() {
           {appliedPromo && <p className="mt-2 text-sm font-bold text-emerald-700">{appliedPromo.percentage}% discount applied.</p>}
         </div>
         {subtotal === 0 && <p className="mt-5 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-5 w-5 shrink-0" /> Free tickets are added directly to your account.</p>}
+        {showBenefit && (
+          <fieldset className="mt-5 rounded-xl border border-zinc-200 bg-white p-4">
+            <legend className="px-1 text-xs font-black uppercase tracking-wider text-zinc-600">Pay with</legend>
+            <div className="mt-1 grid gap-2 sm:grid-cols-2">
+              {([
+                { value: "benefit", label: "BENEFIT debit card", hint: "Bahrain debit (ATM) cards" },
+                { value: "card", label: "Credit card", hint: "Visa, Mastercard and others" },
+              ] as const).map((option) => (
+                <label key={option.value} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${paymentMethod === option.value ? "border-cyan-500 bg-cyan-50" : "border-zinc-200 hover:border-zinc-300"}`}>
+                  <input type="radio" name="paymentMethod" value={option.value} checked={paymentMethod === option.value} onChange={() => setPaymentMethod(option.value)} className="mt-1 accent-cyan-600" />
+                  <span><strong className="block text-zinc-950">{option.label}</strong><span className="text-zinc-500">{option.hint}</span></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <button type="button" disabled={submitting} onClick={submit} className="mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 px-5 font-black text-white shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"><CreditCard className="h-5 w-5" />{submitting ? "Processing…" : total === 0 ? "Get free tickets" : "Continue to secure payment"}</button>
       </section>
     </main>
