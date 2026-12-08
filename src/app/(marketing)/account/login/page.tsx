@@ -5,9 +5,11 @@ import { usePublicCopy } from "@/lib/use-public-copy";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { BadgeCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { BrandWordmark } from "@/components/brand/brand-wordmark";
+import { AuthCard, AuthMessage, authInputClass, authPrimaryButtonClass } from "@/components/auth/auth-card";
+import { PasswordInput } from "@/components/auth/password-input";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,13 +19,14 @@ function BuyerLoginPageContent() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [nationality, setNationality] = useState("");
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup">(searchParams.get("mode") === "signup" ? "signup" : "login");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageTone, setMessageTone] = useState<"info" | "error" | "success">("info");
   const postLoginRedirect = tr.href(searchParams.get("redirectTo") || "/account");
 
   useEffect(() => {
@@ -40,10 +43,19 @@ function BuyerLoginPageContent() {
     });
   }, [searchParams]);
 
+  function showMessage(text: string, tone: "info" | "error" | "success" = "error") {
+    setMessage(text);
+    setMessageTone(tone);
+  }
+
   async function handleEmailAuth(event: React.FormEvent) {
     event.preventDefault();
-    setLoading(true);
     setMessage("");
+    if (mode === "signup" && password !== confirmPassword) {
+      showMessage(tr("The two passwords do not match."));
+      return;
+    }
+    setLoading(true);
     const supabase = createClient();
 
     const result =
@@ -59,18 +71,18 @@ function BuyerLoginPageContent() {
                 nationality,
                 role: "visitor",
               },
-              emailRedirectTo: `${window.location.origin}/auth/callback?redirectTo=/account`,
+              emailRedirectTo: `${window.location.origin}/auth/callback?redirectTo=${encodeURIComponent(postLoginRedirect)}`,
             },
           });
 
     if (result.error) {
-      setMessage(result.error.message);
+      showMessage(friendlyAuthError(result.error.message, tr));
       setLoading(false);
       return;
     }
 
     if (mode === "signup" && !result.data.session) {
-      setMessage("Check your email to confirm your account, then sign in here.");
+      showMessage(tr("Check your email to confirm your account, then sign in here."), "success");
       setLoading(false);
       return;
     }
@@ -100,7 +112,7 @@ function BuyerLoginPageContent() {
     setMessage("");
 
     if (isOutdatedAppWebView()) {
-      setMessage(
+      showMessage(
         tr("Please update the iTicket app from Google Play to sign in with Google or Facebook, or use your email below.")
       );
       setLoading(false);
@@ -116,7 +128,7 @@ function BuyerLoginPageContent() {
         options: { redirectTo: "eventshub://auth", skipBrowserRedirect: true },
       });
       if (error || !data?.url) {
-        setMessage(error?.message ?? tr("Could not start sign-in. Please try again."));
+        showMessage(error?.message ?? tr("Could not start sign-in. Please try again."));
         setLoading(false);
         return;
       }
@@ -131,7 +143,7 @@ function BuyerLoginPageContent() {
       },
     });
     if (error) {
-      setMessage(error.message);
+      showMessage(error.message);
       setLoading(false);
     }
   }
@@ -149,125 +161,190 @@ function BuyerLoginPageContent() {
       ? tr("Sign-in did not finish. Please try again.")
       : oauthError
     : "";
-  const displayMessage = message || oauthErrorMessage;
+  const passwordUpdated = searchParams.get("password_updated") === "1";
+  const displayMessage =
+    message || oauthErrorMessage || (passwordUpdated ? tr("Your password was changed. Sign in with your new password.") : "");
+  const displayTone = message ? messageTone : oauthErrorMessage ? "error" : "success";
+
+  const isSignup = mode === "signup";
+  const forgotHref = tr.href(email ? `/account/forgot-password?email=${encodeURIComponent(email)}` : "/account/forgot-password");
 
   return (
-    <div className="min-h-screen bg-white px-4 py-28 text-slate-900">
-      <div className="mx-auto max-w-md rounded-[2rem] border border-slate-200 bg-white p-7 shadow-2xl">
-        <Link href={tr.href("/")} className="mb-8 flex justify-center">
-          <BrandWordmark
-            className="gap-3"
-            markClassName="h-12 w-12"
-            textClassName="text-[2rem] text-slate-900"
-          />
-        </Link>
-        <h1 className="text-center text-3xl font-black">
-          {mode === "login" ? tr("Open your tickets") : tr("Create buyer account")}
-        </h1>
-        <p className="mt-3 text-center text-sm leading-6 text-slate-600">
-           {tr("Use the same email you used at checkout to see your orders, QR tickets, favorites, and event updates.")} </p>
+    <AuthCard
+      homeHref={tr.href("/")}
+      title={isSignup ? tr("Create buyer account") : tr("Open your tickets")}
+      subtitle={tr("Use the same email you used at checkout to see your orders, QR tickets, favorites, and event updates.")}
+    >
+      <div role="tablist" aria-label={tr("Account")} className="mt-6 grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-white/10">
+        {(["login", "signup"] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={mode === tab}
+            onClick={() => {
+              setMode(tab);
+              setMessage("");
+              setConfirmPassword("");
+            }}
+            className={cn(
+              "h-11 rounded-xl text-sm font-black transition-colors",
+              mode === tab
+                ? "bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white"
+                : "text-slate-500 hover:text-slate-900 dark:text-white/60 dark:hover:text-white"
+            )}
+          >
+            {tab === "login" ? tr("Sign in") : tr("Create account")}
+          </button>
+        ))}
+      </div>
 
+      <form onSubmit={handleEmailAuth} className="mt-6 space-y-4">
+        {isSignup ? (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="name">{tr("Full name")}</Label>
+              <Input id="name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required className={authInputClass} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="phone">{tr("Mobile number")}</Label>
+              <Input id="phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" required placeholder="+973..." className={authInputClass} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="nationality">{tr("Nationality")}</Label>
+              <Input id="nationality" value={nationality} onChange={(event) => setNationality(event.target.value)} autoComplete="country-name" required className={authInputClass} />
+            </div>
+          </>
+        ) : null}
+        <div className="space-y-2">
+          <Label htmlFor="email">{tr("Email")}</Label>
+          <Input
+            id="email"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            autoComplete="email"
+            placeholder="you@example.com"
+            required
+            className={authInputClass}
+          />
+        </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="password">{tr("Password")}</Label>
+            {!isSignup ? (
+              <Link href={forgotHref} className="text-sm font-bold text-blue-600 hover:underline dark:text-blue-400">
+                {tr("Forgot password?")}
+              </Link>
+            ) : null}
+          </div>
+          <PasswordInput
+            id="password"
+            value={password}
+            onChange={setPassword}
+            autoComplete={isSignup ? "new-password" : "current-password"}
+            minLength={6}
+            showLabel={tr("Show password")}
+            hideLabel={tr("Hide password")}
+          />
+          {isSignup ? (
+            <p className="text-xs text-slate-500 dark:text-white/50">{tr("At least 6 characters.")}</p>
+          ) : null}
+        </div>
+        {isSignup ? (
+          <div className="space-y-2">
+            <Label htmlFor="confirm-password">{tr("Confirm password")}</Label>
+            <PasswordInput
+              id="confirm-password"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+              autoComplete="new-password"
+              minLength={6}
+              showLabel={tr("Show password")}
+              hideLabel={tr("Hide password")}
+            />
+          </div>
+        ) : null}
+        {displayMessage ? <AuthMessage tone={displayTone}>{displayMessage}</AuthMessage> : null}
+        <Button type="submit" className={authPrimaryButtonClass} disabled={loading}>
+          {loading ? tr("Please wait...") : isSignup ? tr("Create account") : tr("Sign in")}
+        </Button>
+      </form>
+
+      <div className="my-6 flex items-center gap-3 text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-white/50">
+        <span className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
+        {tr("or")}
+        <span className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
+      </div>
+
+      <div className="space-y-3">
         <Button
           type="button"
           variant="outline"
-          className="mt-8 h-12 w-full rounded-2xl border-slate-200 bg-white text-black hover:bg-white/90"
+          className="h-12 w-full gap-3 rounded-2xl border-slate-200 bg-white text-base font-bold text-slate-900 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
           onClick={() => handleOAuth("google")}
           disabled={loading}
         >
-           {tr("Continue with Google")} </Button>
+          <GoogleIcon />
+          {tr("Continue with Google")}
+        </Button>
         <Button
           type="button"
-          variant="outline"
-          className="mt-3 h-12 w-full rounded-2xl border-slate-200 bg-[#1877F2] text-white hover:bg-[#166fe5]"
+          className="h-12 w-full gap-3 rounded-2xl bg-[#1877F2] text-base font-bold text-white hover:bg-[#166fe5]"
           onClick={() => handleOAuth("facebook")}
           disabled={loading}
         >
-           {tr("Continue with Facebook")} </Button>
+          <FacebookIcon />
+          {tr("Continue with Facebook")}
+        </Button>
+      </div>
 
+      <div className="mt-6 border-t border-slate-100 pt-5 text-center dark:border-white/10">
         <Link
           href={tr.href("/staff-access")}
-          className="mt-5 flex min-h-12 w-full items-center justify-center rounded-2xl border border-cyan-200 bg-cyan-50 px-4 text-sm font-black text-cyan-900 transition-colors hover:bg-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
+          className="inline-flex items-center gap-2 text-sm font-black text-cyan-800 hover:underline dark:text-cyan-300"
         >
-           {tr("Staff Access / Check-in")} </Link>
-        <p className="mt-2 text-center text-xs text-slate-500">
-           {tr("For event staff. Use the access code and PIN shared by the organiser.")} </p>
-
-        <div className="my-6 flex items-center gap-3 text-xs font-bold uppercase tracking-widest text-slate-500">
-          <span className="h-px flex-1 bg-slate-100" />
-           {tr("or")} <span className="h-px flex-1 bg-slate-100" />
-        </div>
-
-        <form onSubmit={handleEmailAuth} className="space-y-4">
-          {mode === "signup" ? (
-            <>
-              <div className="space-y-2">
-                <Label htmlFor="name">{tr("Full name")}</Label>
-                <Input id="name" value={name} onChange={(event) => setName(event.target.value)} required className="h-12 rounded-2xl border-slate-200 bg-slate-50 text-slate-900" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="phone">{tr("Mobile number")}</Label>
-                <Input id="phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} required placeholder="+973..." className="h-12 rounded-2xl border-slate-200 bg-slate-50 text-slate-900" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="nationality">{tr("Nationality")}</Label>
-                <Input id="nationality" value={nationality} onChange={(event) => setNationality(event.target.value)} required className="h-12 rounded-2xl border-slate-200 bg-slate-50 text-slate-900" />
-              </div>
-            </>
-          ) : null}
-          <div className="space-y-2">
-            <Label htmlFor="email">{tr("Email")}</Label>
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              className="h-12 rounded-2xl border-slate-200 bg-slate-50 text-slate-900"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">{tr("Password")}</Label>
-            <div className="relative">
-              <Input
-                id="password"
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                minLength={6}
-                required
-                className="h-12 rounded-2xl border-slate-200 bg-slate-50 pr-12 text-slate-900"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((value) => !value)}
-                aria-label={showPassword ? tr("Hide password") : tr("Show password")}
-                aria-pressed={showPassword}
-                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-slate-600 transition-colors hover:text-slate-900"
-              >
-                {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-              </button>
-            </div>
-          </div>
-          {displayMessage ? <p className="rounded-2xl bg-slate-100 p-3 text-sm text-slate-600">{displayMessage}</p> : null}
-          <Button
-            type="submit"
-            className="h-12 w-full rounded-2xl bg-gradient-to-r from-blue-600 to-violet-600 font-black text-slate-900 hover:opacity-95"
-            disabled={loading}
-          >
-            {loading ? tr("Please wait...") : mode === "login" ? tr("Sign in") : tr("Create account")}
-          </Button>
-        </form>
-
-        <button
-          type="button"
-          className="mt-6 w-full text-center text-sm font-bold text-blue-600"
-          onClick={() => setMode(mode === "login" ? "signup" : "login")}
-        >
-          {mode === "login" ? tr("New buyer? Create an account") : tr("Already have an account? Sign in")}
-        </button>
+          <BadgeCheck className="h-4 w-4" />
+          {tr("Staff Access / Check-in")}
+        </Link>
+        <p className="mt-1 text-xs text-slate-500 dark:text-white/50">
+          {tr("For event staff. Use the access code and PIN shared by the organiser.")}
+        </p>
       </div>
-    </div>
+    </AuthCard>
   );
+}
+
+function GoogleIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5">
+      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
+      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
+      <path fill="#FBBC05" d="M5.84 14.1A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.44.34-2.1V7.07H2.18A11 11 0 0 0 1 12c0 1.77.42 3.45 1.18 4.93l3.66-2.84z" />
+      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+    </svg>
+  );
+}
+
+function FacebookIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+      <path d="M24 12.07C24 5.41 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.5h-2.8V24C19.62 23.1 24 18.1 24 12.07z" />
+    </svg>
+  );
+}
+
+/** Turns Supabase's English error codes into short, friendly sentences. */
+function friendlyAuthError(raw: string, tr: (text: string) => string) {
+  const text = raw.toLowerCase();
+  if (text.includes("invalid login credentials")) return tr("Wrong email or password. Try again, or tap Forgot password?");
+  if (text.includes("email not confirmed")) return tr("Please confirm your email first. Check your inbox for the link we sent.");
+  if (text.includes("already registered") || text.includes("already been registered")) {
+    return tr("This email already has an account. Sign in instead, or reset your password.");
+  }
+  if (text.includes("rate limit") || text.includes("too many")) return tr("Too many attempts. Please wait a few minutes and try again.");
+  if (text.includes("password should be")) return tr("Password must be at least 6 characters.");
+  return raw;
 }
 
 export default function BuyerLoginPage() {

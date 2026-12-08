@@ -19,7 +19,12 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=auth_callback_error`);
+  // A reset link that was already used, expired, or opened in another browser
+  // lands on the reset page, which explains it and offers a new link.
+  if (redirectTo.startsWith("/account/reset-password")) {
+    return NextResponse.redirect(`${origin}/account/reset-password?expired=1`);
+  }
+  return NextResponse.redirect(`${origin}/account/login?error=auth_callback_error`);
 }
 
 function sanitizeRedirect(value: string | null) {
