@@ -44,15 +44,22 @@ function TicketCheckout() {
   const [promoLoading, setPromoLoading] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"card" | "benefit">("benefit");
   const [benefitEnabled, setBenefitEnabled] = useState(false);
+  const [stripeEnabled, setStripeEnabled] = useState(false);
+  const [paymentStatusLoaded, setPaymentStatusLoaded] = useState(false);
 
   useEffect(() => {
     let active = true;
     fetch("/api/payments/benefit/status")
-      .then((response) => (response.ok ? response.json() : { enabled: false }))
-      .then((result: { enabled?: boolean }) => {
-        if (active) setBenefitEnabled(Boolean(result.enabled));
+      .then((response) => (response.ok ? response.json() : { enabled: false, stripeEnabled: false }))
+      .then((result: { enabled?: boolean; stripeEnabled?: boolean }) => {
+        if (!active) return;
+        setBenefitEnabled(Boolean(result.enabled));
+        setStripeEnabled(Boolean(result.stripeEnabled));
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setPaymentStatusLoaded(true);
+      });
     return () => {
       active = false;
     };
@@ -84,6 +91,14 @@ function TicketCheckout() {
   const total = discountedSubtotal + serviceFee;
   const totalTickets = cartItems.reduce((count, item) => count + item.quantity, 0);
   const showBenefit = benefitEnabled && total > 0 && currency.toUpperCase() === "BHD";
+  // Card is only offered next to BENEFIT when Stripe is configured; otherwise BENEFIT is the only option.
+  const showCardOption = showBenefit && stripeEnabled;
+  const effectivePaymentMethod: "card" | "benefit" = showBenefit ? (showCardOption ? paymentMethod : "benefit") : "card";
+  const onlinePaymentUnavailable = paymentStatusLoaded && total > 0 && !showBenefit && !stripeEnabled;
+  const paymentOptions = [
+    { value: "benefit", label: "BENEFIT debit card", hint: "Bahrain debit (ATM) cards" },
+    { value: "card", label: "Credit card", hint: "Visa, Mastercard and others" },
+  ] as const;
 
   const applyPromo = async () => {
     if (!promoCode.trim()) return;
@@ -130,7 +145,7 @@ function TicketCheckout() {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "content-type": "application/json", ...(sessionData.session?.access_token ? { authorization: `Bearer ${sessionData.session.access_token}` } : {}) },
-        body: JSON.stringify({ companySlug, eventSlug, cartItems, selectedSeatIds, seatHoldToken, seatsIo, promoCode: appliedPromo?.code, paymentMethod: showBenefit ? paymentMethod : "card" }),
+        body: JSON.stringify({ companySlug, eventSlug, cartItems, selectedSeatIds, seatHoldToken, seatsIo, promoCode: appliedPromo?.code, paymentMethod: effectivePaymentMethod }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? "Checkout failed");
@@ -182,19 +197,17 @@ function TicketCheckout() {
         {showBenefit && (
           <fieldset className="mt-5 rounded-xl border border-zinc-200 bg-white p-4">
             <legend className="px-1 text-xs font-black uppercase tracking-wider text-zinc-600">{tr("Pay with")}</legend>
-            <div className="mt-1 grid gap-2 sm:grid-cols-2">
-              {([
-                { value: "benefit", label: "BENEFIT debit card", hint: "Bahrain debit (ATM) cards" },
-                { value: "card", label: "Credit card", hint: "Visa, Mastercard and others" },
-              ] as const).map((option) => (
-                <label key={option.value} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${paymentMethod === option.value ? "border-cyan-500 bg-cyan-50" : "border-zinc-200 hover:border-zinc-300"}`}>
-                  <input type="radio" name="paymentMethod" value={option.value} checked={paymentMethod === option.value} onChange={() => setPaymentMethod(option.value)} className="mt-1 accent-cyan-600" />
+            <div className={`mt-1 grid gap-2 ${showCardOption ? "sm:grid-cols-2" : ""}`}>
+              {paymentOptions.filter((option) => option.value === "benefit" || showCardOption).map((option) => (
+                <label key={option.value} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${effectivePaymentMethod === option.value ? "border-cyan-500 bg-cyan-50" : "border-zinc-200 hover:border-zinc-300"}`}>
+                  <input type="radio" name="paymentMethod" value={option.value} checked={effectivePaymentMethod === option.value} onChange={() => setPaymentMethod(option.value)} className="mt-1 accent-cyan-600" />
                   <span><strong className="block text-zinc-950">{tr(option.label)}</strong><span className="text-zinc-500">{tr(option.hint)}</span></span>
                 </label>
               ))}
             </div>
           </fieldset>
         )}
+        {onlinePaymentUnavailable && <p role="status" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">{tr("Online payment isn't available yet.")}</p>}
         {checkoutError && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{tr(checkoutError)}</p>}
         <button type="button" disabled={submitting} onClick={submit} className="mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 px-5 font-black text-white shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"><CreditCard className="h-5 w-5" />{submitting ? tr("Processing…") : total === 0 ? tr("Get free tickets") : tr("Continue to secure payment")}</button>
       </section>

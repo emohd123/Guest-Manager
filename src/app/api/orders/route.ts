@@ -426,6 +426,9 @@ export async function POST(request: NextRequest) {
     }
 
     if (subtotal > 0) {
+      if (!process.env.STRIPE_SECRET_KEY?.trim()) {
+        throw new CheckoutValidationError("Card payments aren't available right now. Please choose BENEFIT debit card.");
+      }
       const stripe = getStripeClient();
       const origin = request.nextUrl.origin;
       const serviceFee = subtotal * 0.1;
