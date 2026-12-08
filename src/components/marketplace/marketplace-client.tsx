@@ -431,26 +431,22 @@ export function MarketplaceClient({
       {/* Content sits directly on the light page. (A dark #050712 scrim used to
           live here for the old dark theme — it covered the whole content area.) */}
       <main className="relative z-10 mx-auto max-w-6xl bg-white px-4 py-7 dark:bg-slate-950 sm:px-8 sm:py-14 lg:px-12">
-        <section className="mb-7 sm:mb-12">
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-3">
-            <button
-              type="button"
+        <section aria-label={locale === "ar" ? "الفئات" : "Categories"} className="-mx-4 mb-7 sm:mx-0 sm:mb-12">
+          <div className="scrollbar-hide flex flex-nowrap gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:px-0 lg:justify-between lg:gap-2">
+            <CategoryBubble
+              label={locale === "ar" ? "الكل" : "All"}
+              icon="all"
+              active={!category}
               onClick={() => setCategory("")}
-              className={cn(chipBase, "col-span-2 w-full justify-center", !category ? "border-cyan-500 bg-cyan-500 text-white shadow-sm" : "border-slate-200 bg-white text-slate-700 hover:border-cyan-300 hover:bg-cyan-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800")}
-            >
-              {!category ? <BadgeCheck className="chip-check h-4 w-4" /> : null}
-              {copy.allCategories}
-            </button>
+            />
             {publicCategories.map((item) => (
-              <button
+              <CategoryBubble
                 key={item.slug}
-                type="button"
+                label={locale === "ar" ? item.labelAr : item.label}
+                icon={item.slug}
+                active={category === item.slug}
                 onClick={() => setCategory(item.slug)}
-                className={cn(chipBase, "w-full justify-center whitespace-nowrap sm:w-auto", category === item.slug ? "border-cyan-500 bg-cyan-500 text-white shadow-sm" : "border-slate-200 bg-white text-slate-700 hover:border-cyan-300 hover:bg-cyan-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800")}
-              >
-                {category === item.slug ? <BadgeCheck className="chip-check h-4 w-4" /> : null}
-                {locale === "ar" ? item.labelAr : item.label}
-              </button>
+              />
             ))}
           </div>
         </section>
@@ -746,6 +742,46 @@ function HeroFeature({
         </div>
       </div>
     </article>
+  );
+}
+
+const CATEGORY_ICONS = new Set(["all", "concerts", "comedy", "theatre", "sports", "nightlife", "dining", "family", "exhibitions", "workshops", "attractions", "conferences"]);
+
+/** Round 3D category icon with its label underneath, as in the iTicket app. */
+function CategoryBubble({
+  label,
+  icon,
+  active,
+  onClick,
+}: {
+  label: string;
+  icon: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className="group flex w-[4.75rem] shrink-0 flex-col items-center gap-2 text-center [-webkit-tap-highlight-color:transparent] focus:outline-none sm:w-[5.5rem]"
+    >
+      <span
+        className={cn(
+          "flex h-[3.75rem] w-[3.75rem] items-center justify-center rounded-full transition duration-200 group-active:scale-95 sm:h-[4.5rem] sm:w-[4.5rem]",
+          active
+            ? "bg-blue-600 shadow-[0_8px_20px_rgba(37,99,235,0.35)] ring-2 ring-sky-300 ring-offset-2 ring-offset-white dark:ring-offset-slate-950"
+            : "bg-[#e8eefc] group-hover:bg-[#dbe5fb] dark:bg-slate-800",
+        )}
+      >
+        {CATEGORY_ICONS.has(icon) ? (
+          <img src={`/assets/categories/${icon}.png`} alt="" width={128} height={128} loading="lazy" className="h-10 w-10 object-contain sm:h-12 sm:w-12" />
+        ) : (
+          <Ticket className={cn("h-6 w-6", active ? "text-white" : "text-blue-600")} />
+        )}
+      </span>
+      <span className={cn("line-clamp-1 text-sm font-bold", active ? "text-slate-950 dark:text-white" : "text-slate-600 dark:text-slate-300")}>{label}</span>
+    </button>
   );
 }
 
