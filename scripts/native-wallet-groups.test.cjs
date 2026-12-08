@@ -32,41 +32,48 @@ test('empty and frozen offline data are supported without mutation', () => {
   assert.equal(groupWalletTickets(input)[0].tickets[0].id, 'a');
 });
 
-test('wallet UI collapses each event and reveals all individual QR tickets on demand', () => {
+test('upcoming events come first, soonest first, then past events, newest first', () => {
+  const { sortWalletGroups, walletGroupEnded } = exportsObject;
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  const group = (id, starts_at, ends_at) => ({ key: id, event: starts_at ? { id, title: id, starts_at, ends_at } : null, tickets: [] });
+  const sorted = sortWalletGroups([group('old', '2026-01-01T10:00:00Z'), group('none'), group('later', '2027-03-01T10:00:00Z'), group('recent', '2026-11-01T10:00:00Z'), group('soon', '2026-12-20T10:00:00Z'), group('running', '2026-12-08T10:00:00Z', '2026-12-08T22:00:00Z')], now);
+  assert.deepEqual(sorted.map(g => g.key), ['running', 'soon', 'later', 'recent', 'old', 'none']);
+  assert.equal(walletGroupEnded(group('recent', '2026-11-01T10:00:00Z'), now), true);
+  assert.equal(walletGroupEnded(group('running', '2026-12-08T10:00:00Z', '2026-12-08T22:00:00Z'), now), false);
+});
+
+test('wallet shows one card per event; tapping opens only that event\'s QR tickets with a way back', () => {
   const React = require('react');
   const vm = require('node:vm');
-  const fixture = [ticket('a', { ...event('one'), ends_at: '2099-12-31' }), ticket('b', event('two')), ticket('c', event('one'))];
-  let groupMode = false;
-  let expanded = false;
-  const hooks = { ...React, useState: value => groupMode ? [expanded, next => { expanded = typeof next === 'function' ? next(expanded) : next; }] : [Array.isArray(value) ? fixture : value, () => {}], useRef: value => ({ current: value }), useCallback: fn => fn, useEffect() {} };
+  const fixture = [ticket('a', { ...event('one'), starts_at: '2099-12-01', ends_at: '2099-12-31' }), ticket('b', { ...event('two'), starts_at: '2099-11-01' }), ticket('c', { ...event('one'), starts_at: '2099-12-01', ends_at: '2099-12-31' })];
+  let openEvent = null;
+  const hooks = { ...React, useState: value => value === null ? [openEvent, next => { openEvent = next; }] : [Array.isArray(value) ? fixture : value, () => {}], useRef: value => ({ current: value }), useCallback: fn => fn, useEffect() {} };
   const imports = {
     react: hooks, 'react/jsx-runtime': require('react/jsx-runtime'),
-    'react-native': { ActivityIndicator: 'Loading', Image: 'Image', ScrollView: 'Scroll', View: 'View' },
+    'react-native': { ActivityIndicator: 'Loading', BackHandler: { addEventListener: () => ({ remove() {} }) }, Image: 'Image', Pressable: 'Pressable', ScrollView: 'Scroll', View: 'View' },
+    '@expo/vector-icons/Feather': 'Icon',
     '../ui/typography': { Text: 'Text' }, '../ui/BrandWordmark': { BrandWordmark: 'Brand' },
     '../api/nativeCustomer': {}, '../features/customerContext': { useCustomer: () => ({ ready: true, session: { userId: 'qa' } }) },
-    '../features/nativeMarketplace': { nativeEventDate: () => 'Date' }, '../features/walletGroups': { groupWalletTickets },
+    '../features/nativeMarketplace': { nativeEventDate: () => 'Date' }, '../features/walletGroups': exportsObject,
     '../storage/nativeWallet': {}, '../ui/QrCode': { QrCode: 'QR' },
     '../ui/native-kit': { direction: () => ({}), NativeButton: 'Button', NativeField: 'Field', useNativeStyles: () => ({}) },
     '../ui/NativePushSettings': { NativePushSettings: 'Push' },
     '../ui/AccountOverview': { AccountOverview: 'Overview' },
   };
   const output = {};
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync('mobile/src/screens/NativeAccountScreen.tsx', 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports: output, require: name => { if (!(name in imports)) throw Error(name); return imports[name]; }, Date });
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('mobile/src/screens/NativeAccountScreen.tsx', 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports: output, require: name => { if (!(name in imports)) throw Error('Unexpected import ' + name); return imports[name]; }, Date, Number, Error });
   const nodes = tree => !tree || typeof tree !== 'object' ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
-  const root = output.NativeAccountScreen({ locale: 'en', wallet: true });
+  const expand = tree => nodes(tree).flatMap(node => typeof node.type === 'function' ? [node, ...expand(node.type(node.props))] : [node]);
+  let root = output.NativeAccountScreen({ locale: 'en', wallet: true });
   const groups = nodes(root).filter(node => node.type?.name === 'WalletGroup');
-  assert.equal(groups.length, 2);
-  groupMode = true;
-  const render = () => groups[0].type(groups[0].props);
-  assert.equal(nodes(render()).filter(node => node.type?.name === 'WalletCard').length, 0);
-  const view = nodes(render()).find(node => node.props?.title === 'View tickets');
-  assert.equal(view.props.expanded, false);
-  view.props.onPress();
-  const cards = nodes(render()).filter(node => node.type?.name === 'WalletCard');
-  assert.equal(cards.length, 2);
-  const qr = nodes(cards[0].type(cards[0].props)).find(node => node.type === 'QR');
-  assert.equal(JSON.parse(qr.props.value).ticket, 'QR-a');
-  nodes(render()).find(node => node.props?.title === 'Hide tickets').props.onPress();
-  assert.equal(nodes(render()).filter(node => node.type?.name === 'WalletCard').length, 0);
-  assert.ok(nodes(groups[0].type({ ...groups[0].props, locale: 'ar' })).some(node => node.props?.title === 'عرض التذاكر'));
+  assert.deepEqual(groups.map(g => g.props.group.event.id), ['two', 'one']);
+  assert.equal(expand(root).filter(node => node.type === 'QR').length, 0);
+  groups[1].props.onOpen();
+  assert.equal(openEvent, 'event:one');
+  root = output.NativeAccountScreen({ locale: 'en', wallet: true });
+  const qrs = expand(root).filter(node => node.type === 'QR');
+  assert.deepEqual(qrs.map(q => JSON.parse(q.props.value).ticket), ['QR-a', 'QR-c']);
+  const back = nodes(root.type(root.props)).find(node => node.type === 'Pressable');
+  back.props.onPress();
+  assert.equal(openEvent, null);
 });
