@@ -33,8 +33,8 @@ export function getParam(params: URLSearchParams, name: string) {
   return "";
 }
 
-export function benefitResultUrl(origin: string, outcome: BenefitOutcome, via?: "card") {
-  const url = new URL("/checkout/benefit-result", origin);
+export function benefitResultUrl(origin: string, outcome: BenefitOutcome, via?: "card", path = "/checkout/benefit-result") {
+  const url = new URL(path, origin);
   if (via) url.searchParams.set("via", via);
   url.searchParams.set("status", outcome.status);
   url.searchParams.set("message", outcome.message);
@@ -42,4 +42,13 @@ export function benefitResultUrl(origin: string, outcome: BenefitOutcome, via?: 
   if (outcome.companySlug) url.searchParams.set("company", outcome.companySlug);
   if (outcome.eventSlug) url.searchParams.set("event", outcome.eventSlug);
   return url.toString();
+}
+
+/**
+ * Where to send the customer after a merchant notification. BENEFIT forwards
+ * the browser there with a form POST, which a page cannot accept, so this
+ * points at a route that answers GET and POST with a redirect to the page.
+ */
+export function benefitDoneUrl(origin: string, outcome: BenefitOutcome) {
+  return benefitResultUrl(origin, outcome, undefined, "/api/payments/benefit/done");
 }

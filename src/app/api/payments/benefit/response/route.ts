@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { getBenefitConfig, parseBenefitTrandata } from "@/lib/benefit";
 import { completeBenefitPayment, failBenefitOrder, type BenefitOutcome } from "@/server/payments/benefit-orders";
-import { benefitResultUrl, getParam, readBenefitParams } from "../params";
+import { benefitDoneUrl, benefitResultUrl, getParam, readBenefitParams } from "../params";
 
 /**
  * BENEFIT "responseURL". The gateway sends the encrypted result here.
@@ -37,14 +37,13 @@ async function handle(request: NextRequest) {
     }
   }
 
-  const resultUrl = benefitResultUrl(origin, outcome);
   if (config?.merchantNotification && request.method === "POST") {
-    return new NextResponse(`REDIRECT=${resultUrl}`, {
+    return new NextResponse(`REDIRECT=${benefitDoneUrl(origin, outcome)}`, {
       status: 200,
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
     });
   }
-  return NextResponse.redirect(resultUrl, 303);
+  return NextResponse.redirect(benefitResultUrl(origin, outcome), 303);
 }
 
 export const POST = handle;
