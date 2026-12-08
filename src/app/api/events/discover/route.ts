@@ -22,6 +22,7 @@ type EventRow = {
   timezone: string | null;
   registration_enabled: boolean | null;
   settings: unknown;
+  event_type: "single" | "recurring" | "multi_day" | "session" | "conference";
 };
 
 type CompanyRow = { id: string; name: string; slug: string };
@@ -95,8 +96,9 @@ export async function GET(request: NextRequest) {
 
     const { data: eventsData, error: eventsError } = await supabase
       .from("events")
-      .select("id,company_id,category_id,venue_id,title,slug,short_description,description,cover_image_url,starts_at,ends_at,timezone,registration_enabled,settings")
+      .select("id,company_id,category_id,venue_id,title,slug,short_description,description,cover_image_url,starts_at,ends_at,timezone,registration_enabled,settings,event_type")
       .eq("status", "published")
+      .neq("event_type", "conference")
       .is("deleted_at", null)
       .or(`ends_at.gte.${now},and(ends_at.is.null,starts_at.gte.${now})`)
       .order("starts_at", { ascending: true })
@@ -171,7 +173,7 @@ export async function GET(request: NextRequest) {
           category?.slug ??
           null;
         const tickets = ticketsByEvent.get(event.id) ?? [];
-        const prices = tickets.map((ticket) => ticket.price ?? 0);
+        const prices = tickets.map((ticket) => publicPage.isPaidEvent === false ? 0 : (ticket.price ?? 0));
         const minPrice = prices.length > 0 ? Math.min(...prices) : null;
         const currency = tickets.find((ticket) => ticket.currency)?.currency ?? "BHD";
         const availableTickets = tickets.filter((ticket) => {
@@ -213,7 +215,7 @@ export async function GET(request: NextRequest) {
             id: ticket.id,
             name: ticket.name,
             description: ticket.description,
-            price: ticket.price ?? 0,
+            price: publicPage.isPaidEvent === false ? 0 : (ticket.price ?? 0),
             currency: ticket.currency ?? currency,
             quantityTotal: ticket.quantity_total,
             quantitySold: ticket.quantity_sold,

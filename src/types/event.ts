@@ -1,4 +1,9 @@
 export interface DesignSettings {
+  localized?: {
+    title?: { en: string; ar: string };
+    shortDescription?: { en: string; ar: string };
+    description?: { en: string; ar: string };
+  };
   logoUrl?: string;
   primaryColor?: string;
   backgroundColor?: string;
@@ -61,7 +66,9 @@ export type EventResource = {
   id: string;
   title: string;
   url: string;
-  fileType?: "PDF" | "PPTX" | "DOCX" | "LINK";
+  fileType?: "PDF" | "PPTX" | "DOCX" | "XLSX" | "IMAGE" | "LINK";
+  uploadedBy?: string;
+  sessionId?: string;
 };
 
 export type EventSessionStatus = "upcoming" | "live" | "completed";
@@ -84,11 +91,24 @@ export type EventSessionRecord = {
   liveStreamUrl?: string;
   liveStreamLabel?: string;
   liveNow?: boolean;
+  /** A private code shared with the session speaker to review attendee questions. */
+  speakerAccessCode?: string;
   sortOrder: number;
   viewCount?: number;
   saveCount?: number;
   planCount?: number;
   liveOpenCount?: number;
+};
+
+export type EventSessionQuestion = {
+  id: string;
+  eventId: string;
+  sessionId: string;
+  attendeeGuestId: string;
+  attendeeName: string;
+  body: string;
+  createdAt: string;
+  status: "open" | "answered";
 };
 
 export type EventNetworkingTaxonomy = {

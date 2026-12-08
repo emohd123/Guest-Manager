@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { trpc } from "@/lib/trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +49,8 @@ import {
 import { toast } from "sonner";
 import { TIMEZONE_OPTIONS } from "@/lib/timezones";
 import { eventCategories } from "@/lib/marketplace";
+import { BilingualEventFields } from "@/components/dashboard/bilingual-event-fields";
+import { bilingualEventDetailsSchema, readBilingualEventDetails, type EventDetailKey } from "@/lib/event-details";
 
 function formatDateTimeLocal(dateStr: string): string {
   const d = new Date(dateStr);
@@ -63,6 +65,8 @@ export default function EventSettingsPage({
 }) {
   const { eventId } = use(params);
   const router = useRouter();
+  const pathname = usePathname();
+  const isPrivateWorkspace = pathname.startsWith(`/dashboard/private-events/${eventId}`);
   const { data: event, isLoading, refetch } = trpc.events.get.useQuery({ id: eventId });
   const { data: customerCompanies } = trpc.customerCompanies.list.useQuery();
   const { data: experience, refetch: refetchExperience } = trpc.eventExperience.get.useQuery({ eventId });
@@ -71,6 +75,10 @@ export default function EventSettingsPage({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [shortDescription, setShortDescription] = useState("");
+  const [titleAr, setTitleAr] = useState("");
+  const [shortDescriptionAr, setShortDescriptionAr] = useState("");
+  const [descriptionAr, setDescriptionAr] = useState("");
+  const [detailsErrors, setDetailsErrors] = useState<Partial<Record<EventDetailKey, string>>>({});
   const [eventType, setEventType] = useState<"single" | "recurring" | "multi_day" | "session" | "conference">("single");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
@@ -108,6 +116,11 @@ export default function EventSettingsPage({
 
   useEffect(() => {
     if (!event) return;
+    const bilingual = readBilingualEventDetails(event);
+    setTitleAr(bilingual.titleAr);
+    setShortDescriptionAr(bilingual.shortDescriptionAr);
+    setDescriptionAr(bilingual.descriptionAr);
+    setDetailsErrors({});
     setTitle(event.title);
     setDescription(event.description ?? "");
     setShortDescription(event.shortDescription ?? "");
@@ -185,7 +198,7 @@ export default function EventSettingsPage({
   const deleteEvent = trpc.events.delete.useMutation({
     onSuccess: () => {
       toast.success("Event deleted");
-      router.push("/dashboard/events");
+      router.push(isPrivateWorkspace ? "/dashboard/private-events" : "/dashboard/events");
     },
     onError: (err) => {
       toast.error(err.message);
@@ -195,7 +208,7 @@ export default function EventSettingsPage({
   const duplicateEvent = trpc.events.duplicate.useMutation({
     onSuccess: (newEvent) => {
       toast.success("Event duplicated");
-      router.push(`/dashboard/events/${newEvent.id}`);
+      router.push(newEvent.eventType === "conference" ? `/dashboard/private-events/${newEvent.id}` : `/dashboard/events/${newEvent.id}`);
     },
     onError: (err) => {
       toast.error(err.message);
@@ -223,7 +236,16 @@ export default function EventSettingsPage({
   });
 
   const handleSave = () => {
+    const details = bilingualEventDetailsSchema.safeParse({ title, titleAr, description, descriptionAr, shortDescription, shortDescriptionAr });
+    if (!details.success) {
+      setDetailsErrors(Object.fromEntries(details.error.issues.map((issue) => [issue.path[0], issue.message])));
+      toast.error("Complete all event details in English and Arabic before saving.");
+      document.getElementById(`edit-event-${details.error.issues[0]?.path[0]}`)?.focus();
+      return;
+    }
+    setDetailsErrors({});
     updateEvent.mutate({
+      bilingualDetails: details.data,
       id: eventId,
       title,
       description: description || undefined,
@@ -405,7 +427,26 @@ export default function EventSettingsPage({
         </CardContent>
       </Card>
 
-      <Card>
+      {event.eventType === "conference" && <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Smartphone className="h-5 w-5" />Private portal content</CardTitle>
+          <CardDescription>These notices, map link, and resources appear in the private attendee portal.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="space-y-2">
+            <Label htmlFor="conference-announcements">Conference notices</Label>
+            <Textarea id="conference-announcements" rows={6} value={announcementsCsv} onChange={(e) => setAnnouncementsCsv(e.target.value)} placeholder="Opening Ceremony :: Doors open at 8:30 AM" />
+            <p className="text-xs text-muted-foreground">One notice per line using `Title :: Message`.</p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2"><Label htmlFor="conference-map">Venue map URL</Label><Input id="conference-map" value={venueMapUrl} onChange={(e) => setVenueMapUrl(e.target.value)} placeholder="https://..." /></div>
+            <div className="space-y-2"><Label htmlFor="conference-resources">Conference resources</Label><Textarea id="conference-resources" rows={5} value={resourcesCsv} onChange={(e) => setResourcesCsv(e.target.value)} placeholder="Event programme | https://.../programme.pdf | PDF" /><p className="text-xs text-muted-foreground">One resource per line: Title | URL | PDF, PPTX, DOCX, or LINK.</p></div>
+          </div>
+          <div className="flex justify-end"><Button onClick={handleSaveExperience} disabled={updateExperience.isPending} className="gap-2"><Save className="h-4 w-4" />{updateExperience.isPending ? "Saving…" : "Save portal content"}</Button></div>
+        </CardContent>
+      </Card>}
+
+      {event.eventType !== "conference" && <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Building2 className="h-5 w-5" />
@@ -433,9 +474,9 @@ export default function EventSettingsPage({
             Save event changes after selecting a company. Customer accounts never receive access to other companies or unassigned events.
           </p>
         </CardContent>
-      </Card>
+      </Card>}
 
-      <Card>
+      {event.eventType !== "conference" && <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Smartphone className="h-5 w-5" />
@@ -492,7 +533,7 @@ export default function EventSettingsPage({
             </div>
           </div>
 
-          <div className="space-y-2">
+          {!isPrivateWorkspace && <div className="space-y-2">
             <Label htmlFor="networkingIntro">Networking Intro Text</Label>
             <Textarea
               id="networkingIntro"
@@ -501,7 +542,7 @@ export default function EventSettingsPage({
               rows={3}
               placeholder="Tell attendees how networking and smart matching work."
             />
-          </div>
+          </div>}
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
@@ -607,7 +648,7 @@ export default function EventSettingsPage({
             </Button>
           </div>
         </CardContent>
-      </Card>
+      </Card>}
 
       <Card>
         <CardHeader>
@@ -620,38 +661,13 @@ export default function EventSettingsPage({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="edit-title">Event Title</Label>
-            <Input
-              id="edit-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Event title"
-            />
-          </div>
+          <BilingualEventFields idPrefix="edit-event" value={{ title, titleAr, shortDescription, shortDescriptionAr, description, descriptionAr }} errors={detailsErrors} onChange={(key, value) => {
+            const setters = { title: setTitle, titleAr: setTitleAr, shortDescription: setShortDescription, shortDescriptionAr: setShortDescriptionAr, description: setDescription, descriptionAr: setDescriptionAr };
+            setters[key](value);
+            setDetailsErrors((current) => ({ ...current, [key]: undefined }));
+          }} />
 
-          <div className="space-y-2">
-            <Label htmlFor="edit-shortDescription">Short Description</Label>
-            <Input
-              id="edit-shortDescription"
-              value={shortDescription}
-              onChange={(e) => setShortDescription(e.target.value)}
-              placeholder="Brief summary shown in listings"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="edit-description">Full Description</Label>
-            <Textarea
-              id="edit-description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Detailed event description..."
-              rows={5}
-            />
-          </div>
-
-          <div className="space-y-2">
+          {event.eventType !== "conference" && <div className="space-y-2">
             <Label htmlFor="edit-category">Homepage Filter</Label>
             <Select value={categorySlug || "none"} onValueChange={(value) => setCategorySlug(value === "none" ? "" : value)}>
               <SelectTrigger id="edit-category">
@@ -669,11 +685,11 @@ export default function EventSettingsPage({
             <p className="text-xs text-muted-foreground">
               Choose the customer homepage filter where this event should appear.
             </p>
-          </div>
+          </div>}
 
           <div className="space-y-2">
             <Label htmlFor="edit-eventType">Event Type</Label>
-            <Select value={eventType} onValueChange={(v) => setEventType(v as typeof eventType)}>
+            {event.eventType === "conference" ? <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm font-medium">Private conference</div> : <Select value={eventType} onValueChange={(v) => setEventType(v as typeof eventType)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -684,10 +700,10 @@ export default function EventSettingsPage({
                 <SelectItem value="session">Session-Based</SelectItem>
                 <SelectItem value="conference">Conference</SelectItem>
               </SelectContent>
-            </Select>
+            </Select>}
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          {event.eventType !== "conference" && <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="venueMapUrl">Venue Floor Plan / Map URL</Label>
               <Input id="venueMapUrl" value={venueMapUrl} onChange={(e) => setVenueMapUrl(e.target.value)} placeholder="https://..." />
@@ -698,7 +714,7 @@ export default function EventSettingsPage({
               <Textarea id="resourcesCsv" rows={4} value={resourcesCsv} onChange={(e) => setResourcesCsv(e.target.value)} placeholder="Event programme | https://.../programme.pdf | PDF" />
               <p className="text-xs text-muted-foreground">One per line: Title | URL | PDF, PPTX, DOCX, or LINK.</p>
             </div>
-          </div>
+          </div>}
 
           {eventType === "conference" && (
             <div className="space-y-2 rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-4">
@@ -765,7 +781,7 @@ export default function EventSettingsPage({
             />
           </div>
 
-          <div className="flex items-center gap-3 rounded-lg border border-border p-4 bg-background/50">
+          {event.eventType !== "conference" && <div className="flex items-center gap-3 rounded-lg border border-border p-4 bg-background/50">
             <Checkbox
               id="edit-registrationEnabled"
               checked={registrationEnabled}
@@ -779,7 +795,7 @@ export default function EventSettingsPage({
                 Allow guests to register and purchase tickets online.
               </p>
             </div>
-          </div>
+          </div>}
 
           <div className="flex justify-end pt-2">
             <Button

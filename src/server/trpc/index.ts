@@ -1,5 +1,6 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import { createClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { getDb } from "@/server/db";
 import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -65,13 +66,18 @@ const t = initTRPC.context<Context>().create();
 export const router = t.router;
 export const publicProcedure = t.procedure;
 
-export const protectedProcedure = t.procedure.use(async ({ ctx, next, path, input }) => {
+export const protectedProcedure = t.procedure.use(async ({ ctx, next, path, input, type }) => {
   if (!ctx.userId || !ctx.companyId) {
     throw new TRPCError({
       code: "UNAUTHORIZED",
       message: "You must be logged in to perform this action",
     });
   }
+
+  // All dashboard mutations and reads run server-side after the caller has
+  // been verified above. This keeps the service key off the client while
+  // allowing the database to deny every direct browser-table request via RLS.
+  const privilegedSupabase = createSupabaseAdminClient();
 
   if (ctx.dashboardAccess === "limited" && input && typeof input === "object") {
     const candidate = input as Record<string, unknown>;
@@ -84,7 +90,7 @@ export const protectedProcedure = t.procedure.use(async ({ ctx, next, path, inpu
           : null;
     if (eventId) {
       try {
-        await assertEventAccess({ ...ctx, userId: ctx.userId, companyId: ctx.companyId }, eventId);
+        await assertEventAccess({ ...ctx, supabase: privilegedSupabase, userId: ctx.userId, companyId: ctx.companyId }, eventId);
       } catch (error) {
         await recordAudit({
           companyId: ctx.companyId,
@@ -100,7 +106,10 @@ export const protectedProcedure = t.procedure.use(async ({ ctx, next, path, inpu
     }
   }
 
-  if (ctx.dashboardAccess === "limited" && /\.(create|update|delete|duplicate|archive|remove|send|publish|cancel|upsert|add|revoke|assign|generate|import|export|checkin|scan|pair|invite)$/i.test(path)) {
+  // Check the operation type rather than its name: bulk imports and custom
+  // mutation names must obey the same read-only rule. Event scanning uses its
+  // separately authorised check-in API.
+  if (ctx.dashboardAccess === "limited" && type === "mutation") {
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "This customer account has read-only access",
@@ -110,6 +119,7 @@ export const protectedProcedure = t.procedure.use(async ({ ctx, next, path, inpu
   const result = await next({
     ctx: {
       ...ctx,
+      supabase: privilegedSupabase,
       userId: ctx.userId,
       companyId: ctx.companyId,
     },

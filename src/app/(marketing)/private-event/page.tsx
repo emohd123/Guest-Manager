@@ -1,81 +1,64 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import { ArrowRight, CalendarDays, KeyRound, ShieldCheck, UserRound } from "lucide-react";
+import { usePublicCopy } from "@/lib/use-public-copy";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, CalendarDays, LockKeyhole, MapPin, ShieldCheck } from "lucide-react";
+
+type PrivateConference = { id: string; title: string; description: string; coverImageUrl: string | null; startsAt: string; venueName: string; accessConfigured: boolean; hasEnded?: boolean };
+
+function formatConferenceDate(value: string, locale = "en") {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return locale === "ar" ? "يحدد التاريخ لاحقاً" : "Date to be confirmed";
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-BH" : "en-BH", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
 
 export default function PrivateEventPage() {
-  const [username, setUsername] = useState("");
-  const [eventCode, setEventCode] = useState("");
-  const [error, setError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const tr = usePublicCopy();
+  const [conferences, setConferences] = useState<PrivateConference[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setIsSubmitting(true);
-
-    try {
-      const response = await fetch("/api/private-events/access", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, eventCode }),
-      });
-      const payload = (await response.json()) as { portalUrl?: string; error?: string };
-
-      if (!response.ok || !payload.portalUrl) {
-        setError(payload.error ?? "We could not open this private event.");
-        return;
-      }
-
-      window.location.assign(payload.portalUrl);
-    } catch {
-      setError("We could not connect right now. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/private-events/list", { signal: controller.signal })
+      .then(async (response) => response.ok ? (await response.json()) as { conferences?: PrivateConference[] } : { conferences: [] })
+      .then((payload) => setConferences(payload.conferences ?? []))
+      .catch(() => undefined)
+      .finally(() => setIsLoading(false));
+    return () => controller.abort();
+  }, []);
 
   return (
-    <div className="min-h-screen bg-[#080808] px-4 py-16 text-white sm:px-6 sm:py-24">
-      <div className="mx-auto grid max-w-5xl overflow-hidden rounded-[2rem] border border-white/10 bg-[#11131a] shadow-2xl lg:grid-cols-[1.05fr_0.95fr]">
-        <section className="relative overflow-hidden border-b border-white/10 bg-[radial-gradient(circle_at_top_left,_rgba(34,211,238,0.2),_transparent_45%),linear-gradient(145deg,#15182a,#080808)] p-8 sm:p-12 lg:border-b-0 lg:border-r">
-          <div className="absolute -right-24 -top-24 h-64 w-64 rounded-full bg-cyan-300/10 blur-3xl" />
-          <div className="relative">
-            <span className="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.18em] text-cyan-200">
-              <ShieldCheck className="h-4 w-4" /> Private access
-            </span>
-            <h1 className="mt-7 text-4xl font-black tracking-tight sm:text-5xl">Your conference, ready when you are.</h1>
-            <p className="mt-5 max-w-md text-base leading-7 text-slate-300">
-              Enter the username and event code shared by your organizer to open your private conference portal.
-            </p>
-            <div className="mt-10 space-y-4 text-sm text-slate-300">
-              <p className="flex items-center gap-3"><CalendarDays className="h-5 w-5 text-cyan-300" /> Conference programme, sessions, venue and event information</p>
-              <p className="flex items-center gap-3"><KeyRound className="h-5 w-5 text-cyan-300" /> A private code supplied directly by your organizer</p>
-            </div>
+    <main className="min-h-screen bg-slate-50 px-4 py-16 text-slate-900 dark:bg-[#080b12] dark:text-white sm:px-6 sm:py-20">
+      <section className="mx-auto max-w-6xl overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl shadow-slate-200/70 dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/25">
+        <div className="relative overflow-hidden bg-[radial-gradient(circle_at_20%_0%,rgba(34,211,238,0.25),transparent_37%),linear-gradient(135deg,#13263b,#090c14_66%,#151222)] px-6 py-10 text-white sm:px-10 sm:py-14">
+          <div className="absolute -right-20 -top-16 h-64 w-64 rounded-full bg-cyan-300/15 blur-3xl" />
+          <div className="relative max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-cyan-200/30 bg-cyan-300/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.18em] text-cyan-100"><ShieldCheck className="h-4 w-4" />  {tr("Private conferences")}</span>
+            <h1 className="mt-5 text-3xl font-black tracking-tight sm:text-5xl">{tr("Your private event space")}</h1>
+            <p className="mt-4 max-w-xl text-base leading-7 text-slate-200 sm:text-lg">{tr("Choose your conference first. Its access page will securely ask for the attendee name and code supplied by that organiser.")}</p>
           </div>
-        </section>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4 dark:border-white/10 sm:px-10">
+          <p className="text-sm text-slate-600 dark:text-slate-300"><span className="font-bold text-slate-900 dark:text-white">{tr("Private access")}</span>  {tr("is kept separate for every conference.")}</p>
+          <span className="rounded-full bg-cyan-50 px-3 py-1.5 text-sm font-bold text-cyan-800 dark:bg-cyan-300/10 dark:text-cyan-100">{conferences.length}  {tr("available")}</span>
+        </div>
+      </section>
 
-        <section className="p-8 sm:p-12">
-          <h2 className="text-2xl font-black">Enter private event</h2>
-          <p className="mt-2 text-sm text-slate-400">Your details are used only to personalize this session on this device.</p>
-
-          <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
-            <label className="block">
-              <span className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-200"><UserRound className="h-4 w-4 text-cyan-300" /> Username</span>
-              <input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Enter the name on your registration" autoComplete="name" required minLength={2} className="h-12 w-full rounded-xl border border-white/10 bg-white/[0.06] px-4 text-white outline-none placeholder:text-slate-500 focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/20" />
-            </label>
-            <label className="block">
-              <span className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-200"><KeyRound className="h-4 w-4 text-cyan-300" /> Event code</span>
-              <input value={eventCode} onChange={(event) => setEventCode(event.target.value.toUpperCase())} placeholder="e.g. CONF2026" autoCapitalize="characters" autoComplete="off" required minLength={4} maxLength={10} className="h-12 w-full rounded-xl border border-white/10 bg-white/[0.06] px-4 font-mono tracking-[0.18em] text-white outline-none placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-500 focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/20" />
-            </label>
-            {error && <p role="alert" className="rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-3 text-sm font-medium text-rose-200">{error}</p>}
-            <button type="submit" disabled={isSubmitting} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 px-5 font-black text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-60">
-              {isSubmitting ? "Verifying access..." : "Open conference"}<ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-          <p className="mt-6 text-center text-xs text-slate-500">Need a code? Please contact your event organizer.</p>
-        </section>
-      </div>
-    </div>
+      <section className="mx-auto mt-10 max-w-6xl">
+        <div className="flex items-end justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-700 dark:text-cyan-300">{tr("Choose a conference")}</p><h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">{tr("Available private events")}</h2></div></div>
+        {isLoading ? <div className="mt-6 grid gap-5 md:grid-cols-2"><div className="h-80 animate-pulse rounded-3xl bg-slate-200 dark:bg-white/10" /><div className="h-80 animate-pulse rounded-3xl bg-slate-200 dark:bg-white/10" /></div> : conferences.length > 0 ? (
+          <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {conferences.map((conference) => (
+              <article key={conference.id} className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-200/60 transition hover:-translate-y-1 hover:shadow-xl dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/20">
+                <div className="relative h-44 bg-slate-900 bg-cover bg-center" style={conference.coverImageUrl ? { backgroundImage: `linear-gradient(180deg, rgba(8,8,8,0.02), rgba(8,8,8,0.65)), url(${conference.coverImageUrl})` } : undefined}><div className="absolute inset-x-0 bottom-0 p-4"><span className="inline-flex items-center gap-2 rounded-full bg-black/45 px-3 py-1.5 text-xs font-bold text-white backdrop-blur"><LockKeyhole className="h-3.5 w-3.5 text-cyan-200" />  {tr("Private event")}</span></div></div>
+                <div className="p-5"><p className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-200"><CalendarDays className="h-4 w-4" /> {formatConferenceDate(conference.startsAt, tr.locale)}</p><h3 className="mt-3 text-xl font-black leading-tight">{conference.title}</h3><p className="mt-2 line-clamp-2 min-h-12 text-sm leading-6 text-slate-600 dark:text-slate-300">{conference.description}</p><p className="mt-4 flex min-h-5 items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><MapPin className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" /> <span className="truncate">{conference.venueName}</span></p>{conference.accessConfigured && !conference.hasEnded ? <Link href={tr.href(`/private-event/access/${conference.id}`)} className="mt-6 flex h-11 items-center justify-center gap-2 rounded-xl bg-cyan-300 px-4 text-sm font-black text-slate-950 transition hover:bg-cyan-200">{tr("Open access page")} <ArrowRight className="h-4 w-4" /></Link> : <p className="mt-6 flex h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-500 dark:border-white/10 dark:text-slate-400">{conference.hasEnded ? tr("Conference ended") : tr("Access code pending")}</p>}</div>
+              </article>
+            ))}
+          </div>
+        ) : <div className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center text-sm text-slate-500 dark:border-white/15 dark:bg-white/[0.03] dark:text-slate-400">{tr("No private conferences are available right now.")}</div>}
+      </section>
+    </main>
   );
 }
