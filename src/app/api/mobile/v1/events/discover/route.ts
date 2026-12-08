@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { jsonError } from "../../utils";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
-import { getLocalizedText } from "@/lib/marketplace";
+import { eventCategories, getLocalizedText } from "@/lib/marketplace";
 
 type EventRow = {
   id: string;
@@ -82,7 +82,7 @@ export async function GET() {
       .is("deleted_at", null)
       .or(`ends_at.gte.${now},and(ends_at.is.null,starts_at.gte.${now})`)
       .order("starts_at", { ascending: true })
-      .limit(12);
+      .limit(100);
 
     if (eventsError) {
       return jsonError(eventsError.message, 500, "fetch_failed");
@@ -159,6 +159,7 @@ export async function GET() {
         const publicPage = (settings.publicPage ?? {}) as Record<string, any>;
         const organizer = (settings.organizer ?? {}) as Record<string, any>;
         const category = event.category_id ? categoryMap.get(event.category_id) : undefined;
+        const homepageCategory = eventCategories.find((item) => item.slug === publicPage.categorySlug && item.kind !== "service");
         const venue = event.venue_id ? venueMap.get(event.venue_id) : undefined;
         const tickets = ticketsByEvent.get(event.id) ?? [];
         const prices = tickets.map((ticket) => publicPage.isPaidEvent === false ? 0 : (ticket.price ?? 0));
@@ -173,10 +174,15 @@ export async function GET() {
         return {
           id: event.id,
           title: event.title,
-          titleAr: getLocalizedText(publicPage.headline, "ar", event.title),
+          titleAr: getLocalizedText(settings.localized?.title ?? publicPage.headline, "ar", event.title),
+          description: event.description ?? event.short_description ?? "",
+          descriptionAr: getLocalizedText(settings.localized?.description ?? publicPage.description, "ar", event.description ?? event.short_description ?? ""),
+          galleryImages: Array.isArray(publicPage.galleryImages) ? publicPage.galleryImages.filter((url: unknown) => typeof url === "string") : [],
+          lineup: Array.isArray(publicPage.lineup) ? publicPage.lineup.map((artist: Record<string, unknown>) => ({ id: artist.id, name: artist.name, role: artist.role, bio: artist.bio, imageUrl: artist.imageUrl })) : [],
+          highlights: Array.isArray(publicPage.highlights) ? publicPage.highlights.filter((item: unknown) => typeof item === "string") : [],
           shortDescription: event.short_description ?? event.description,
           shortDescriptionAr: getLocalizedText(
-            publicPage.subheadline ?? publicPage.description,
+            settings.localized?.shortDescription ?? publicPage.subheadline ?? publicPage.description,
             "ar",
             event.short_description ?? event.description ?? ""
           ),
@@ -187,9 +193,9 @@ export async function GET() {
           companyName: company.name,
           organizerName: organizer.name ?? company.name,
           organizerNameAr: getLocalizedText(organizer.name, "ar", organizer.name ?? company.name),
-          category: category?.name ?? publicPage.category ?? null,
-          categoryAr: getLocalizedText(publicPage.category, "ar", category?.name ?? publicPage.category ?? ""),
-          categorySlug: category?.slug ?? publicPage.categorySlug ?? null,
+          category: (homepageCategory?.label ?? category?.name ?? getLocalizedText(publicPage.category, "en", "")) || null,
+          categoryAr: homepageCategory?.labelAr ?? getLocalizedText(publicPage.category, "ar", category?.name ?? ""),
+          categorySlug: homepageCategory?.slug ?? category?.slug ?? publicPage.categorySlug ?? null,
           venueName: publicPage.venueName ?? venue?.name ?? null,
           venueNameAr: getLocalizedText(publicPage.venueName, "ar", publicPage.venueName ?? venue?.name ?? ""),
           locationText: publicPage.locationText ?? null,

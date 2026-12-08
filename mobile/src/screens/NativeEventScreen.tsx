@@ -1,0 +1,187 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Image, Linking, Modal, Pressable, ScrollView, Share, View } from "react-native";
+import { Text } from "../ui/typography";
+import Feather from "@expo/vector-icons/Feather";
+import * as WebBrowser from "expo-web-browser";
+import { nativeRequest } from "../api/nativeCustomer";
+import { getApiBaseUrl } from "../config";
+import { useCustomer } from "../features/customerContext";
+import { appPageUrl, checkoutAmounts, eventTitle, nativeEventDate, type AppLocale } from "../features/nativeMarketplace";
+import type { DiscoverEvent } from "../types";
+import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
+
+function plainText(value: string) { return value.replace(/<br\s*\/?\s*>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&"); }
+export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTickets, onOpenPage, quantities, onQuantitiesChange, relatedEvents = [], onSelectRelated }: { event: DiscoverEvent; locale: AppLocale; saved: boolean; onSave: () => void; onSignIn: () => void; onTickets: () => void; onOpenPage: (path: string) => void; quantities: Record<string, number>; onQuantitiesChange: (next: Record<string, number>) => void; relatedEvents?: DiscoverEvent[]; onSelectRelated?: (event: DiscoverEvent) => void }) {
+  const ar = locale === "ar";
+  const base = useNativeStyles();
+  // A compact event-specific hierarchy; other account/conference screens retain
+  // their existing sizing, and interactive controls keep 44dp touch targets.
+  const s = { ...base,
+    content: { ...base.content, padding: 12, paddingBottom: 100, gap: 12 },
+    card: { ...base.card, padding: 12, borderRadius: 14, gap: 8 },
+    title: { ...base.title, fontSize: 22, lineHeight: 29 },
+    heading: { ...base.heading, fontSize: 16, lineHeight: 23 },
+    body: { ...base.body, fontSize: 13, lineHeight: 21 },
+    muted: { ...base.muted, fontSize: 11, lineHeight: 18 },
+  };
+  const tr = (en: string, arabic: string) => ar ? arabic : en;
+  const customer = useCustomer();
+  const setQuantities = (next: Record<string, number> | ((previous: Record<string, number>) => Record<string, number>)) => onQuantitiesChange(typeof next === "function" ? next(quantities) : next);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [promoCode, setPromoCode] = useState("");
+  const [promo, setPromo] = useState<{ code: string; percentage: number } | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [complete, setComplete] = useState(false);
+  const checkoutInFlight = useRef(false);
+  const checkoutComplete = useRef(false);
+  const [hasReservedSeating, setHasReservedSeating] = useState(false);
+  const [seatingBusy, setSeatingBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setHasReservedSeating(false);
+    void nativeRequest<{ hasReservedSeating?: boolean }>(`/api/mobile/v1/events/${event.id}/booking-options`).then((result) => { if (active) setHasReservedSeating(result.hasReservedSeating === true); }).catch(() => { if (active) setHasReservedSeating(false); });
+    return () => { active = false; };
+  }, [event.id]);
+  async function openReservedSeating() {
+    if (seatingBusy || !hasReservedSeating) return;
+    setSeatingBusy(true);
+    try {
+      const result = await nativeRequest<{ hasReservedSeating?: boolean }>(`/api/mobile/v1/events/${event.id}/booking-options`);
+      setHasReservedSeating(result.hasReservedSeating === true);
+      if (result.hasReservedSeating === true) onOpenPage(`${event.publicUrl}#tickets`);
+      else setError(tr("Reserved seating is no longer available for this event.", "لم تعد المقاعد المحجوزة متاحة لهذه الفعالية."));
+    } catch { setHasReservedSeating(false); setError(tr("Unable to verify reserved seating. Please reopen this event and retry.", "تعذر التحقق من المقاعد. يرجى فتح الفعالية مجددًا والمحاولة.")); }
+    finally { setSeatingBusy(false); }
+  }
+  const gallery = [...new Set([event.coverImageUrl, ...(event.galleryImages || [])].filter((value): value is string => Boolean(value)))];
+  const cart = event.ticketTypes.filter((item) => quantities[item.id] > 0).map((item) => ({ ticketTypeId: item.id, name: item.name, quantity: quantities[item.id], price: item.price, currency: item.currency }));
+  const amounts = checkoutAmounts(cart);
+  const discount = promo ? amounts.subtotal * promo.percentage / 100 : 0;
+  const discountedSubtotal = Math.max(0, amounts.subtotal - discount);
+  const fee = discountedSubtotal * 0.1;
+  const total = discountedSubtotal + fee;
+  async function applyPromo() {
+    if (promoBusy || !promoCode.trim()) return;
+    setPromoBusy(true); setError("");
+    try {
+      const parts = new URL(event.publicUrl, getApiBaseUrl()).pathname.split("/");
+      const result = await nativeRequest<{ code: string; percentage: number }>("/api/promotions/validate", undefined, { method: "POST", body: JSON.stringify({ companySlug: parts[2], eventSlug: parts[3], code: promoCode.trim(), ticketCount: cart.reduce((sum, item) => sum + item.quantity, 0) }) });
+      if (!Number.isFinite(Number(result.percentage)) || Number(result.percentage) < 0 || Number(result.percentage) > 100) throw new Error(tr("Invalid discount.", "خصم غير صالح."));
+      setPromo({ code: result.code, percentage: Number(result.percentage) });
+    } catch (cause) { setPromo(null); setError(cause instanceof Error ? cause.message : tr("Invalid promo code.", "رمز خصم غير صالح.")); }
+    finally { setPromoBusy(false); }
+  }
+  const money = (value: number) => new Intl.NumberFormat(ar ? "ar-BH" : "en-BH", { style: "currency", currency: event.currency || "BHD" }).format(value / 100);
+  async function checkout() {
+    if (checkoutInFlight.current || checkoutComplete.current || busy || !cart.length || !accepted) return;
+    if (!customer.session) { onSignIn(); return; }
+    checkoutInFlight.current = true;
+    setBusy(true); setError("");
+    try {
+      const parts = new URL(event.publicUrl, getApiBaseUrl()).pathname.split("/");
+      const response = await nativeRequest<{ checkoutUrl?: string; success?: boolean }>("/api/orders", await customer.token(), { method: "POST", body: JSON.stringify({ eventId: event.id, companySlug: parts[2], eventSlug: parts[3], attendeeName: customer.session.name, attendeeEmail: customer.session.email, cartItems: cart, promoCode: promo?.code }) });
+      if (response.checkoutUrl) {
+        const url = new URL(response.checkoutUrl);
+        const trustedPaymentHosts = new Set(["checkout.stripe.com", "test.benefit-gateway.bh", "www.benefit-gateway.bh"]);
+        if (url.protocol !== "https:" || !trustedPaymentHosts.has(url.hostname)) throw new Error("Invalid payment destination.");
+        // Hosted checkout keeps card data out of the app. A browser return is
+        // never treated as payment confirmation; wallet uses server-issued tickets.
+        if (url.hostname === "checkout.stripe.com") await Linking.openURL(url.href);
+        else await WebBrowser.openBrowserAsync(url.href);
+      } else if (response.success) { checkoutComplete.current = true; setComplete(true); setQuantities({}); }
+      else throw new Error(tr("Unable to start checkout.", "تعذر بدء الدفع"));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Checkout unavailable."); }
+    finally { checkoutInFlight.current = false; setBusy(false); }
+  }
+  return <ScrollView style={s.root} contentContainerStyle={s.content}>
+    {event.coverImageUrl ? <Image source={{ uri: event.coverImageUrl }} style={{ width: "100%", aspectRatio: 2, borderRadius: 14 }} resizeMode="cover" /> : null}
+    <View style={s.card}>
+    <Text style={[s.title, direction(locale)]}>{eventTitle(event, locale)}</Text>
+    <View style={[s.row, { flexDirection: ar ? "row-reverse" : "row" }]}><Feather name="calendar" size={15} color="#0891B2" /><Text style={[s.body, direction(locale), { flex: 1 }]}>{nativeEventDate(event.startsAt, locale, event.timezone, true)}</Text></View>
+    <View style={[s.row, { flexDirection: ar ? "row-reverse" : "row" }]}><Feather name="map-pin" size={15} color="#0891B2" /><Text style={[s.body, direction(locale), { flex: 1 }]}>{(ar ? event.venueNameAr : null) || event.venueName || event.locationText || event.companyName}</Text></View>
+    <View style={s.row}><NativeButton secondary title={saved ? tr("Saved ♥", "محفوظة ♥") : tr("Save ♡", "حفظ ♡")} onPress={onSave} /><NativeButton secondary title={tr("Share", "مشاركة")} onPress={() => void Share.share({ message: `${eventTitle(event, locale)} ${appPageUrl(getApiBaseUrl(), event.publicUrl, locale)}` }).catch(() => undefined)} /></View>
+    <Text style={s.heading}>{tr("About the event", "عن الفعالية")}</Text>
+    <Text style={[s.body, direction(locale)]}>{plainText((ar ? event.descriptionAr : null) || event.description || event.shortDescription || "")}</Text>
+    </View>
+    {event.highlights?.length ? <View style={s.card}><Text style={s.heading}>{tr("Important information", "معلومات مهمة")}</Text>{event.highlights.map((item, index) => <Text key={index} style={[s.body, direction(locale)]}>• {item}</Text>)}</View> : null}
+    <View style={s.card}>
+    <Text style={s.heading}>{tr("Tickets", "التذاكر")}</Text>
+    {event.ticketTypes.map((item) => <View style={s.card} key={item.id}>
+      <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}><Text style={[s.heading, direction(locale), { flex: 1 }]}>{item.name}</Text><Text style={[s.heading, { color: "#0891B2" }]}>{item.price === 0 ? tr("Free", "مجاني") : money(item.price)}</Text></View>
+      {item.description ? <Text style={[s.body, direction(locale)]}>{item.description}</Text> : null}
+      <View style={s.row}>
+        <NativeButton secondary title="−" disabled={busy || !quantities[item.id]} onPress={() => setQuantities((previous) => ({ ...previous, [item.id]: previous[item.id] <= item.minPerOrder ? 0 : previous[item.id] - 1 }))} />
+        <Text accessibilityLiveRegion="polite" style={s.heading}>{quantities[item.id] || 0}</Text>
+        <NativeButton secondary title="+" disabled={busy || !item.available || Math.max(item.minPerOrder, (quantities[item.id] || 0) + 1) > Math.min(item.maxPerOrder, item.quantityTotal == null ? item.maxPerOrder : item.quantityTotal - (item.quantitySold || 0))} onPress={() => setQuantities((previous) => ({ ...previous, [item.id]: (previous[item.id] || 0) === 0 ? item.minPerOrder : previous[item.id] + 1 }))} />
+      </View>
+    </View>)}
+    <View style={[s.card, { borderRadius: 20, padding: 14 }]}>
+      <Text style={[s.muted, { fontWeight: "900", textTransform: "uppercase" }]}>{tr("Total amount", "المبلغ الإجمالي")}</Text>
+      <Text style={[s.heading, { fontSize: 22 }]}>{cart.length === 0 ? money(0) : amounts.total === 0 ? tr("Free", "مجاني") : money(amounts.total)}</Text>
+      {amounts.subtotal > 0 ? <Text style={s.muted}>{tr("Includes a 10% service fee", "يشمل رسوم خدمة ١٠٪")}: {money(amounts.fee)}</Text> : null}
+      <NativeButton title={tr("Proceed to checkout", "المتابعة لتأكيد التذاكر")} disabled={!cart.length || complete} onPress={() => { setError(""); setPromo(null); setPromoCode(""); setAccepted(false); setReviewing(true); }} />
+      {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
+      {complete ? <><Text style={s.body}>{tr("Booking confirmed. Your tickets are ready in your wallet.", "تم تأكيد الحجز. التذاكر متاحة في محفظتك")}</Text><NativeButton title={tr("Open my tickets", "فتح تذاكري")} onPress={onTickets} /></> : null}
+      {hasReservedSeating ? <NativeButton secondary title={tr("Choose reserved seats", "اختيار المقاعد المحجوزة")} busy={seatingBusy} disabled={busy} onPress={() => void openReservedSeating()} /> : null}
+    </View>
+    </View>
+    <PolicyRow title={tr("Terms and conditions", "الشروط والأحكام")} onPress={() => onOpenPage("/terms-of-service")} />
+    <PolicyRow title={tr("Refund policy", "سياسة الاسترداد")} onPress={() => onOpenPage("/refund-policy")} />
+    <Text style={s.heading}>{tr("Event gallery", "صور الفعالية")}</Text>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>{(more ? gallery : gallery.slice(0, 4)).map((uri) => <Pressable style={{ width: "48%" }} accessibilityRole="button" accessibilityLabel={tr("Enlarge picture", "تكبير الصورة")} key={uri} onPress={() => setExpanded(uri)}><Image source={{ uri }} style={{ width: "100%", aspectRatio: 1.3, borderRadius: 16 }} resizeMode="cover" /></Pressable>)}</View>
+    {gallery.length > 4 ? <NativeButton secondary title={more ? tr("Show less", "عرض أقل") : `${tr("Show more", "عرض المزيد")} (+${gallery.length - 4})`} onPress={() => setMore(!more)} /> : null}
+    <Text style={s.heading}>{tr("Location", "الموقع")}</Text>
+    <View style={s.card}><View style={s.row}><Feather name="map-pin" size={20} color="#0891B2" /><Text style={s.heading}>{(ar ? event.venueNameAr : null) || event.venueName || event.companyName}</Text></View><Text style={s.body}>{(ar ? event.locationTextAr : null) || event.locationText}</Text><NativeButton secondary title={tr("Open in Google Maps", "افتح في خرائط جوجل")} onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.venueName || event.locationText || event.companyName)}`).catch(() => setError(tr("Unable to open maps.", "تعذر فتح الخرائط")))} /></View>
+    {event.lineup?.length ? <><Text style={s.heading}>{tr("Lineup", "الفنانون")}</Text>{event.lineup.map((person) => <View key={person.id} style={[s.card, { flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 16 }]}>{person.imageUrl ? <Image source={{ uri: person.imageUrl }} style={{ width: 72, height: 72, borderRadius: 20 }} resizeMode="contain" /> : null}<View style={{ flex: 1 }}><Text style={[s.muted, { color: "#7C3AED", fontWeight: "900" }]}>{person.role}</Text><Text style={s.heading}>{person.name}</Text><Text numberOfLines={2} style={s.body}>{person.bio}</Text></View></View>)}</> : null}
+    {relatedEvents.length && onSelectRelated ? <View style={{ gap: 14, borderTopWidth: 1, borderColor: s.header.borderColor, paddingTop: 24 }}><Text style={{ color: "#0891B2", fontWeight: "900", fontSize: 11 }}>{tr("MORE TO EXPLORE", "اكتشف المزيد")}</Text><Text style={s.heading}>{tr("More from this organiser", "المزيد من هذا المنظم")}</Text>{relatedEvents.map((related) => <Pressable key={related.id} accessibilityRole="button" onPress={() => onSelectRelated(related)} style={[s.card, { padding: 0, overflow: "hidden" }]}>{related.coverImageUrl ? <Image source={{ uri: related.coverImageUrl }} style={{ width: "100%", aspectRatio: 1.6 }} /> : null}<View style={{ padding: 16, gap: 6 }}><Text style={{ color: "#0891B2", fontSize: 12 }}>{nativeEventDate(related.startsAt, locale, related.timezone)}</Text><Text style={s.heading}>{eventTitle(related, locale)}</Text></View></Pressable>)}</View> : null}
+    <Modal visible={reviewing} animationType="slide" onRequestClose={() => { if (!busy) setReviewing(false); }}>
+      <ScrollView style={s.root} contentContainerStyle={[s.content, { paddingTop: 16, paddingBottom: 32, gap: 16 }]} keyboardShouldPersistTaps="handled">
+        <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}>
+          <NativeButton secondary disabled={busy} title={tr("Back to tickets", "العودة إلى التذاكر")} onPress={() => setReviewing(false)} />
+          <View style={[s.row, { gap: 5 }]}><Feather name="lock" size={13} color="#0891B2" /><Text style={s.muted}>{tr("Secure checkout", "دفع آمن")}</Text></View>
+        </View>
+        <View style={{ gap: 4 }}>
+          <Text style={[s.title, direction(locale)]}>{tr("Confirm your tickets", "تأكيد تذاكرك")}</Text>
+          <Text style={[s.muted, direction(locale)]}>{tr("Check your event, tickets and payment total.", "راجع الفعالية والتذاكر وإجمالي الدفع.")}</Text>
+        </View>
+        <View style={[s.card, { flexDirection: ar ? "row-reverse" : "row", gap: 12 }]}>
+          {event.coverImageUrl ? <Image source={{ uri: event.coverImageUrl }} style={{ width: 64, height: 76, borderRadius: 8 }} resizeMode="cover" /> : null}
+          <View style={{ flex: 1, gap: 5 }}><Text style={[s.heading, direction(locale)]}>{eventTitle(event, locale)}</Text>
+            <View style={[s.row, { flexWrap: "nowrap", flexDirection: ar ? "row-reverse" : "row", gap: 6 }]}><Feather name="calendar" size={12} color="#0891B2" /><Text style={[s.muted, direction(locale), { flex: 1 }]}>{nativeEventDate(event.startsAt, locale, event.timezone, true)}</Text></View>
+            <View style={[s.row, { flexWrap: "nowrap", flexDirection: ar ? "row-reverse" : "row", gap: 6 }]}><Feather name="map-pin" size={12} color="#0891B2" /><Text style={[s.muted, direction(locale), { flex: 1 }]}>{(ar ? event.venueNameAr : null) || event.venueName || event.locationText}</Text></View>
+          </View>
+        </View>
+        {customer.session ? <View style={s.card}><Text style={[s.muted, direction(locale)]}>{tr("Ticket holder", "صاحب التذاكر")}</Text><Text style={[s.heading, direction(locale)]}>{customer.session.name}</Text><Text selectable style={[s.body, { writingDirection: "ltr", textAlign: ar ? "right" : "left" }]}>{customer.session.email}</Text></View> : null}
+        <View style={[s.card, { gap: 12 }]}>
+          <Text style={[s.heading, direction(locale)]}>{tr("Order summary", "ملخص الطلب")}</Text>
+          {cart.map((item) => <View key={item.ticketTypeId} style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row", alignItems: "flex-start" }]}><View style={{ flex: 1, gap: 2 }}><Text style={[s.body, direction(locale)]}>{item.name} ×{item.quantity}</Text><Text style={[s.muted, direction(locale)]}>{money(item.price)} {tr("per ticket", "للتذكرة")}</Text></View><Text style={s.heading}>{money(item.price * item.quantity)}</Text></View>)}
+          <View style={{ height: 1, backgroundColor: s.header.borderColor }} />
+          <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}><Text style={[s.body, { flex: 1 }]}>{tr("Subtotal", "المجموع الفرعي")} ({cart.reduce((sum, item) => sum + item.quantity, 0)})</Text><Text style={s.body}>{money(amounts.subtotal)}</Text></View>
+          {promo ? <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}><Text style={[s.body, { flex: 1 }]}>{tr("Discount", "الخصم")} ({promo.code})</Text><Text style={s.body}>−{money(discount)}</Text></View> : null}
+          <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}><Text style={[s.body, { flex: 1 }]}>{tr("Service fee (10%)", "رسوم الخدمة (١٠٪)")}</Text><Text style={s.body}>{money(fee)}</Text></View>
+          <View style={{ height: 1, backgroundColor: s.header.borderColor }} />
+          <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}><Text style={s.heading}>{tr("Total", "الإجمالي")}</Text><Text accessibilityLiveRegion="polite" style={[s.heading, { fontSize: 22, lineHeight: 30, color: "#0891B2" }]}>{money(total)}</Text></View>
+        </View>
+        <View style={[s.card, { flexDirection: ar ? "row-reverse" : "row", alignItems: "flex-end", gap: 8 }]}>
+          <View style={{ flex: 1 }}><NativeField label={tr("Promo code", "رمز الخصم")} placeholder={tr("Enter code", "أدخل الرمز")} locale={locale} value={promoCode} editable={!busy && !promoBusy} onChangeText={(value) => { setPromoCode(value); setPromo(null); }} autoCapitalize="characters" /></View>
+          <NativeButton secondary title={tr("Apply", "تطبيق")} busy={promoBusy} disabled={busy || !promoCode.trim()} onPress={() => void applyPromo()} />
+        </View>
+        <View style={{ gap: 12 }}>
+          <NativeButton secondary title={accepted ? tr("✓ Terms and refund policy accepted", "✓ تمت الموافقة على الشروط وسياسة الاسترداد") : tr("Accept terms and refund policy", "الموافقة على الشروط وسياسة الاسترداد")} disabled={busy} onPress={() => setAccepted(!accepted)} />
+          {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
+          {complete ? <><Text style={s.body}>{tr("Booking confirmed", "تم تأكيد الحجز")}</Text><NativeButton title={tr("Open my tickets", "فتح تذاكري")} onPress={() => { setReviewing(false); onTickets(); }} /></> : <NativeButton title={customer.session ? tr("Continue to secure payment", "المتابعة للدفع الآمن") : tr("Sign in to book", "سجل الدخول للحجز")} disabled={!accepted || !cart.length || promoBusy} busy={busy} onPress={() => { if (!customer.session) { setReviewing(false); onSignIn(); } else void checkout(); }} />}
+        </View>
+      </ScrollView>
+    </Modal>
+    <Modal visible={Boolean(expanded)} transparent animationType="fade" onRequestClose={() => setExpanded(null)}><View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)", padding: 24, justifyContent: "center" }}><NativeButton title={tr("Close picture", "إغلاق الصورة")} onPress={() => setExpanded(null)} />{expanded ? <Image source={{ uri: expanded }} resizeMode="contain" style={{ width: "100%", height: "75%" }} /> : null}</View></Modal>
+  </ScrollView>;
+}
+
+function PolicyRow({ title, onPress }: { title: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" onPress={onPress} style={{ minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 20, paddingHorizontal: 20, backgroundColor: "#09171F" }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><Feather name="shield" color="#67E8F9" size={18} /><Text style={{ color: "white", fontSize: 14, fontWeight: "900" }}>{title}</Text></View><Feather name="chevron-right" color="#67E8F9" size={16} /></Pressable>;
+}

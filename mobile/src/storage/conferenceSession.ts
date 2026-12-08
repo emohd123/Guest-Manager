@@ -9,7 +9,7 @@ export async function loadPrivateConferenceSession(): Promise<PrivateConferenceS
   try {
     const session = JSON.parse(raw) as PrivateConferenceSession;
     if (!session.token || !session.eventId || !session.guestId || !session.username || !session.expiresAt) throw new Error("Invalid session");
-    if (new Date(session.expiresAt).getTime() <= Date.now()) throw new Error("Expired session");
+    if (!Number.isFinite(Date.parse(session.expiresAt)) || Date.parse(session.expiresAt) <= Date.now()) throw new Error("Expired session");
     return session;
   } catch {
     await secureDelete(KEY);

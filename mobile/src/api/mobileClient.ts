@@ -75,14 +75,13 @@ async function apiRequest<T>(
       },
     });
   } catch (err) {
+    clearTimeout(timer);
     const aborted = (err as Error)?.name === "AbortError";
     throw new Error(
       aborted
         ? "Request timed out. Check your connection and try again."
         : "Network error. Check your connection and try again."
     );
-  } finally {
-    clearTimeout(timer);
   }
 
   if (!response.ok) {
@@ -93,6 +92,7 @@ async function apiRequest<T>(
     } catch {
       // no-op
     }
+    clearTimeout(timer);
     if (response.status === 401 || response.status === 403) {
       // Only treat this as a session-expiry (which logs the user out and
       // returns to home) when the request actually carried a token. A 401 on
@@ -104,7 +104,15 @@ async function apiRequest<T>(
     throw new Error(message);
   }
 
-  return response.json() as Promise<T>;
+  try {
+    return await response.json() as T;
+  } catch {
+    throw new Error(controller.signal.aborted
+      ? "Request timed out. Check your connection and try again."
+      : "We could not read the service response. Please try again.");
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function pairByCodePin(
@@ -548,7 +556,7 @@ export async function fetchDiscoverEvents() {
   );
 }
 
-export async function accessPrivateEvent(username: string, eventCode: string, eventId?: string) {
+export async function accessPrivateEvent(username: string, eventCode: string, eventId?: string, role: "attendee" | "speaker" = "attendee") {
   return apiRequest<{
     portalUrl: string;
     accessToken: string;
@@ -556,12 +564,14 @@ export async function accessPrivateEvent(username: string, eventCode: string, ev
     eventId: string;
     guestId: string;
     username: string;
+    role?: string;
   }>(
     "/api/private-events/access",
     {
       method: "POST",
       body: JSON.stringify({
         username: username.trim(),
+        role,
         eventCode: eventCode.trim().toUpperCase(),
         ...(eventId ? { eventId } : {}),
       }),

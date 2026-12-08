@@ -2,6 +2,14 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
+def firebaseConfigFile = rootProject.file('../google-services.json')
+if (firebaseConfigFile.exists()) {
+    copy { from(firebaseConfigFile); into(projectDir) }
+}
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+}
+
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 def uploadKeystorePropertiesFile = rootProject.file("keystore.properties")
 def uploadKeystoreProperties = new Properties()
@@ -97,10 +105,19 @@ android {
     namespace 'com.eventshub.app'
     defaultConfig {
         applicationId 'iticket.info'
+        manifestPlaceholders = [oauthScheme: 'eventshub']
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "0.3.1"
+        versionCode 12
+        versionName "0.3.9"
+        // Optional smaller sideload build; the Play release keeps all ABIs.
+        if (findProperty('iticketPhoneAbi')) {
+            def phoneAbi = findProperty('iticketPhoneAbi').toString()
+            if (phoneAbi != 'arm64-v8a' || !gradle.startParameter.taskNames.every { it.toLowerCase().contains('nativetest') }) {
+                throw new GradleException('iticketPhoneAbi is restricted to arm64 nativeTest builds')
+            }
+            ndk { abiFilters phoneAbi }
+        }
     }
     signingConfigs {
         debug {
@@ -132,6 +149,14 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
             crunchPngs (findProperty('android.enablePngCrunchInReleaseBuilds')?.toBoolean() ?: true)
         }
+        nativeTest {
+            initWith release
+            manifestPlaceholders = [oauthScheme: 'iticket-test']
+            applicationIdSuffix '.test'
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+            versionNameSuffix '-native-test'
+        }
     }
     packagingOptions {
         jniLibs {
@@ -141,6 +166,12 @@ android {
     androidResources {
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
     }
+}
+
+// The isolated test package deliberately has no Firebase client configured yet.
+// Never feed its Google Services task the production package's configuration.
+tasks.configureEach { task ->
+    if (task.name == 'processNativeTestGoogleServices') task.enabled = false
 }
 
 // Apply static values from `gradle.properties` to the `android.packagingOptions`

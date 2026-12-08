@@ -28,3 +28,7 @@ export function getExpoProjectId() {
   const eas = (extra.eas ?? {}) as Record<string, unknown>;
   return String(eas.projectId ?? extra.easProjectId ?? "");
 }
+
+export function isPushConfigured() {
+  return extra.appVariant !== "nativeTest" && extra.pushConfigured !== false;
+}

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Linking,
   Platform,
@@ -30,9 +30,14 @@ type ScanFeedback = {
 
 export function ScanScreen({
   onSubmitBarcode,
+  locale = "en",
+  successLabel,
 }: {
   onSubmitBarcode: (barcode: string) => Promise<ScanFeedback>;
+  locale?: "en" | "ar";
+  successLabel?: string;
 }) {
+  const tr = (en: string, ar: string) => locale === "ar" ? ar : en;
   const { width } = useWindowDimensions();
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraMode, setCameraMode] = useState(false);
@@ -41,13 +46,17 @@ export function ScanScreen({
   const [lastMessage, setLastMessage] = useState("");
   const [lastFeedback, setLastFeedback] = useState<ScanFeedback | null>(null);
   const [locked, setLocked] = useState(false);
+  const scanInFlight = useRef(false);
+  const unlockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (unlockTimer.current) clearTimeout(unlockTimer.current); }, []);
   const pulse = usePulseAnimation(cameraMode);
 
   const hasPermission = permission?.granted ?? false;
   const cameraHeight = Math.max(360, Math.min(560, width * (Platform.OS === "web" ? 0.48 : 0.9)));
 
   async function submit(barcode: string) {
-    if (!barcode || locked || lastFeedback) return;
+    if (!barcode || locked || lastFeedback || scanInFlight.current) return;
+    scanInFlight.current = true;
     setLocked(true);
     try {
       const feedback = await onSubmitBarcode(barcode);
@@ -60,7 +69,7 @@ export function ScanScreen({
       setLastMessage(message);
       Vibration.vibrate([0, 140, 90, 140]);
     } finally {
-      setTimeout(() => setLocked(false), 900);
+      unlockTimer.current = setTimeout(() => { scanInFlight.current = false; setLocked(false); }, 900);
     }
   }
 
@@ -70,7 +79,7 @@ export function ScanScreen({
       // immediately without a prompt — send the user to Settings instead of
       // leaving them stuck in manual mode with no path forward.
       if (permission && !permission.canAskAgain) {
-        setLastMessage("Camera access is blocked. Enable it in Settings to scan.");
+        setLastMessage(tr("Camera access is blocked. Enable it in Settings to scan.", "الوصول إلى الكاميرا محظور. فعّل الكاميرا من إعدادات الجهاز للمسح"));
         Linking.openSettings().catch(() => undefined);
         return;
       }
@@ -102,14 +111,14 @@ export function ScanScreen({
       >
         <Text style={styles.resultTitle}>
           {lastFeedback.outcome === "success"
-            ? "ENTRY APPROVED"
+            ? successLabel || tr("ENTRY APPROVED", "تم السماح بالدخول")
             : lastFeedback.outcome === "already_used"
-              ? "ALREADY SCANNED"
+              ? tr("ALREADY SCANNED", "تم المسح مسبقاً")
               : lastFeedback.outcome === "expired"
-                ? "TICKET EXPIRED"
+                ? tr("TICKET EXPIRED", "انتهت صلاحية التذكرة")
                 : lastFeedback.outcome === "offline"
-                  ? "SAVED OFFLINE"
-                  : "SCAN NOT VALID"}
+                  ? tr("SCAN UNAVAILABLE", "المسح غير متاح")
+                  : tr("SCAN NOT VALID", "التذكرة غير صالحة")}
         </Text>
         {lastFeedback.attendeeName ? <Text style={styles.resultName}>{lastFeedback.attendeeName}</Text> : null}
         <Text style={styles.resultMessage}>{lastFeedback.message}</Text>
@@ -133,11 +142,11 @@ export function ScanScreen({
         <PremiumCard tone="dark" style={styles.hero}>
           <View style={styles.heroRow}>
             <SectionHeading
-              eyebrow="Scanning"
-              title="Ticket capture"
-              body="Run camera or manual barcode entry with clear, high-contrast feedback."
+              eyebrow={tr("Scanning", "المسح")}
+              title={tr("Ticket capture", "مسح التذكرة")}
+              body={tr("Scan a QR code or enter the barcode manually.", "امسح رمز الاستجابة السريعة أو أدخل الرمز يدوياً")}
             />
-            <PremiumPill label={cameraMode ? "Camera Live" : "Manual Mode"} tone="live" />
+            <PremiumPill label={cameraMode ? tr("Camera Live", "الكاميرا مباشرة") : tr("Manual Mode", "الوضع اليدوي")} tone="live" />
           </View>
         </PremiumCard>
       </FadeSlideIn>
@@ -146,7 +155,7 @@ export function ScanScreen({
         <View style={styles.controls}>
           <View style={styles.control}>
             <PremiumButton
-              label={cameraMode ? "Hide Camera" : "Use Camera"}
+              label={cameraMode ? tr("Hide Camera", "إخفاء الكاميرا") : tr("Use Camera", "استخدام الكاميرا")}
               icon={cameraMode ? "eye-off-outline" : "camera-outline"}
               tone="secondary"
               onPress={toggleCamera}
@@ -155,7 +164,7 @@ export function ScanScreen({
           {cameraMode && hasPermission ? (
             <View style={styles.control}>
               <PremiumButton
-                label={`Use ${facing === "back" ? "Front" : "Back"} Lens`}
+                label={facing === "back" ? tr("Use front lens", "استخدام الكاميرا الأمامية") : tr("Use back lens", "استخدام الكاميرا الخلفية")}
                 icon="camera-reverse-outline"
                 tone="ghost"
                 onPress={toggleFacing}
@@ -169,7 +178,7 @@ export function ScanScreen({
         <FadeSlideIn delay={100}>
           <PremiumCard style={styles.cameraShell}>
             <View style={styles.cameraStatus}>
-              <Text style={styles.cameraStatusText}>Live scanner ready</Text>
+              <Text style={styles.cameraStatusText}>{tr("Live scanner ready", "الماسح جاهز")}</Text>
               <View
                 style={[
                   styles.cameraPulse,
@@ -200,12 +209,12 @@ export function ScanScreen({
                     color="#fff"
                   />
                   <Text style={styles.overlayTitle}>
-                    {lastFeedback.outcome === "success" ? "TICKET VALID" : lastFeedback.outcome === "already_used" ? "ALREADY SCANNED" : "SCAN REJECTED"}
+                    {lastFeedback.outcome === "success" ? successLabel || tr("TICKET VALID", "التذكرة صالحة") : lastFeedback.outcome === "already_used" ? tr("ALREADY SCANNED", "تم المسح مسبقاً") : tr("SCAN REJECTED", "تم رفض المسح")}
                   </Text>
                   {lastFeedback.attendeeName ? <Text style={styles.overlayName}>{lastFeedback.attendeeName}</Text> : null}
                   <Text style={styles.overlayMessage}>{lastFeedback.message}</Text>
                   <PremiumButton
-                    label="Scan next ticket"
+                    label={tr("Scan next ticket", "مسح التذكرة التالية")}
                     icon="scan-outline"
                     tone="secondary"
                     onPress={() => {
@@ -221,16 +230,17 @@ export function ScanScreen({
       ) : null}
 
       {feedbackCard()}
+      {lastFeedback && !cameraMode ? <PremiumButton label={tr("Scan next ticket", "مسح التذكرة التالية")} onPress={() => { setLastFeedback(null); setLastMessage(""); setBarcodeInput(""); }} /> : null}
 
       <FadeSlideIn delay={130}>
         <PremiumCard style={styles.manualCard}>
           <PremiumField
-            label="Manual Barcode Entry"
+            label={tr("Manual Barcode Entry", "إدخال الرمز يدوياً")}
             value={barcodeInput}
             onChangeText={setBarcodeInput}
-            placeholder="Enter barcode"
+            placeholder={tr("Enter barcode", "أدخل الرمز")}
           />
-          <PremiumButton label="Submit Barcode" icon="checkmark-circle-outline" onPress={() => submit(barcodeInput)} />
+          <PremiumButton label={tr("Submit Barcode", "إرسال الرمز")} icon="checkmark-circle-outline" onPress={() => submit(barcodeInput)} />
           {!lastFeedback && lastMessage ? <PremiumNotice text={lastMessage} /> : null}
         </PremiumCard>
       </FadeSlideIn>

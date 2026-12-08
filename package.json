@@ -10,6 +10,8 @@
     "video:render": "remotion render remotion/index.ts ITicketAndroidAd output/social/iticket-android-ad-v2.mp4",
     "lint": "eslint",
     "test:release-scanner": "node scripts/release-scanner-smoke.mjs",
+    "test:reliability": "node --test scripts/scanner-reliability.test.cjs scripts/conference-access.test.cjs",
+    "test:notifications": "node --test scripts/notifications.test.cjs",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:migrate": "drizzle-kit migrate",

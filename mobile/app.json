@@ -2,7 +2,7 @@
   "expo": {
     "name": "iTicket",
     "slug": "events-hub",
-    "version": "0.3.1",
+    "version": "0.3.9",
     "scheme": "eventshub",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -12,14 +12,14 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.eventshub.app",
-      "buildNumber": "3",
+      "buildNumber": "4",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "iticket.info",
-      "versionCode": 4,
+      "versionCode": 12,
       "permissions": [
         "CAMERA",
         "POST_NOTIFICATIONS"
@@ -44,7 +44,7 @@
       "supportUrl": "https://www.iticket.info/contact",
       "privacyPolicyUrl": "https://www.iticket.info/privacy-policy",
       "termsOfServiceUrl": "https://www.iticket.info/terms-of-service",
-      "appVersion": "0.3.1",
+      "appVersion": "0.3.9",
       "eas": {
         "projectId": "7c69d004-775a-4522-afb7-570888702e61"
       }
@@ -61,10 +61,11 @@
       [
         "expo-notifications",
         {
-          "defaultChannel": "general"
+          "defaultChannel": "general",
+          "color": "#235CF5"
         }
       ]
     ],
-    "owner": "emohd123"
+    "owner": "iticket-transfer"
   }
 }

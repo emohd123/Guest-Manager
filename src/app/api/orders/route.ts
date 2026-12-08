@@ -5,6 +5,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq, ilike, sql } from "drizzle-orm";
 import { getStripeClient } from "@/lib/stripe";
 import { toStripeUnitAmount } from "@/lib/marketplace";
+import { createBenefitHostedCheckout, isBenefitGatewayEnabled } from "@/lib/benefit-gateway";
+import { benefitTrackId } from "@/server/services/benefit-orders";
 import { getDb } from "@/server/db";
 import {
   companies,
@@ -116,7 +118,7 @@ export async function POST(request: NextRequest) {
 
     const db = getDb();
     const company = companySlug
-      ? await db.select({ id: companies.id, name: companies.name }).from(companies).where(eq(companies.slug, companySlug)).limit(1)
+      ? await db.select({ id: companies.id, name: companies.name, slug: companies.slug }).from(companies).where(eq(companies.slug, companySlug)).limit(1)
       : [];
     const event = requestedEventId
       ? await db.select().from(events).where(and(eq(events.id, requestedEventId), eq(events.status, "published"))).limit(1)
@@ -127,7 +129,7 @@ export async function POST(request: NextRequest) {
     if (!event[0]) return NextResponse.json({ error: "Event not found" }, { status: 404 });
     const resolvedCompany = company[0]
       ? company[0]
-      : (await db.select({ id: companies.id, name: companies.name }).from(companies).where(eq(companies.id, event[0].companyId)).limit(1))[0];
+      : (await db.select({ id: companies.id, name: companies.name, slug: companies.slug }).from(companies).where(eq(companies.id, event[0].companyId)).limit(1))[0];
     if (!resolvedCompany) return NextResponse.json({ error: "Company not found" }, { status: 404 });
 
     // A selected seat is authoritative evidence that this is a seating
@@ -386,9 +388,76 @@ export async function POST(request: NextRequest) {
     }
 
     if (subtotal > 0) {
-      const stripe = getStripeClient();
       const origin = request.nextUrl.origin;
       const serviceFee = subtotal * 0.1;
+      const total = Math.round(subtotal + serviceFee);
+
+      if (isBenefitGatewayEnabled()) {
+        if (currencies[0] !== "BHD") {
+          return NextResponse.json({ error: "BENEFIT checkout is available only for BHD events." }, { status: 400 });
+        }
+        // BENEFIT returns a server-to-server encrypted result. Create the
+        // pending order first, then issue a hosted checkout URL. Tickets are
+        // generated only after the captured response is independently checked.
+        if (selectedSeatIds?.length) {
+          return NextResponse.json({ error: "Reserved-seat payment with BENEFIT is not available yet. Please contact the organiser." }, { status: 503 });
+        }
+        const orderNumber = generateOrderNumber();
+        const trackId = benefitTrackId();
+        const eventPath = `/e/${companySlug ?? resolvedCompany.slug}/${eventSlug ?? event[0].slug}`;
+        let pendingOrderId = "";
+        try {
+          await db.transaction(async (tx) => {
+            const [pendingOrder] = await tx.insert(orders).values({
+              companyId: resolvedCompany.id,
+              eventId: event[0].id,
+              orderNumber,
+              status: "pending",
+              email: resolvedAttendeeEmail,
+              name: resolvedAttendeeName,
+              subtotal: Math.round(subtotal),
+              serviceFee: Math.round(serviceFee),
+              total,
+              currency: currencies[0],
+              paymentMethod: "benefit",
+              metadata: {
+                benefit: {
+                  provider: "benefit",
+                  trackId,
+                  cartItems: normalizedCartItems,
+                  eventPath,
+                  ticketSubtotal: Math.round(subtotal),
+                  serviceFee: Math.round(serviceFee),
+                },
+              },
+            }).returning({ id: orders.id });
+            pendingOrderId = pendingOrder.id;
+            await tx.insert(orderItems).values(normalizedCartItems.map((item) => ({
+              orderId: pendingOrder.id,
+              ticketTypeId: item.ticketTypeId,
+              quantity: item.quantity,
+              unitPrice: Math.round(item.price * discountFactor),
+              total: Math.round(item.price * discountFactor * item.quantity),
+            })));
+          });
+          const hosted = await createBenefitHostedCheckout({
+            amountInHundredths: total,
+            orderId: pendingOrderId,
+            trackId,
+            origin,
+            companyId: resolvedCompany.id,
+            eventId: event[0].id,
+          });
+          return NextResponse.json({ checkoutUrl: hosted.checkoutUrl, provider: "benefit" });
+        } catch (error) {
+          if (pendingOrderId) {
+            await db.update(orders).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(orders.id, pendingOrderId), eq(orders.status, "pending"))).catch(() => undefined);
+          }
+          throw error;
+        }
+      }
+
+      const stripe = getStripeClient();
       const lineItems = selectedSeats.length
         ? selectedSeats.map((seat) => ({
             price_data: {

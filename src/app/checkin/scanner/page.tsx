@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { QRScannerModal, type ScanResult } from "@/components/checkin/QRScannerModal";
 import { trpc } from "@/lib/trpc/client";
 import { parseTicketQrValue } from "@/lib/ticket-qr";
+import { requestTicketScan } from "@/lib/scanner-request";
 
 type DeviceIdentity = { id: string; name: string };
 
@@ -48,18 +49,12 @@ export default function CompanyScannerPage() {
       if (!normalizedBarcode) return { status: "not_found", barcode };
       const clientMutationId = globalThis.crypto?.randomUUID?.()
         ?? `scan-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const response = await fetch(`/api/checkin/events/${encodeURIComponent(eventId)}/scan`, {
-        method: "POST",
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          barcode: normalizedBarcode,
-          action: "check_in",
-          deviceId: device.id,
-          deviceName: device.name,
-          clientMutationId,
-        }),
+      const response = await requestTicketScan(`/api/checkin/events/${encodeURIComponent(eventId)}/scan`, {
+        barcode: normalizedBarcode,
+        action: "check_in",
+        deviceId: device.id,
+        deviceName: device.name,
+        clientMutationId,
       });
       const payload = await response.json().catch(() => null) as ({
         status: "success" | "revalidated" | "invalid";
@@ -125,7 +120,7 @@ export default function CompanyScannerPage() {
           {events.length === 0 ? <p className="mt-8 rounded-2xl bg-white/5 p-5 text-sm text-white/70">No assigned events are available for scanning.</p> : <div className="mt-8 grid gap-3">{events.map((event) => <button key={event.id} type="button" onClick={() => openScanner(event.id)} className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-left transition hover:border-cyan-300/60 hover:bg-cyan-300/10"><span><span className="block font-bold">{event.title}</span><span className="mt-1 flex items-center gap-2 text-xs text-white/60"><CalendarDays className="h-3.5 w-3.5" />{new Date(event.startsAt).toLocaleString()}</span></span><QrCode className="h-5 w-5 text-cyan-200" /></button>)}</div>}
         </div>
       </div>
-      {selectedEvent ? <QRScannerModal open={scannerOpen} onClose={() => { setScannerOpen(false); setEventId(null); }} onScan={handleScan} /> : null}
+      {selectedEvent ? <QRScannerModal open={scannerOpen} eventTitle={selectedEvent.title} onClose={() => { setScannerOpen(false); setEventId(null); }} onScan={handleScan} /> : null}
     </div>
   );
 }

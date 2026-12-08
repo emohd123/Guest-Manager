@@ -10,6 +10,8 @@ export type PairingSession = {
 
 /** Session for an authenticated visitor/attendee */
 export type VisitorSession = {
+  refreshToken?: string;
+  expiresAt?: number;
   /** Supabase access token */
   token: string;
   /** Supabase user ID */
@@ -21,6 +23,7 @@ export type VisitorSession = {
 /** A private-conference session is deliberately scoped to one attendee and
  * one conference. It is not a Supabase user credential. */
 export type PrivateConferenceSession = {
+  role?: "attendee" | "speaker";
   token: string;
   eventId: string;
   guestId: string;
@@ -29,7 +32,7 @@ export type PrivateConferenceSession = {
 };
 
 export type PrivateConferenceData = {
-  attendee: { id: string; name: string; savedSessionIds: string[] };
+  attendee: { id: string; name: string; savedSessionIds: string[]; ticketBarcode?: string | null };
   conference: {
     id: string;
     title: string;
@@ -94,6 +97,11 @@ export type VisitorHomeData = {
 };
 
 export type DiscoverEvent = {
+  description?: string;
+  descriptionAr?: string;
+  galleryImages?: string[];
+  lineup?: Array<{ id: string; name: string; role?: string; bio?: string; imageUrl?: string }>;
+  highlights?: string[];
   id: string;
   title: string;
   titleAr?: string | null;

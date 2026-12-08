@@ -1,0 +1,363 @@
+import React, { useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
+import Constants from "expo-constants";
+import { Text } from "./typography";
+import { NativeButton, NativeField, direction, useNativeStyles } from "./native-kit";
+import { nativeRequest } from "../api/nativeCustomer";
+import { hasOrganizerAccess } from "../features/organizerAccess";
+import { useAppAppearance } from "../features/appAppearance";
+import type { AccountSummary } from "../api/nativeCustomer";
+import type { AppLocale } from "../features/nativeMarketplace";
+
+type Props = {
+  locale: AppLocale;
+  name: string;
+  email: string;
+  tickets: number;
+  data: AccountSummary | null;
+  busy: boolean;
+  error: string;
+  offline: boolean;
+  token: () => Promise<string>;
+  onRefresh: () => void;
+  onTickets: () => void;
+  onStaff: () => void;
+  onOpenPage: (path: string) => void;
+  onSignOut: () => void;
+  onLocale?: () => void;
+};
+export function AccountOverview(props: Props) {
+  const s = useNativeStyles();
+  const appearance = useAppAppearance();
+  const [panel, setPanel] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editMobile, setEditMobile] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
+  const ar = props.locale === "ar";
+  const tr = (en: string, arabic: string) => (ar ? arabic : en);
+  const toggle = (key: string) =>
+    setPanel((previous) => (previous === key ? "" : key));
+  const name = props.name || tr("Your account", "حسابك");
+  const organizer = hasOrganizerAccess(props.data);
+  async function saveProfile() {
+    if (savingProfile) return;
+    setSavingProfile(true); setProfileMessage("");
+    try {
+      await nativeRequest("/api/mobile/v1/visitor/profile", await props.token(), { method: "PATCH", body: JSON.stringify({ name: editName.trim(), mobile: editMobile.trim() }) });
+      setProfileMessage(tr("Details saved.", "تم حفظ البيانات."));
+      props.onRefresh();
+    } catch (error) { setProfileMessage(error instanceof Error ? error.message : tr("Unable to save details.", "تعذر حفظ البيانات.")); }
+    finally { setSavingProfile(false); }
+  }
+  return (
+    <ScrollView
+      testID="account-overview"
+      style={s.root}
+      contentContainerStyle={[s.content, { gap: 22 }]}
+    >
+      <Text style={[s.title, direction(props.locale)]}>
+        {tr("My profile", "ملفي الشخصي")}
+      </Text>
+      <View style={[s.card, { padding: 0, gap: 0, overflow: "hidden" }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: panel === "profile" }}
+          onPress={() => { if (panel !== "profile") { setEditName(props.name); setEditMobile(props.data?.profile.mobile || ""); setProfileMessage(""); } toggle("profile"); }}
+          style={{
+            padding: 20,
+            flexDirection: ar ? "row-reverse" : "row",
+            alignItems: "center",
+            gap: 14,
+          }}
+        >
+          <View
+            style={{
+              width: 58,
+              height: 58,
+              borderRadius: 29,
+              backgroundColor: "#235CF5",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ fontSize: 25, color: "white", fontWeight: "800" }}>
+              {name.trim().slice(0, 1).toUpperCase()}
+            </Text>
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text
+              numberOfLines={2}
+              style={[s.heading, direction(props.locale)]}
+            >
+              {name}
+            </Text>
+            <Text style={[s.muted, direction(props.locale)]}>
+              {tr("Account details", "تفاصيل الحساب")}
+            </Text>
+          </View>
+          <Feather
+            name={ar ? "chevron-left" : "chevron-right"}
+            size={21}
+            color={s.muted.color}
+          />
+        </Pressable>
+        {panel === "profile" ? (
+          <View style={{ paddingHorizontal: 20, paddingBottom: 16, gap: 12 }}>
+            <NativeField locale={props.locale} label={tr("Name", "الاسم")} value={editName} onChangeText={setEditName} autoComplete="name" />
+            <NativeField locale={props.locale} label={tr("Mobile number", "رقم الهاتف")} value={editMobile} onChangeText={setEditMobile} keyboardType="phone-pad" />
+            <Text style={s.muted}>{tr("Email (cannot be changed)", "البريد الإلكتروني (لا يمكن تغييره)")}</Text>
+            <Text selectable style={[s.body, direction(props.locale)]}>{props.data?.profile.email || props.email}</Text>
+            <NativeButton title={tr("Save changes", "حفظ التغييرات")} busy={savingProfile} disabled={!editName.trim()} onPress={() => void saveProfile()} />
+            {profileMessage ? <Text accessibilityLiveRegion="polite" style={s.body}>{profileMessage}</Text> : null}
+            <NativeButton
+              secondary
+              title={tr("Password help", "المساعدة في كلمة المرور")}
+              onPress={() => props.onOpenPage("/forgot-password")}
+            />
+          </View>
+        ) : null}
+        <AccountRow
+          locale={props.locale}
+          icon="tag"
+          label={tr("My tickets", "تذاكري")}
+          value={props.tickets.toLocaleString(ar ? "ar-BH" : "en-BH")}
+          onPress={props.onTickets}
+        />
+      </View>
+      {props.error ? (
+        <Text accessibilityRole="alert" style={s.error}>
+          {props.error}
+        </Text>
+      ) : null}
+      {props.offline ? (
+        <Text style={[s.muted, direction(props.locale)]}>
+          {tr(
+            "Showing saved tickets. Refresh when connected.",
+            "نعرض التذاكر المحفوظة. حدّثها عند الاتصال.",
+          )}
+        </Text>
+      ) : null}
+      <View>
+        <Text style={[s.heading, direction(props.locale), { marginBottom: 8 }]}>
+          {tr("Settings", "الإعدادات")}
+        </Text>
+        <AccountRow
+          locale={props.locale}
+          icon="globe"
+          label={tr("Language", "اللغة")}
+          value={ar ? "العربية" : "English"}
+          onPress={props.onLocale}
+        />
+        <AccountRow
+          locale={props.locale}
+          icon={appearance.dark ? "moon" : "sun"}
+          label={tr("Appearance", "المظهر")}
+          value={appearance.dark ? tr("Dark", "داكن") : tr("Light", "فاتح")}
+          onPress={appearance.toggle}
+        />
+        <AccountRow
+          locale={props.locale}
+          icon="map-pin"
+          label={tr("Region & currency", "المنطقة والعملة")}
+          value={tr("Bahrain · BHD", "البحرين · د.ب.")}
+        />
+      </View>
+      {organizer ? (
+        <View>
+          <Text
+            style={[s.heading, direction(props.locale), { marginBottom: 8 }]}
+          >
+            {tr("Activity", "النشاط")}
+          </Text>
+          <AccountRow
+            locale={props.locale}
+            icon="shopping-bag"
+            label={tr("Orders", "الطلبات")}
+            value={String(props.data?.orders.length || 0)}
+            onPress={() => toggle("orders")}
+            expanded={panel === "orders"}
+          />
+          {panel === "orders" ? (
+            props.data?.orders.length ? (
+              props.data.orders.map((order) => (
+                <View key={order.id} style={s.card}>
+                  <Text style={s.heading}>{order.order_number}</Text>
+                  <Text style={s.body}>
+                    {order.status} · {order.currency}{" "}
+                    {(order.total / 100).toFixed(3)}
+                  </Text>
+                </View>
+              ))
+            ) : (
+              <Text style={s.muted}>
+                {tr("No orders yet.", "لا توجد طلبات بعد.")}
+              </Text>
+            )
+          ) : null}
+          <AccountRow
+            locale={props.locale}
+            icon="message-circle"
+            label={tr("Updates & messages", "التحديثات والرسائل")}
+            onPress={() => toggle("updates")}
+            expanded={panel === "updates"}
+          />
+          {panel === "updates" ? (
+            <View style={{ gap: 10 }}>
+              {props.data?.notifications.map((item) => (
+                <View key={item.id} style={s.card}>
+                  <Text style={s.heading}>{item.title}</Text>
+                  <Text style={s.body}>{item.body}</Text>
+                </View>
+              ))}
+              {props.data?.messages.map((item) => (
+                <View key={item.id} style={s.card}>
+                  <Text style={s.heading}>{item.subject}</Text>
+                  <Text style={s.body}>{item.body}</Text>
+                  {item.admin_reply ? (
+                    <Text style={s.body}>{item.admin_reply}</Text>
+                  ) : null}
+                </View>
+              ))}
+              {!props.data?.notifications.length &&
+              !props.data?.messages.length ? (
+                <Text style={s.muted}>
+                  {tr("You're all caught up.", "لا توجد تحديثات جديدة.")}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          <AccountRow
+            locale={props.locale}
+            icon="refresh-cw"
+            label={
+              props.busy
+                ? tr("Refreshing…", "جار التحديث…")
+                : tr("Refresh account", "تحديث الحساب")
+            }
+            onPress={props.busy ? undefined : props.onRefresh}
+          />
+          <AccountRow
+            locale={props.locale}
+            icon="briefcase"
+            label={tr("Organiser dashboard", "لوحة تحكم المنظم")}
+            onPress={() => props.onOpenPage("/dashboard")}
+          />
+        </View>
+      ) : null}
+      {(organizer || props.data?.adminAccess?.canScan) ? <AccountRow locale={props.locale} icon="maximize" label={tr("Staff scanner", "ماسح تذاكر الموظفين")} onPress={props.onStaff} /> : null}
+      <View style={{ gap: 10 }}>
+        <NativeButton
+          secondary
+          title={tr("Support center", "مركز الدعم")}
+          onPress={() => props.onOpenPage("/contact")}
+        />
+        <AccountRow
+          locale={props.locale}
+          icon="shield"
+          label={tr("Privacy policy", "سياسة الخصوصية")}
+          onPress={() => props.onOpenPage("/privacy-policy")}
+        />
+        <AccountRow
+          locale={props.locale}
+          icon="file-text"
+          label={tr("Refund policy", "سياسة الاسترداد")}
+          onPress={() => props.onOpenPage("/refund-policy")}
+        />
+        <Pressable
+          accessibilityRole="button"
+          onPress={props.onSignOut}
+          style={[s.card, { minHeight: 48, alignItems: "center" }]}
+        >
+          <Text
+            style={{
+              color: appearance.dark ? "#FB7185" : "#BE123C",
+              fontWeight: "700",
+              fontSize: 15,
+            }}
+          >
+            {tr("Log out", "تسجيل الخروج")}
+          </Text>
+        </Pressable>
+        <Text style={[s.muted, { textAlign: "center" }]}>
+          {tr("Version", "الإصدار")} {Constants.expoConfig?.version || ""}
+        </Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+function AccountRow({
+  locale,
+  icon,
+  label,
+  value,
+  onPress,
+  expanded,
+}: {
+  locale: AppLocale;
+  icon: React.ComponentProps<typeof Feather>["name"];
+  label: string;
+  value?: string;
+  onPress?: () => void;
+  expanded?: boolean;
+}) {
+  const s = useNativeStyles();
+  const ar = locale === "ar";
+  const content = (
+    <>
+      <Feather name={icon} size={21} color={s.body.color} />
+      <Text
+        style={[
+          s.body,
+          direction(locale),
+          { flex: 1, fontWeight: "600", fontSize: 15 },
+        ]}
+      >
+        {label}
+      </Text>
+      {value ? (
+        <Text
+          style={[
+            s.muted,
+            { maxWidth: "42%", textAlign: ar ? "left" : "right" },
+          ]}
+        >
+          {value}
+        </Text>
+      ) : null}
+      {onPress ? (
+        <Feather
+          name={
+            expanded ? "chevron-down" : ar ? "chevron-left" : "chevron-right"
+          }
+          size={19}
+          color={s.muted.color}
+        />
+      ) : null}
+    </>
+  );
+  const style = {
+    flexDirection: ar ? ("row-reverse" as const) : ("row" as const),
+    alignItems: "center" as const,
+    gap: 12,
+    minHeight: 58,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderColor: s.card.borderColor,
+  };
+  return onPress ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
+      onPress={onPress}
+      style={style}
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View style={style}>{content}</View>
+  );
+}

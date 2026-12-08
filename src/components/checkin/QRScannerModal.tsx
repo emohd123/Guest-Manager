@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { BrowserMultiFormatReader } from "@zxing/browser";
+import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { NotFoundException } from "@zxing/library";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,20 +21,26 @@ interface QRScannerModalProps {
   open: boolean;
   onClose: () => void;
   onScan: (barcode: string) => Promise<ScanResult>;
+  eventTitle?: string;
+  action?: "check_in" | "checkout";
 }
 
-export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
+export function QRScannerModal({ open, onClose, onScan, eventTitle, action = "check_in" }: QRScannerModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const readerRef = useRef<BrowserMultiFormatReader | null>(null);
+  const controlsRef = useRef<IScannerControls | null>(null);
+  const sessionRef = useRef(0);
   const [hasCamera, setHasCamera] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastResult, setLastResult] = useState<ScanResult | null>(null);
-  const lastBarcodeRef = useRef<string | null>(null);
+  const resultHeldRef = useRef(false);
   const isProcessingRef = useRef(false);
   const onScanRef = useRef(onScan);
-  const cooldownRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [manualCode, setManualCode] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
+  const [cameraAttempt, setCameraAttempt] = useState(0);
   const resultTouchStartRef = useRef<number | null>(null);
+  const manualOpenRef = useRef(false);
 
   // Keep the latest validation callback without making the camera session
   // restart when a parent mutation changes identity during a scan.
@@ -43,89 +49,84 @@ export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
   }, [onScan]);
 
   const stopScanning = useCallback(() => {
-    if (readerRef.current) {
-      BrowserMultiFormatReader.releaseAllStreams();
-      readerRef.current = null;
-    }
+    sessionRef.current += 1;
+    controlsRef.current?.stop();
+    controlsRef.current = null;
     setIsScanning(false);
+  }, []);
+
+  const submitBarcode = useCallback(async (barcode: string) => {
+    if (!barcode.trim() || isProcessingRef.current || resultHeldRef.current) return;
+    const session = sessionRef.current;
+    isProcessingRef.current = true;
+    setIsProcessing(true);
+    try {
+      const result = await onScanRef.current(barcode.trim());
+      if (session !== sessionRef.current) return;
+      resultHeldRef.current = true;
+      setLastResult(result);
+    } catch {
+      if (session !== sessionRef.current) return;
+      resultHeldRef.current = true;
+      setLastResult({ status: "error", barcode, message: "Could not confirm this ticket. Check your connection and retry before admitting the guest." });
+    } finally {
+      if (session === sessionRef.current) {
+        isProcessingRef.current = false;
+        setIsProcessing(false);
+      }
+    }
   }, []);
 
   const startScanning = useCallback(async () => {
     if (!videoRef.current) return;
-    
+    stopScanning();
+    const session = sessionRef.current;
+    setHasCamera(true);
     try {
       const reader = new BrowserMultiFormatReader();
-      readerRef.current = reader;
-      
-      setIsScanning(true);
-      setLastResult(null);
-      lastBarcodeRef.current = null;
       
       // Request the device's normal rear camera on phones. There is no camera
       // picker: browsers choose the best available environment-facing camera.
-      await reader.decodeFromConstraints(
+      const controls = await reader.decodeFromConstraints(
         { video: { facingMode: { ideal: "environment" } } },
         videoRef.current,
-        async (result, error) => {
-          if (result) {
-            const barcode = result.getText();
-
-            // ZXing can emit the same frame several times while the network
-            // validation is pending. Only one request may be active.
-            if (isProcessingRef.current) return;
-            
-            // Debounce — ignore same barcode for 3 seconds
-            if (lastBarcodeRef.current === barcode) return;
-            lastBarcodeRef.current = barcode;
-
-            if (cooldownRef.current) clearTimeout(cooldownRef.current);
-            cooldownRef.current = setTimeout(() => {
-              lastBarcodeRef.current = null;
-            }, 3000);
-            
-            isProcessingRef.current = true;
-            setIsProcessing(true);
-            try {
-              const scanResult = await onScanRef.current(barcode);
-              setLastResult(scanResult);
-            } catch (scanError) {
-              // Never leave the scanner looking idle when the validation
-              // request fails.  Surface the rejection so staff can retry and
-              // continue scanning instead of assuming the camera did nothing.
-              console.error("Ticket scan failed:", scanError);
-              setLastResult({
-                status: "error",
-                barcode,
-                message: "Could not reach the ticket service. Check the connection and try again.",
-              });
-            } finally {
-              isProcessingRef.current = false;
-              setIsProcessing(false);
-            }
-          }
+        (result, error) => {
+          if (session !== sessionRef.current) return;
+          if (result && !manualOpenRef.current) void submitBarcode(result.getText());
           if (error && !(error instanceof NotFoundException)) {
             console.warn("Scanner error:", error);
           }
         }
       );
+      // Camera permission can resolve after the modal has closed.
+      if (session !== sessionRef.current) { controls.stop(); return; }
+      controlsRef.current = controls;
+      setIsScanning(true);
     } catch (err) {
+      if (session !== sessionRef.current) return;
       console.error("Camera error:", err);
       setHasCamera(false);
       setIsScanning(false);
     }
-  }, []);
+  }, [stopScanning, submitBarcode]);
 
   const dismissResult = useCallback(() => {
     setLastResult(null);
     isProcessingRef.current = false;
     setIsProcessing(false);
-    // Allow the same ticket to be scanned again only after the staff member
-    // explicitly dismisses the result (the normal 3-second debounce remains).
-    lastBarcodeRef.current = null;
+    resultHeldRef.current = false;
+    setManualCode("");
   }, []);
 
   useEffect(() => {
     if (open) {
+      resultHeldRef.current = false;
+      isProcessingRef.current = false;
+      setIsProcessing(false);
+      setLastResult(null);
+      setManualCode("");
+      setManualOpen(false);
+      manualOpenRef.current = false;
       startScanning();
     } else {
       stopScanning();
@@ -135,9 +136,8 @@ export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
     
     return () => {
       stopScanning();
-      if (cooldownRef.current) clearTimeout(cooldownRef.current);
     };
-  }, [open, startScanning, stopScanning]);
+  }, [open, cameraAttempt, startScanning, stopScanning]);
 
   if (!open) return null;
 
@@ -149,7 +149,8 @@ export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white" aria-label="QR scanner">
             <Camera className="h-5 w-5" aria-hidden="true" />
           </span>
-          {isScanning && (
+          {eventTitle ? <span className="max-w-48 truncate text-sm font-semibold text-white" title={eventTitle}>{eventTitle}</span> : null}
+          {isScanning && !lastResult && !isProcessing && (
             <span className="flex items-center gap-1 text-xs font-semibold text-green-400" aria-label="Scanner live">
               <span className="h-2 w-2 rounded-full bg-green-400 animate-pulse" />
               Live
@@ -157,7 +158,7 @@ export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
           )}
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" className="h-10 w-10 shrink-0 rounded-full text-white hover:bg-white/10" onClick={onClose} aria-label="Log out of staff scanner" title="Log out">
+          <Button variant="ghost" size="icon" className="h-10 w-10 shrink-0 rounded-full text-white hover:bg-white/10" onClick={onClose} aria-label="Close ticket scanner" title="Close scanner">
             <LogOut className="h-5 w-5" aria-hidden="true" />
           </Button>
         </div>
@@ -170,7 +171,7 @@ export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
             <CameraOff className="h-16 w-16 opacity-40" />
             <p className="text-lg font-medium">Camera not available</p>
             <p className="text-sm text-zinc-400">Allow camera access in your browser settings and try again.</p>
-            <Button variant="outline" onClick={onClose} className="mt-2">Close</Button>
+            <Button variant="outline" onClick={() => { setHasCamera(true); setCameraAttempt((value) => value + 1); }} className="mt-2">Retry camera</Button>
           </div>
         ) : (
           <>
@@ -221,10 +222,21 @@ export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
         )}
       </div>
 
+      <div className="shrink-0 border-t border-white/15 bg-zinc-900 px-4 py-2 text-white">
+        <button type="button" className="min-h-11 text-sm underline" onClick={() => { manualOpenRef.current = !manualOpenRef.current; setManualOpen(manualOpenRef.current); }} aria-expanded={manualOpen}>Enter ticket code manually</button>
+        {manualOpen ? <form className="flex gap-2 pb-2" onSubmit={(event) => { event.preventDefault(); void submitBarcode(manualCode); }}>
+          <label className="sr-only" htmlFor="manual-ticket-code">Ticket code</label>
+          <input id="manual-ticket-code" value={manualCode} onChange={(event) => setManualCode(event.target.value)} maxLength={512} autoCapitalize="none" autoCorrect="off" placeholder="Ticket code or QR text" disabled={isProcessing || !!lastResult} className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/30 bg-black px-3 text-base text-white" />
+          <Button type="submit" disabled={!manualCode.trim() || isProcessing || !!lastResult}>Check ticket</Button>
+        </form> : null}
+      </div>
+
       {/* Result Banner */}
       <div
+        role="status"
+        aria-live="polite"
         className={cn(
-          "relative min-h-[150px] px-4 pt-5 pb-6 flex flex-col items-center justify-center gap-3 transition-colors touch-pan-y",
+          "relative max-h-[45dvh] shrink-0 overflow-y-auto min-h-[150px] px-4 pt-5 pb-6 flex flex-col items-center gap-3 transition-colors touch-pan-y",
           lastResult === null
             ? "bg-zinc-900"
             : lastResult.status === "success"
@@ -256,7 +268,7 @@ export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
             <CheckCircle2 className="h-10 w-10 text-green-400" />
             <p className="text-white font-bold text-lg">{lastResult.attendeeName}</p>
             <Badge className="bg-green-500 text-white border-0 px-3">{lastResult.ticketType}</Badge>
-                  <p className="text-green-400 font-semibold">✓ Checked In Successfully</p>
+                  <p className="text-green-400 font-semibold">{action === "checkout" ? "✓ Checked Out Successfully" : "✓ Checked In Successfully"}</p>
                   <p className="text-xs text-white/70">Swipe or tap the scan icon for the next ticket</p>
           </div>
         ) : lastResult.status === "already_checked_in" ? (
@@ -301,7 +313,7 @@ export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
             <p className="text-white font-bold text-lg">Scan Rejected</p>
             <p className="text-red-100 font-semibold">Ticket Not Found — Entry Denied</p>
             <p className="text-xs text-white/70">Swipe or tap the scan icon for the next ticket</p>
-            <p className="text-red-100/80 text-xs font-mono">{lastResult.barcode}</p>
+            <p className="max-w-full break-all text-red-100/80 text-xs font-mono">{lastResult.barcode}</p>
           </div>
         )}
       </div>

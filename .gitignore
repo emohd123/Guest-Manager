@@ -62,6 +62,8 @@ mobile/builds/
 mobile/*.log
 mobile/android/local.properties
 mobile/android/keystore.properties
+mobile/google-services.json
+mobile/android/app/google-services.json
 mobile/android/app/*.jks
 mobile/android/.kotlin/
 *.out.log
@@ -75,6 +77,7 @@ mobile/android/.kotlin/
 .gradle-user-home/
 supabase/.temp/
 mobile/dist/
+mobile/dist-native-preview/
 mobile/commandlinetools-win*.zip
 
 # generated release artifacts and local logs
@@ -86,3 +89,5 @@ server-error.log
 server-output.log
 .env.local.txt
 .release-dashboard-fixture.json
+outputs/private-demo-access-*.json
+outputs/private-demo-access-*.md

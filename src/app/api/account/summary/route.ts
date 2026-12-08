@@ -1,16 +1,17 @@
 export const dynamic = "force-dynamic";
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
 import { readSeatsIoChartKey, readSeatsIoEventKey, readSeatsIoObjectInfos, readSeatsIoPricing, seatsIoEventKeyFor } from "@/lib/seatsio";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const supabase = await createClient();
+  const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = token ? await supabase.auth.getUser(token) : await supabase.auth.getUser();
 
   if (!user?.email) {
     return NextResponse.json({ error: "Sign in to view your tickets." }, { status: 401 });
@@ -30,7 +31,7 @@ export async function GET() {
   }
   const { data: adminProfile, error: adminProfileError } = await admin
     .from("users")
-    .select("id,role,company_id,dashboard_access,customer_company_id,companies(id,name,slug)")
+    .select("id,role,company_id,dashboard_access,dashboard_permissions,customer_company_id,companies(id,name,slug)")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -152,6 +153,7 @@ export async function GET() {
     profile: {
       email: user.email,
       name: user.user_metadata?.name ?? user.email.split("@")[0],
+      mobile: typeof user.user_metadata?.mobile === "string" ? user.user_metadata.mobile : "",
     },
     adminAccess:
       (adminProfile?.company_id &&
@@ -164,6 +166,7 @@ export async function GET() {
             role: adminProfile?.role ?? "staff",
             companyId: adminProfile?.company_id ?? linkedCustomerCompany?.owner_company_id,
             customerCompanyId: adminProfile?.customer_company_id ?? linkedCustomerCompany?.id ?? null,
+            canScan: Boolean(adminProfile?.company_id && (adminProfile.dashboard_access === "full" || ["owner", "admin"].includes(adminProfile.role) || (Array.isArray(adminProfile.dashboard_permissions) && adminProfile.dashboard_permissions.includes("scans")))),
             readOnly: !adminProfile?.dashboard_access || adminProfile.dashboard_access === "limited" || Boolean(adminProfile?.customer_company_id ?? linkedCustomerCompany),
             company: adminProfile?.companies ?? null,
           }

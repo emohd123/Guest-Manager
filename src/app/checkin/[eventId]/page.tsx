@@ -332,6 +332,7 @@ export default function CheckinPage({
 
       <QRScannerModal
         open={scannerOpen}
+        action={actionMode}
         onClose={() => setScannerOpen(false)}
         onScan={handleBarcodeScan}
       />
