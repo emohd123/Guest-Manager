@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { CalendarDays, Clock, Download, MapPin, QrCode, Ticket, X } from "lucide-react";
+import { CalendarDays, ChevronRight, Clock, Download, MapPin, QrCode, Ticket, X } from "lucide-react";
 import { formatMoney } from "@/lib/marketplace";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
 import { usePublicCopy } from "@/lib/use-public-copy";
@@ -120,15 +120,15 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
   const { upcoming, past } = groupTicketsByEvent(tickets);
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-10">
       <section aria-labelledby="upcoming-events-heading">
         <SectionHeading id="upcoming-events-heading" title={tr("Upcoming events")} count={upcoming.length} />
         {upcoming.length ? (
-          <div className="mt-5 space-y-6">
-            {upcoming.map((group) => <EventTicketCard key={group.key} group={group} />)}
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {upcoming.map((group) => <EventSummaryCard key={group.key} group={group} />)}
           </div>
         ) : (
-          <div className="mt-5 rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center dark:border-slate-700 dark:bg-slate-900">
+          <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
             <Ticket className="mx-auto h-8 w-8 text-slate-400" />
             <p className="mt-3 font-black text-slate-900 dark:text-white">{tr("No upcoming tickets")}</p>
             <Link href={tr.href("/events")} className="mt-4 inline-flex rounded-full bg-slate-950 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950">
@@ -141,8 +141,8 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
       {past.length ? (
         <section aria-labelledby="past-events-heading">
           <SectionHeading id="past-events-heading" title={tr("Past events")} count={past.length} />
-          <div className="mt-5 space-y-6">
-            {past.map((group) => <EventTicketCard key={group.key} group={group} />)}
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {past.map((group) => <EventSummaryCard key={group.key} group={group} />)}
           </div>
         </section>
       ) : null}
@@ -154,37 +154,107 @@ function SectionHeading({ id, title, count }: { id: string; title: string; count
   return (
     <div className="flex items-center gap-3">
       <h2 id={id} className="text-xl font-black tracking-tight text-slate-950 dark:text-white sm:text-2xl">{title}</h2>
-      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-black text-slate-600 dark:bg-slate-800 dark:text-slate-300">{count}</span>
+      <span className="rounded-full bg-slate-200/70 px-2.5 py-0.5 text-xs font-black text-slate-600 dark:bg-slate-800 dark:text-slate-300">{count}</span>
     </div>
   );
 }
 
-export function EventTicketCard({ group }: { group: EventTicketGroup }) {
+function eventDetails(group: EventTicketGroup, locale: string) {
+  const event = group.event;
+  const publicPage = event?.settings?.publicPage ?? {};
+  return {
+    image: event?.cover_image_url || publicPage.coverImage || publicPage.heroImage || "",
+    venue: [publicPage.venueName, publicPage.locationText]
+      .filter((value: unknown, index: number, list: unknown[]) => typeof value === "string" && value.trim() && list.indexOf(value) === index)
+      .join(" · "),
+    day: formatEventDate(group.startsAt, locale, { day: "numeric" }),
+    month: formatEventDate(group.startsAt, locale, { month: "short" }),
+    dateLabel: formatEventDate(group.startsAt, locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+    shortDate: formatEventDate(group.startsAt, locale, { weekday: "short", day: "numeric", month: "short" }),
+    timeLabel: formatEventDate(group.startsAt, locale, { hour: "numeric", minute: "2-digit" }),
+  };
+}
+
+export function eventTicketsHref(group: EventTicketGroup) {
+  return `/account/tickets/${encodeURIComponent(group.key)}`;
+}
+
+function EventImage({ image, title, isPast, className }: { image: string; title: string; isPast: boolean; className: string }) {
+  return (
+    <div className={`relative overflow-hidden bg-slate-900 ${isPast ? "grayscale" : ""} ${className}`}>
+      {image ? (
+        <img src={image} alt="" className="h-full w-full object-cover" />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-cyan-500 to-blue-700 text-5xl font-black text-white">
+          {(title || "E").slice(0, 1).toUpperCase()}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One event in the My Tickets list. Tapping it opens that event's tickets. */
+export function EventSummaryCard({ group }: { group: EventTicketGroup }) {
   const tr = usePublicCopy();
   const { event, tickets, isPast } = group;
-  const publicPage = event?.settings?.publicPage ?? {};
-  const image = event?.cover_image_url || publicPage.coverImage || publicPage.heroImage || "";
-  const venue = [publicPage.venueName, publicPage.locationText]
-    .filter((value: unknown, index: number, list: unknown[]) => typeof value === "string" && value.trim() && list.indexOf(value) === index)
-    .join(" · ");
-  const dateLabel = formatEventDate(group.startsAt, tr.locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-  const timeLabel = formatEventDate(group.startsAt, tr.locale, { hour: "numeric", minute: "2-digit" });
+  const title = event?.title ?? tr("Event");
+  const info = eventDetails(group, tr.locale);
+
+  return (
+    <Link
+      href={tr.href(eventTicketsHref(group))}
+      className={`group block overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900 ${isPast ? "opacity-80" : ""}`}
+    >
+      <div className="relative">
+        <EventImage image={info.image} title={title} isPast={isPast} className="aspect-[16/9] w-full" />
+        {info.day ? (
+          <div className="absolute start-3 top-3 flex h-14 w-14 flex-col items-center justify-center rounded-2xl bg-white/95 text-slate-950 shadow-sm">
+            <span className="text-xl font-black leading-none">{info.day}</span>
+            <span className="mt-0.5 text-[11px] font-black uppercase text-cyan-700">{info.month}</span>
+          </div>
+        ) : null}
+        <span className="absolute end-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-3 py-1.5 text-xs font-black text-white backdrop-blur">
+          <Ticket className="h-3.5 w-3.5" />
+          {ticketCount(tickets.length, tr)}
+        </span>
+        {isPast ? (
+          <span className="absolute bottom-3 start-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-slate-700">{tr("Past")}</span>
+        ) : null}
+      </div>
+      <div className="p-4">
+        <h3 className="line-clamp-2 text-lg font-black leading-snug text-slate-950 dark:text-white">{title}</h3>
+        <p className="mt-1.5 flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
+          <CalendarDays className="h-4 w-4 shrink-0 text-cyan-600" />
+          <span>{info.shortDate}</span>
+          {info.timeLabel ? <span dir="ltr" className="text-slate-400">· {info.timeLabel}</span> : null}
+        </p>
+        <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
+          <MapPin className="h-4 w-4 shrink-0 text-cyan-600" />
+          <span className="truncate">{info.venue || tr("Bahrain")}</span>
+        </p>
+        <div className={`mt-4 flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-black ${isPast ? "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200" : "bg-slate-950 text-white dark:bg-white dark:text-slate-950"}`}>
+          <span>{tr("View tickets")}</span>
+          <ChevronRight className="h-5 w-5 transition group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+/** Everything for one event: header and all of the buyer's tickets for it. */
+export function EventTicketsDetail({ group }: { group: EventTicketGroup }) {
+  const tr = usePublicCopy();
+  const { event, tickets, isPast } = group;
+  const title = event?.title ?? tr("Event");
+  const info = eventDetails(group, tr.locale);
   const expiresAt = group.endsAt || group.startsAt;
   const activeCount = tickets.filter((ticket) => ticketState(ticket, expiresAt) === "valid").length;
 
   return (
-    <article className={`overflow-hidden rounded-3xl border bg-white shadow-sm dark:bg-slate-900 ${isPast ? "border-slate-200 dark:border-slate-800" : "border-slate-200 shadow-slate-200/60 dark:border-slate-700 dark:shadow-none"}`}>
-      <header className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
-        <div className={`relative aspect-[21/9] w-full shrink-0 overflow-hidden rounded-2xl bg-slate-900 sm:aspect-square sm:w-28 ${isPast ? "grayscale" : ""}`}>
-          {image ? (
-            <img src={image} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-cyan-500 to-blue-700 text-4xl font-black text-white">
-              {(event?.title ?? "E").slice(0, 1).toUpperCase()}
-            </div>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
+    <div>
+      <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <EventImage image={info.image} title={title} isPast={isPast} className="aspect-[21/9] w-full" />
+        <div className="p-5">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wider ${isPast ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"}`}>
               {isPast ? tr("Past") : tr("Upcoming")}
@@ -193,38 +263,38 @@ export function EventTicketCard({ group }: { group: EventTicketGroup }) {
               {ticketCount(tickets.length, tr)}
             </span>
           </div>
-          <h3 className="mt-2 text-xl font-black leading-tight text-slate-950 dark:text-white sm:text-2xl">{event?.title ?? tr("Event")}</h3>
-          <div className="mt-2 flex flex-col gap-1 text-sm text-slate-600 dark:text-slate-300 sm:flex-row sm:flex-wrap sm:gap-x-4">
-            {dateLabel ? (
-              <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4 shrink-0 text-cyan-600" />{dateLabel}</span>
+          <h1 className="mt-3 text-2xl font-black leading-tight tracking-tight text-slate-950 dark:text-white sm:text-3xl">{title}</h1>
+          <div className="mt-3 space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+            {info.dateLabel ? (
+              <p className="flex items-center gap-2"><CalendarDays className="h-4 w-4 shrink-0 text-cyan-600" />{info.dateLabel}</p>
             ) : null}
-            {timeLabel ? (
-              <span className="inline-flex items-center gap-1.5"><Clock className="h-4 w-4 shrink-0 text-cyan-600" /><span dir="ltr">{timeLabel}</span></span>
+            {info.timeLabel ? (
+              <p className="flex items-center gap-2"><Clock className="h-4 w-4 shrink-0 text-cyan-600" /><span dir="ltr">{info.timeLabel}</span></p>
             ) : null}
-            <span className="inline-flex min-w-0 items-center gap-1.5"><MapPin className="h-4 w-4 shrink-0 text-cyan-600" /><span className="truncate">{venue || tr("Bahrain")}</span></span>
+            <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0 text-cyan-600" />{info.venue || tr("Bahrain")}</p>
           </div>
+          <Link
+            href={tr.href(eventUrl(event))}
+            className="mt-4 inline-flex items-center justify-center rounded-full border border-slate-200 px-4 py-2 text-sm font-black text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:text-white dark:hover:bg-slate-800"
+          >
+            {tr("Open event page")}
+          </Link>
         </div>
-        <Link
-          href={tr.href(eventUrl(event))}
-          className="inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 px-4 py-2 text-sm font-black text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:text-white dark:hover:bg-slate-800"
-        >
-          {tr("Open event")}
-        </Link>
-      </header>
+      </div>
 
+      <h2 className="mt-8 text-xl font-black tracking-tight text-slate-950 dark:text-white">{tr("Your tickets")}</h2>
       {!isPast && activeCount > 0 ? (
-        <p className="mx-4 mb-1 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300 sm:mx-5">
+        <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           <QrCode className="h-4 w-4 shrink-0 text-cyan-600" />
           {tr("Show the QR code at the entrance. Tap a code to make it bigger.")}
         </p>
       ) : null}
-
-      <ul className="divide-y divide-dashed divide-slate-200 border-t border-dashed border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+      <ul className="mt-4 space-y-3">
         {tickets.map((ticket, index) => (
           <TicketLine key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} index={index} total={tickets.length} />
         ))}
       </ul>
-    </article>
+    </div>
   );
 }
 
@@ -269,7 +339,7 @@ function TicketLine({
   const scannable = state === "valid";
 
   return (
-    <li className="flex gap-4 p-4 sm:items-center sm:p-5">
+    <li className="flex gap-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:items-center sm:p-5">
       <button
         type="button"
         onClick={() => scannable && setEnlarged(true)}
