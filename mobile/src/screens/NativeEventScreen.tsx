@@ -10,6 +10,7 @@ import { appPageUrl, checkoutAmounts, eventTitle, nativeEventDate, type AppLocal
 import type { DiscoverEvent } from "../types";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
 
+type PaymentMethod = "card" | "benefit" | "mpgs";
 function plainText(value: string) { return value.replace(/<br\s*\/?\s*>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&"); }
 export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTickets, onOpenPage, quantities, onQuantitiesChange, relatedEvents = [], onSelectRelated }: { event: DiscoverEvent; locale: AppLocale; saved: boolean; onSave: () => void; onSignIn: () => void; onTickets: () => void; onOpenPage: (path: string) => void; quantities: Record<string, number>; onQuantitiesChange: (next: Record<string, number>) => void; relatedEvents?: DiscoverEvent[]; onSelectRelated?: (event: DiscoverEvent) => void }) {
   const ar = locale === "ar";
@@ -41,6 +42,18 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   const checkoutComplete = useRef(false);
   const [hasReservedSeating, setHasReservedSeating] = useState(false);
   const [seatingBusy, setSeatingBusy] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("benefit");
+  const [paymentStatus, setPaymentStatus] = useState<{ benefit: boolean; mpgs: boolean; stripe: boolean; loaded: boolean }>({ benefit: false, mpgs: false, stripe: false, loaded: false });
+  const [paymentOpened, setPaymentOpened] = useState(false);
+  useEffect(() => {
+    let active = true;
+    // Same source the website checkout uses to decide which payment options to offer.
+    void nativeRequest<{ enabled?: boolean; mpgsEnabled?: boolean; stripeEnabled?: boolean }>("/api/payments/benefit/status")
+      .then((result) => { if (active) setPaymentStatus({ benefit: Boolean(result.enabled), mpgs: Boolean(result.mpgsEnabled), stripe: Boolean(result.stripeEnabled), loaded: true }); })
+      // If the options cannot be loaded, the server still validates the order.
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     let active = true;
     setHasReservedSeating(false);
@@ -65,6 +78,20 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   const discountedSubtotal = Math.max(0, amounts.subtotal - discount);
   const fee = discountedSubtotal * 0.1;
   const total = discountedSubtotal + fee;
+  // Mirrors the website checkout: BENEFIT and Visa / Mastercard (MPGS) for BHD,
+  // falling back to the Stripe card option only when MPGS is not configured.
+  const isBhd = (event.currency || "BHD").toUpperCase() === "BHD";
+  const showBenefit = paymentStatus.benefit && total > 0 && isBhd;
+  const showMpgs = paymentStatus.mpgs && total > 0 && isBhd;
+  const cardMethod: PaymentMethod | null = showMpgs ? "mpgs" : paymentStatus.stripe ? "card" : null;
+  const availableMethods: PaymentMethod[] = [...(showBenefit ? ["benefit" as const] : []), ...(cardMethod ? [cardMethod] : [])];
+  const effectivePaymentMethod: PaymentMethod = availableMethods.includes(paymentMethod) ? paymentMethod : (availableMethods[0] ?? "card");
+  const onlinePaymentUnavailable = paymentStatus.loaded && total > 0 && availableMethods.length === 0;
+  const paymentOptions: Array<{ value: PaymentMethod; label: string; hint: string }> = [
+    { value: "benefit", label: tr("BENEFIT debit card", "بطاقة بنفت للخصم المباشر"), hint: tr("Bahrain debit (ATM) cards", "بطاقات الصراف الآلي في البحرين") },
+    { value: "mpgs", label: tr("Visa / Mastercard", "فيزا / ماستركارد"), hint: tr("Credit and debit cards", "بطاقات الائتمان والخصم") },
+    { value: "card", label: tr("Credit card", "بطاقة ائتمان"), hint: tr("Visa, Mastercard and others", "فيزا وماستركارد وغيرها") },
+  ];
   async function applyPromo() {
     if (promoBusy || !promoCode.trim()) return;
     setPromoBusy(true); setError("");
@@ -84,15 +111,21 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     setBusy(true); setError("");
     try {
       const parts = new URL(event.publicUrl, getApiBaseUrl()).pathname.split("/");
-      const response = await nativeRequest<{ checkoutUrl?: string; success?: boolean }>("/api/orders", await customer.token(), { method: "POST", body: JSON.stringify({ eventId: event.id, companySlug: parts[2], eventSlug: parts[3], attendeeName: customer.session.name, attendeeEmail: customer.session.email, cartItems: cart, promoCode: promo?.code }) });
+      if (onlinePaymentUnavailable) throw new Error(tr("Online payment is not available right now. Please try again later.", "الدفع الإلكتروني غير متاح حاليًا. يرجى المحاولة لاحقًا."));
+      const response = await nativeRequest<{ checkoutUrl?: string; success?: boolean }>("/api/orders", await customer.token(), { method: "POST", body: JSON.stringify({ eventId: event.id, companySlug: parts[2], eventSlug: parts[3], attendeeName: customer.session.name, attendeeEmail: customer.session.email, cartItems: cart, promoCode: promo?.code, paymentMethod: effectivePaymentMethod }) });
       if (response.checkoutUrl) {
-        const url = new URL(response.checkoutUrl);
-        const trustedPaymentHosts = new Set(["checkout.stripe.com", "test.benefit-gateway.bh", "www.benefit-gateway.bh"]);
-        if (url.protocol !== "https:" || !trustedPaymentHosts.has(url.hostname)) throw new Error("Invalid payment destination.");
+        // Visa / Mastercard returns a relative /checkout/card-pay page on the iTicket
+        // site, which hands over to the Mastercard hosted payment page.
+        const url = new URL(response.checkoutUrl, getApiBaseUrl());
+        const siteHost = new URL(getApiBaseUrl()).hostname;
+        const trustedPaymentHosts = new Set(["checkout.stripe.com", "test.benefit-gateway.bh", "www.benefit-gateway.bh", "eazypay.gateway.mastercard.com"]);
+        const isSiteCardPage = url.hostname === siteHost && url.pathname === "/checkout/card-pay";
+        if (url.protocol !== "https:" || !(trustedPaymentHosts.has(url.hostname) || isSiteCardPage)) throw new Error("Invalid payment destination.");
         // Hosted checkout keeps card data out of the app. A browser return is
         // never treated as payment confirmation; wallet uses server-issued tickets.
         if (url.hostname === "checkout.stripe.com") await Linking.openURL(url.href);
         else await WebBrowser.openBrowserAsync(url.href);
+        setPaymentOpened(true);
       } else if (response.success) { checkoutComplete.current = true; setComplete(true); setQuantities({}); }
       else throw new Error(tr("Unable to start checkout.", "تعذر بدء الدفع"));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Checkout unavailable."); }
@@ -171,9 +204,21 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
           <View style={{ flex: 1 }}><NativeField label={tr("Promo code", "رمز الخصم")} placeholder={tr("Enter code", "أدخل الرمز")} locale={locale} value={promoCode} editable={!busy && !promoBusy} onChangeText={(value) => { setPromoCode(value); setPromo(null); }} autoCapitalize="characters" /></View>
           <NativeButton secondary title={tr("Apply", "تطبيق")} busy={promoBusy} disabled={busy || !promoCode.trim()} onPress={() => void applyPromo()} />
         </View>
+        {availableMethods.length > 1 || showBenefit || showMpgs ? <View style={[s.card, { gap: 10 }]}>
+          <Text style={[s.heading, direction(locale)]}>{tr("Payment method", "طريقة الدفع")}</Text>
+          {paymentOptions.filter((option) => availableMethods.includes(option.value)).map((option) => {
+            const selected = effectivePaymentMethod === option.value;
+            return <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ selected, disabled: busy }} disabled={busy} onPress={() => setPaymentMethod(option.value)} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: selected ? 2 : 1, borderColor: selected ? "#0891B2" : s.header.borderColor }}>
+              <Feather name={selected ? "check-circle" : "circle"} size={20} color={selected ? "#0891B2" : "#94A3B8"} />
+              <View style={{ flex: 1, gap: 2 }}><Text style={[s.body, direction(locale), { fontWeight: "700" }]}>{option.label}</Text><Text style={[s.muted, direction(locale)]}>{option.hint}</Text></View>
+            </Pressable>;
+          })}
+        </View> : null}
+        {onlinePaymentUnavailable ? <Text accessibilityRole="alert" style={s.error}>{tr("Online payment is not available right now. Please try again later.", "الدفع الإلكتروني غير متاح حاليًا. يرجى المحاولة لاحقًا.")}</Text> : null}
         <View style={{ gap: 12 }}>
           <NativeButton secondary title={accepted ? tr("✓ Terms and refund policy accepted", "✓ تمت الموافقة على الشروط وسياسة الاسترداد") : tr("Accept terms and refund policy", "الموافقة على الشروط وسياسة الاسترداد")} disabled={busy} onPress={() => setAccepted(!accepted)} />
           {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
+          {paymentOpened && !complete ? <View style={[s.card, { gap: 8 }]}><Text style={[s.body, direction(locale)]}>{tr("Finish paying in the secure payment page. Once your payment is confirmed, your tickets appear in My tickets.", "أكمل الدفع في صفحة الدفع الآمنة. بعد تأكيد الدفع ستظهر تذاكرك في تذاكري.")}</Text><NativeButton secondary title={tr("Open my tickets", "فتح تذاكري")} onPress={() => { setReviewing(false); onTickets(); }} /></View> : null}
           {complete ? <><Text style={s.body}>{tr("Booking confirmed", "تم تأكيد الحجز")}</Text><NativeButton title={tr("Open my tickets", "فتح تذاكري")} onPress={() => { setReviewing(false); onTickets(); }} /></> : <NativeButton title={customer.session ? tr("Continue to secure payment", "المتابعة للدفع الآمن") : tr("Sign in to book", "سجل الدخول للحجز")} disabled={!accepted || !cart.length || promoBusy} busy={busy} onPress={() => { if (!customer.session) { setReviewing(false); onSignIn(); } else void checkout(); }} />}
         </View>
       </ScrollView>

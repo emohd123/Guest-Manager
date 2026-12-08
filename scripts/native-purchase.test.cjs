@@ -29,7 +29,7 @@ function harness(options = {}) {
     react: fakeReact, 'react-native': { Image: 'Image', Linking: { openURL: async (url) => opened.push(url) }, Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView', Share: { share: async () => {} }, View: 'View' },
     'expo-web-browser': { openBrowserAsync: async (url) => { opened.push(url); return { type: 'dismiss' }; } },
     '../ui/typography': { Text: 'Text' }, '@expo/vector-icons/Feather': 'Icon',
-    '../api/nativeCustomer': { nativeRequest: async (path, token, init) => { calls.push({ path, token, init }); if (path.endsWith('/booking-options')) { if (seating instanceof Error) throw seating; return { hasReservedSeating: seating }; } if (options.order instanceof Error) throw options.order; return options.order || { checkoutUrl: 'https://checkout.stripe.com/c/pay/test' }; } },
+    '../api/nativeCustomer': { nativeRequest: async (path, token, init) => { calls.push({ path, token, init }); if (path === '/api/payments/benefit/status') return options.paymentStatus || { enabled: false, stripeEnabled: true, mpgsEnabled: false }; if (path.endsWith('/booking-options')) { if (seating instanceof Error) throw seating; return { hasReservedSeating: seating }; } if (options.order instanceof Error) throw options.order; return options.order || { checkoutUrl: 'https://checkout.stripe.com/c/pay/test' }; } },
     '../config': { getApiBaseUrl: () => 'https://www.iticket.info' }, '../features/customerContext': { useCustomer: () => customer }, '../features/nativeMarketplace': marketplace,
     '../ui/native-kit': { direction: () => ({}), NativeButton: 'Button', useNativeStyles: () => ({ root: {}, content: {}, card: {}, title: {}, body: {}, heading: {}, row: {}, muted: {}, error: {}, header: { borderColor: '#eee' } }) },
   });
@@ -38,7 +38,8 @@ function harness(options = {}) {
   function elements(node) { if (!node || typeof node !== 'object') return []; if (Array.isArray(node)) return node.flatMap((item) => elements(item)); return [node, ...elements(node.props?.children)]; }
   function button(title) { return elements(tree).find((node) => node.type === 'Button' && (typeof title === 'string' ? node.props.title === title : title.test(node.props.title))); }
   function strings(node) { if (typeof node === 'string' || typeof node === 'number') return String(node); if (!node || typeof node !== 'object') return ''; if (Array.isArray(node)) return node.map(strings).join(' '); return strings(node.props?.children); }
-  return { render, button, strings: () => strings(tree), calls, opened, pageVisits, signedIn, setSeating: (value) => { seating = value; }, unmount: () => cleanups.forEach((work) => work?.()) };
+  function pressRadio(label) { const node = elements(tree).find((item) => item.type === 'Pressable' && item.props.accessibilityRole === 'radio' && strings(item).includes(label)); if (!node) throw Error(`No payment option ${label}`); node.props.onPress(); }
+  return { pressRadio, render, button, strings: () => strings(tree), calls, opened, pageVisits, signedIn, setSeating: (value) => { seating = value; }, unmount: () => cleanups.forEach((work) => work?.()) };
 }
 const flush = () => new Promise(setImmediate);
 async function settled(options) { const app = harness(options); app.render(); await flush(); app.render(); return app; }
@@ -152,4 +153,34 @@ test('rapid repeated checkout taps create only one request', async () => {
   await Promise.all([press(), press()]);
   await flush();
   assert.equal(app.calls.filter((call) => call.path === '/api/orders').length, 1);
+});
+
+async function payWith(options, methodLabel) {
+  const app = await settled({ quantities: { ticket: 1 }, ...options });
+  app.button('Proceed to checkout').props.onPress(); app.render();
+  if (methodLabel) { app.pressRadio(methodLabel); app.render(); }
+  app.button('Accept terms and refund policy').props.onPress(); app.render();
+  await app.button('Continue to secure payment').props.onPress(); await flush(); app.render();
+  return app;
+}
+test('checkout offers BENEFIT first and sends the chosen payment method like the website', async () => {
+  const app = await payWith({ paymentStatus: { enabled: true, mpgsEnabled: true, stripeEnabled: false }, order: { checkoutUrl: 'https://www.benefit-gateway.bh/payment/hosted.htm?PaymentID=1' } });
+  assert.match(app.strings(), /BENEFIT debit card/); assert.match(app.strings(), /Visa \/ Mastercard/);
+  assert.equal(JSON.parse(app.calls.find((call) => call.path === '/api/orders').init.body).paymentMethod, 'benefit');
+  assert.deepEqual(app.opened, ['https://www.benefit-gateway.bh/payment/hosted.htm?PaymentID=1']);
+  assert.ok(app.button('Open my tickets')); assert.match(app.strings(), /Finish paying/); assert.doesNotMatch(app.strings(), /Booking confirmed/);
+});
+test('Visa / Mastercard opens the site card-pay page in the in-app browser', async () => {
+  const app = await payWith({ paymentStatus: { enabled: true, mpgsEnabled: true, stripeEnabled: false }, order: { checkoutUrl: '/checkout/card-pay?session=SESSION0001' } }, 'Visa / Mastercard');
+  assert.equal(JSON.parse(app.calls.find((call) => call.path === '/api/orders').init.body).paymentMethod, 'mpgs');
+  assert.deepEqual(app.opened, ['https://www.iticket.info/checkout/card-pay?session=SESSION0001']);
+});
+test('other pages on the site are not accepted as payment destinations', async () => {
+  const app = await payWith({ paymentStatus: { enabled: false, mpgsEnabled: true, stripeEnabled: false }, order: { checkoutUrl: '/account/login' } });
+  assert.equal(app.opened.length, 0); assert.match(app.strings(), /Invalid payment destination/);
+});
+test('no order is created when no online payment method is available', async () => {
+  const app = await payWith({ paymentStatus: { enabled: false, mpgsEnabled: false, stripeEnabled: false } });
+  assert.equal(app.calls.some((call) => call.path === '/api/orders'), false); assert.equal(app.opened.length, 0);
+  assert.match(app.strings(), /Online payment is not available/);
 });
