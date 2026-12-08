@@ -78,12 +78,54 @@ function BuyerLoginPageContent() {
     window.location.assign(postLoginRedirect);
   }
 
-  async function handleGoogle() {
+  // Google and Facebook block sign-in inside embedded app WebViews
+  // ("disallowed_useragent"). Inside the iTicket Android app we hand the
+  // provider URL to the app, which opens it in a secure Chrome Custom Tab and
+  // returns the one-time code to /auth/callback in this WebView.
+  function getAppBridge() {
+    if (typeof window === "undefined") return null;
+    const bridge = (window as unknown as { ReactNativeWebView?: { postMessage: (data: string) => void } })
+      .ReactNativeWebView;
+    return bridge && /iTicketApp\//.test(window.navigator.userAgent) ? bridge : null;
+  }
+
+  function isOutdatedAppWebView() {
+    if (typeof window === "undefined") return false;
+    // Older app builds load the site with ?mobile_app=1 in a plain Android WebView.
+    return !getAppBridge() && /; wv\)/.test(window.navigator.userAgent);
+  }
+
+  async function handleOAuth(provider: "google" | "facebook") {
     setLoading(true);
     setMessage("");
+
+    if (isOutdatedAppWebView()) {
+      setMessage(
+        tr("Please update the iTicket app from Google Play to sign in with Google or Facebook, or use your email below.")
+      );
+      setLoading(false);
+      return;
+    }
+
     const supabase = createClient();
+    const appBridge = getAppBridge();
+
+    if (appBridge) {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: "eventshub://auth", skipBrowserRedirect: true },
+      });
+      if (error || !data?.url) {
+        setMessage(error?.message ?? tr("Could not start sign-in. Please try again."));
+        setLoading(false);
+        return;
+      }
+      appBridge.postMessage(JSON.stringify({ type: "iticket:oauth", url: data.url, next: postLoginRedirect }));
+      return;
+    }
+
     const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
+      provider,
       options: {
         redirectTo: `${window.location.origin}/auth/callback?redirectTo=${encodeURIComponent(postLoginRedirect)}`,
       },
@@ -94,21 +136,20 @@ function BuyerLoginPageContent() {
     }
   }
 
-  async function handleFacebook() {
-    setLoading(true);
-    setMessage("");
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "facebook",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?redirectTo=${encodeURIComponent(postLoginRedirect)}`,
-      },
-    });
-    if (error) {
-      setMessage(error.message);
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    // The app tells us when the user closed the sign-in tab without finishing.
+    const reset = () => setLoading(false);
+    window.addEventListener("iticket:oauth-cancelled", reset);
+    return () => window.removeEventListener("iticket:oauth-cancelled", reset);
+  }, []);
+
+  const oauthError = searchParams.get("oauth_error") || searchParams.get("error");
+  const oauthErrorMessage = oauthError
+    ? oauthError === "auth_callback_error"
+      ? tr("Sign-in did not finish. Please try again.")
+      : oauthError
+    : "";
+  const displayMessage = message || oauthErrorMessage;
 
   return (
     <div className="min-h-screen bg-white px-4 py-28 text-slate-900">
@@ -130,7 +171,7 @@ function BuyerLoginPageContent() {
           type="button"
           variant="outline"
           className="mt-8 h-12 w-full rounded-2xl border-slate-200 bg-white text-black hover:bg-white/90"
-          onClick={handleGoogle}
+          onClick={() => handleOAuth("google")}
           disabled={loading}
         >
            {tr("Continue with Google")} </Button>
@@ -138,7 +179,7 @@ function BuyerLoginPageContent() {
           type="button"
           variant="outline"
           className="mt-3 h-12 w-full rounded-2xl border-slate-200 bg-[#1877F2] text-white hover:bg-[#166fe5]"
-          onClick={handleFacebook}
+          onClick={() => handleOAuth("facebook")}
           disabled={loading}
         >
            {tr("Continue with Facebook")} </Button>
@@ -207,7 +248,7 @@ function BuyerLoginPageContent() {
               </button>
             </div>
           </div>
-          {message ? <p className="rounded-2xl bg-slate-100 p-3 text-sm text-slate-600">{message}</p> : null}
+          {displayMessage ? <p className="rounded-2xl bg-slate-100 p-3 text-sm text-slate-600">{displayMessage}</p> : null}
           <Button
             type="submit"
             className="h-12 w-full rounded-2xl bg-gradient-to-r from-blue-600 to-violet-600 font-black text-slate-900 hover:opacity-95"

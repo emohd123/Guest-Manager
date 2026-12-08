@@ -1,6 +1,6 @@
 {
   "name": "events-hub-mobile",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
@@ -22,6 +22,7 @@
     "expo-notifications": "~0.32.16",
     "expo-secure-store": "~15.0.7",
     "expo-sqlite": "~16.0.10",
+    "expo-web-browser": "~15.0.11",
     "memoize-one": "^6.0.0",
     "qrcode-generator": "^2.0.4",
     "react": "19.1.0",
