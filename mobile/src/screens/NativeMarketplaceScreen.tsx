@@ -152,7 +152,7 @@ export function NativeMarketplaceScreen() {
 
   if (screen === "organizer") return <NativeOrganizerScreen locale={locale} onBack={() => setScreen("account")} onStaff={() => setScreen("staff")} />;
   if (screen === "staff") return <NativeStaffScreen locale={locale} onExit={() => setScreen(null)} />;
-  if (screen === "conference") return <NativeConferenceScreen locale={locale} onExit={() => setScreen(null)} />;
+  if (screen === "conference") return <NativeConferenceScreen locale={locale} onExit={() => setScreen(null)} onSignIn={() => setScreen("account")} />;
   if (screen === "account" || screen === "wallet") return <View style={s.root}>
     <View style={s.header}><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => setScreen(null)}><Text style={s.link}>‹ {c.back}</Text></Pressable><BrandWordmark /></View>
     <NativeAccountScreen key={`${screen}-${customer.session?.userId || "guest"}`} locale={locale} wallet={screen === "wallet"} initialEventId={screen === "wallet" ? walletEventId : null} onStaff={() => setScreen("staff")} onOpenPage={openPage} onLocale={() => { const next = locale === "ar" ? "en" : "ar"; setLocale(next); void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true)); }} />

@@ -14,9 +14,10 @@ import { QrCode } from "../ui/QrCode";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
 import { NativePushSettings } from "../ui/NativePushSettings";
 import { disconnectNativePush } from "../features/nativePush";
+import { GuestListsSection } from "./NativeGuestLists";
 
 type Section = "home" | "agenda" | "speakers" | "resources" | "questions";
-export function NativeConferenceScreen({ locale, onExit }: { locale: AppLocale; onExit: () => void }) {
+export function NativeConferenceScreen({ locale, onExit, onSignIn }: { locale: AppLocale; onExit: () => void; onSignIn?: () => void }) {
   const ar = locale === "ar";
   const s = useNativeStyles();
   const tr = (en: string, arabic: string) => ar ? arabic : en;
@@ -121,6 +122,7 @@ export function NativeConferenceScreen({ locale, onExit }: { locale: AppLocale; 
     <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     {chosen || session ? <Text style={[s.title, direction(locale)]}>{session ? data?.conference.title || speaker?.conference.title || tr("Your conference", "مؤتمرك") : chosen?.title}</Text> : <>
       <LinearGradient colors={["#13263B", "#090C14", "#151222"]} style={{ borderRadius: 32, padding: 24, paddingVertical: 36, gap: 18 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Feather name="shield" size={18} color="#A5F3FC" /><Text style={{ color: "#CFFAFE", fontSize: 11, fontWeight: "900" }}>{tr("PRIVATE CONFERENCES", "المؤتمرات الخاصة")}</Text></View><Text style={{ color: "white", fontSize: 30, lineHeight: 39, fontWeight: "900" }}>{tr("Your private event space", "مساحتك للفعاليات الخاصة")}</Text><Text style={{ color: "#E2E8F0", fontSize: 15, lineHeight: 26 }}>{tr("Choose your conference first. Its access page will securely ask for the attendee name and code supplied by that organiser.", "اختر مؤتمرك أولاً. ستطلب صفحة الدخول اسم الحاضر ورمز الدخول المقدم من المنظم بشكل آمن.")}</Text></LinearGradient>
+      <GuestListsSection locale={locale} onSignIn={onSignIn} />
       <Text style={s.body}>{tr("Private access is kept separate for every conference.", "يُحفظ الوصول الخاص بشكل منفصل لكل مؤتمر.")}</Text><Text style={{ color: "#0891B2", fontWeight: "900", fontSize: 12 }}>{listing.length} {tr("available", "متاح")}</Text><Text style={s.heading}>{tr("Available private events", "الفعاليات الخاصة المتاحة")}</Text>
     </>}
     {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}

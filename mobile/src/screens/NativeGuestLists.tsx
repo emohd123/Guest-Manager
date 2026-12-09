@@ -1,0 +1,369 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Alert, Image, Linking, Modal, Platform, Pressable, ScrollView, Share, View } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
+import * as DocumentPicker from "expo-document-picker";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Text } from "../ui/typography";
+import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
+import { useCustomer } from "../features/customerContext";
+import { getApiBaseUrl } from "../config";
+import type { AppLocale } from "../features/nativeMarketplace";
+import {
+  createGuestList, deleteGuestList, editGuestList, guestListDetail, guestListDownloadLink, hostGuestList, joinGuestList, myGuestLists,
+  openGuestLists, removeGuest, removeMyName, setGuestListStatus,
+  type Gender, type GuestListDetail, type GuestListState, type HostEntry, type HostGuestList, type PublicGuestList,
+} from "../api/guestLists";
+
+type Tr = (en: string, ar: string) => string;
+type View_ = { kind: "detail"; code: string } | { kind: "mine" } | { kind: "create" } | { kind: "manage"; id: string } | { kind: "edit"; list: HostGuestList };
+
+function when(value: string | null | undefined, locale: AppLocale) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(locale === "ar" ? "ar-BH" : "en-BH", { timeZone: "Asia/Bahrain", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
+function StateBadge({ state, tr }: { state: GuestListState; tr: Tr }) {
+  const colors = { open: ["#D1FAE5", "#065F46"], full: ["#FEF3C7", "#92400E"], closed: ["#E2E8F0", "#334155"] }[state];
+  const label = { open: tr("Open now", "مفتوحة"), full: tr("Full", "مكتملة"), closed: tr("Closed", "مغلقة") }[state];
+  return <View style={{ alignSelf: "flex-start", backgroundColor: colors[0], borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}><Text style={{ color: colors[1], fontSize: 12, fontWeight: "900" }}>{label}</Text></View>;
+}
+
+function LadiesBadge({ tr }: { tr: Tr }) {
+  return <View style={{ alignSelf: "flex-start", backgroundColor: "#FCE7F3", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}><Text style={{ color: "#9D174D", fontSize: 12, fontWeight: "900" }}>{tr("Ladies only", "للسيدات فقط")}</Text></View>;
+}
+
+function Choice<T extends string>({ options, value, onChange }: { options: Array<{ value: T; label: string; hint?: string; pink?: boolean }>; value: T | ""; onChange: (value: T) => void }) {
+  const s = useNativeStyles();
+  return <View style={{ flexDirection: "row", gap: 8 }}>
+    {options.map((option) => {
+      const selected = value === option.value;
+      const color = option.pink ? ["#F472B6", "#FDF2F8", "#9D174D"] : ["#22D3EE", "#ECFEFF", "#164E63"];
+      return <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => onChange(option.value)} style={{ flex: 1, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: selected ? color[0] : "#E2E8F0", backgroundColor: selected ? color[1] : "transparent", padding: 10, justifyContent: "center" }}>
+        <Text style={{ fontWeight: "900", textAlign: option.hint ? "left" : "center", color: selected ? color[2] : s.body.color }}>{option.label}</Text>
+        {option.hint ? <Text style={[s.muted, { fontSize: 12, lineHeight: 17 }]}>{option.hint}</Text> : null}
+      </Pressable>;
+    })}
+  </View>;
+}
+
+function ListCard({ list, locale, tr, onPress, footer }: { list: PublicGuestList; locale: AppLocale; tr: Tr; onPress: () => void; footer?: string }) {
+  const s = useNativeStyles();
+  return <Pressable accessibilityRole="button" onPress={onPress} style={[s.card, { padding: 0, overflow: "hidden", borderRadius: 24 }]}>
+    <View style={{ height: 170, backgroundColor: "#13263B" }}>
+      {list.imageUrl ? <Image source={{ uri: list.imageUrl }} style={{ width: "100%", height: 170 }} /> : null}
+      <View style={{ position: "absolute", top: 12, left: 12, flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</View>
+      {list.benefit ? <View style={{ position: "absolute", bottom: 12, left: 12, right: 12, flexDirection: "row" }}><View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, maxWidth: "100%" }}><Feather name="gift" size={13} color="#A5F3FC" /><Text numberOfLines={1} style={{ color: "white", fontSize: 12, fontWeight: "800" }}>{list.benefit}</Text></View></View> : null}
+    </View>
+    <View style={{ padding: 18, gap: 6 }}>
+      {list.startsAt ? <Text style={[{ color: "#0891B2", fontSize: 12, fontWeight: "800" }, direction(locale)]}>{when(list.startsAt, locale)}</Text> : null}
+      <Text style={[s.heading, direction(locale)]}>{list.title}</Text>
+      {list.venue ? <View style={s.row}><Feather name="map-pin" size={14} color="#0891B2" /><Text style={s.muted}>{list.venue}</Text></View> : null}
+      <Text style={[s.muted, direction(locale)]}>{tr("Closes", "تُغلق")} {when(list.closesAt, locale)}{list.state === "open" ? ` · ${list.spotsLeft} ${tr("spots left", "أماكن متبقية")}` : ""}</Text>
+      {footer ? <Text style={[{ fontWeight: "900", color: "#0891B2" }, direction(locale)]}>{footer}</Text> : null}
+    </View>
+  </Pressable>;
+}
+
+/** The "Guest lists" part of the Private events tab: open lists, plus host buttons for people the admin allowed. */
+export function GuestListsSection({ locale, onSignIn }: { locale: AppLocale; onSignIn?: () => void }) {
+  const s = useNativeStyles();
+  const customer = useCustomer();
+  const tr: Tr = useCallback((en: string, ar: string) => locale === "ar" ? ar : en, [locale]);
+  const [lists, setLists] = useState<PublicGuestList[]>([]);
+  const [canHost, setCanHost] = useState(false);
+  const [view, setView] = useState<View_ | null>(null);
+  const refresh = useCallback(async () => {
+    openGuestLists().then((result) => setLists(result.guestLists)).catch(() => undefined);
+    if (customer.session) customer.token().then(myGuestLists).then((result) => setCanHost(result.canHost || result.guestLists.length > 0)).catch(() => setCanHost(false));
+    else setCanHost(false);
+  }, [customer]);
+  useEffect(() => { void refresh(); }, [refresh]);
+  if (lists.length === 0 && !canHost && !view) return null;
+  return <View style={{ gap: 14 }}>
+    <Text style={{ color: "#0891B2", fontWeight: "900", fontSize: 12 }}>{tr("GUEST LISTS", "قوائم الضيوف")}</Text>
+    <Text style={[s.heading, direction(locale)]}>{tr("Join a guest list", "انضم إلى قائمة ضيوف")}</Text>
+    {canHost ? <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flex: 1 }}><NativeButton secondary title={tr("My guest lists", "قوائم ضيوفي")} onPress={() => setView({ kind: "mine" })} /></View>
+      <View style={{ flex: 1 }}><NativeButton title={tr("+ Create", "+ إنشاء")} onPress={() => setView({ kind: "create" })} /></View>
+    </View> : null}
+    {lists.map((list) => <ListCard key={list.code} list={list} locale={locale} tr={tr} onPress={() => setView({ kind: "detail", code: list.code })} />)}
+    {lists.length === 0 ? <Text style={s.body}>{tr("No guest lists are open right now.", "لا توجد قوائم ضيوف مفتوحة حالياً.")}</Text> : null}
+    <GuestListModal view={view} setView={setView} locale={locale} tr={tr} onSignIn={onSignIn} onChanged={() => void refresh()} />
+  </View>;
+}
+
+function GuestListModal({ view, setView, locale, tr, onSignIn, onChanged }: { view: View_ | null; setView: (view: View_ | null) => void; locale: AppLocale; tr: Tr; onSignIn?: () => void; onChanged: () => void }) {
+  const s = useNativeStyles();
+  const insets = useSafeAreaInsets();
+  const close = () => { setView(null); onChanged(); };
+  const back = () => {
+    if (!view) return;
+    if (view.kind === "manage" || view.kind === "create") setView({ kind: "mine" });
+    else if (view.kind === "edit") setView({ kind: "manage", id: view.list.id });
+    else close();
+  };
+  return <Modal visible={Boolean(view)} animationType="slide" onRequestClose={back}>
+    <View style={[s.root, { paddingTop: insets.top }]}>
+      <View style={s.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back", "رجوع")} onPress={back} style={{ paddingVertical: 16, paddingRight: 8 }}><Feather name={locale === "ar" ? "arrow-right" : "arrow-left"} size={20} color={s.body.color} /></Pressable>
+        <Text style={[s.heading, { fontSize: 15, flex: 1 }]} numberOfLines={1}>{view?.kind === "mine" ? tr("My guest lists", "قوائم ضيوفي") : view?.kind === "create" ? tr("Create guest list", "إنشاء قائمة ضيوف") : view?.kind === "edit" ? tr("Edit details", "تعديل التفاصيل") : tr("Guest list", "قائمة الضيوف")}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close", "إغلاق")} onPress={close} style={{ paddingVertical: 16, paddingLeft: 8 }}><Feather name="x" size={20} color={s.body.color} /></Pressable>
+      </View>
+      {view?.kind === "detail" ? <DetailView code={view.code} locale={locale} tr={tr} onSignIn={() => { close(); onSignIn?.(); }} onManage={(id) => setView({ kind: "manage", id })} /> : null}
+      {view?.kind === "mine" ? <MineView locale={locale} tr={tr} onOpen={(id) => setView({ kind: "manage", id })} onCreate={() => setView({ kind: "create" })} /> : null}
+      {view?.kind === "create" ? <HostForm locale={locale} tr={tr} onSaved={(list) => { onChanged(); setView({ kind: "manage", id: list.id }); }} /> : null}
+      {view?.kind === "edit" ? <HostForm locale={locale} tr={tr} initial={view.list} onSaved={(list) => setView({ kind: "manage", id: list.id })} /> : null}
+      {view?.kind === "manage" ? <ManageView id={view.id} locale={locale} tr={tr} onEdit={(list) => setView({ kind: "edit", list })} onDeleted={() => { onChanged(); setView({ kind: "mine" }); }} /> : null}
+    </View>
+  </Modal>;
+}
+
+function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; locale: AppLocale; tr: Tr; onSignIn: () => void; onManage: (id: string) => void }) {
+  const s = useNativeStyles();
+  const customer = useCustomer();
+  const [data, setData] = useState<GuestListDetail | null>(null);
+  const [rows, setRows] = useState<Array<{ name: string; phone: string; gender: Gender | "" }>>([{ name: "", phone: "", gender: "" }]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const token = customer.session ? await customer.token().catch(() => undefined) : undefined;
+      setData(await guestListDetail(code, token));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : tr("Please try again.", "يرجى المحاولة مرة أخرى.")); }
+  }, [code, customer, tr]);
+  useEffect(() => { void load(); }, [load]);
+  if (!data) return error ? <Text style={[s.error, { margin: 16 }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} />;
+  const list = data.guestList;
+  const canAdd = Math.min(list.maxPerPerson - data.myEntries.length, list.spotsLeft);
+  async function submit() {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const people = rows.filter((row) => row.name.trim() || row.phone.trim()).map((row) => ({ name: row.name, phone: row.phone, gender: (list.audience === "female" ? "female" : row.gender) as Gender | "" }));
+      if (people.some((row) => !row.gender)) { setError(tr("Please choose male or female for every person.", "يرجى اختيار ذكر أو أنثى لكل شخص.")); return; }
+      await joinGuestList(code, await customer.token(), people as Array<{ name: string; phone: string; gender: Gender }>);
+      setRows([{ name: "", phone: "", gender: "" }]);
+      setMessage(people.length === 1 ? tr("You're on the guest list!", "أنت الآن في قائمة الضيوف!") : `${people.length} ${tr("names added to the guest list!", "أسماء أُضيفت إلى قائمة الضيوف!")}`);
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : tr("Please try again.", "يرجى المحاولة مرة أخرى.")); }
+    finally { setBusy(false); }
+  }
+  function removeMine(entryId: string) {
+    Alert.alert(tr("Remove this name from the guest list?", "إزالة هذا الاسم من قائمة الضيوف؟"), "", [
+      { text: tr("Cancel", "إلغاء"), style: "cancel" },
+      { text: tr("Remove", "إزالة"), style: "destructive", onPress: () => void customer.token().then((token) => removeMyName(code, token, entryId)).then(load).catch((cause) => setError(cause.message)) },
+    ]);
+  }
+  return <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    {list.imageUrl ? <Image source={{ uri: list.imageUrl }} style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 24 }} /> : null}
+    <View style={{ flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</View>
+    <Text style={[s.title, direction(locale)]}>{list.title}</Text>
+    {list.benefit ? <View style={{ backgroundColor: "#ECFEFF", borderRadius: 18, padding: 16, flexDirection: "row", gap: 10, alignItems: "flex-start" }}><Feather name="gift" size={20} color="#0891B2" /><View style={{ flex: 1 }}><Text style={{ color: "#0E7490", fontSize: 11, fontWeight: "900" }}>{tr("GUEST LIST BENEFIT", "ميزة قائمة الضيوف")}</Text><Text style={{ color: "#083344", fontSize: 17, fontWeight: "900" }}>{list.benefit}</Text></View></View> : null}
+    <View style={{ gap: 6 }}>
+      {list.startsAt ? <View style={s.row}><Feather name="calendar" size={15} color="#0891B2" /><Text style={s.body}>{when(list.startsAt, locale)}</Text></View> : null}
+      {list.venue ? <View style={s.row}><Feather name="map-pin" size={15} color="#0891B2" /><Text style={s.body}>{list.venue}</Text></View> : null}
+      <View style={s.row}><Feather name="clock" size={15} color="#0891B2" /><Text style={s.body}>{tr("List closes", "تُغلق القائمة")} {when(list.closesAt, locale)}</Text></View>
+      <View style={s.row}><Feather name="users" size={15} color="#0891B2" /><Text style={s.body}>{list.state === "open" ? `${list.spotsLeft} ${tr("spots left", "أماكن متبقية")}` : list.state === "full" ? tr("The guest list is full", "قائمة الضيوف مكتملة") : tr("The guest list is closed", "قائمة الضيوف مغلقة")}</Text></View>
+    </View>
+    {list.description ? <Text style={[s.body, direction(locale)]}>{list.description}</Text> : null}
+    {data.isHost && data.hostListId ? <NativeButton secondary title={tr("Manage this guest list", "إدارة قائمة الضيوف هذه")} onPress={() => onManage(data.hostListId!)} /> : null}
+    {message ? <Text style={{ backgroundColor: "#D1FAE5", color: "#065F46", padding: 14, borderRadius: 14, fontWeight: "800" }}>{message}</Text> : null}
+    {data.myEntries.length > 0 ? <View style={s.card}>
+      <Text style={s.heading}>{tr("Names you added", "الأسماء التي أضفتها")}</Text>
+      {data.myEntries.map((entry) => <View key={entry.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 6 }}>
+        <View><Text style={{ fontWeight: "800", color: s.heading.color }}>{entry.name}{entry.gender ? ` · ${entry.gender === "female" ? tr("Female", "أنثى") : tr("Male", "ذكر")}` : ""}</Text><Text style={s.muted}>{entry.phone}</Text></View>
+        {list.state !== "closed" ? <Pressable accessibilityRole="button" accessibilityLabel={tr("Remove", "إزالة")} onPress={() => removeMine(entry.id)} style={{ padding: 8 }}><Feather name="trash-2" size={18} color="#94A3B8" /></Pressable> : null}
+      </View>)}
+    </View> : null}
+    <View style={s.card}>
+      {list.state !== "open" ? <Text style={s.body}>{list.state === "full" ? tr("Sorry, this guest list is full.", "عذراً، قائمة الضيوف هذه مكتملة.") : tr("Sorry, this guest list is closed.", "عذراً، قائمة الضيوف هذه مغلقة.")}</Text>
+        : !data.signedIn ? <>
+          <Text style={s.heading}>{tr("Join the guest list", "انضم إلى قائمة الضيوف")}</Text>
+          <Text style={s.body}>{tr("Sign in or create a free iTicket account to add your name.", "سجّل الدخول أو أنشئ حساب iTicket مجاني لإضافة اسمك.")}</Text>
+          <NativeButton title={tr("Sign in to join", "سجّل الدخول للانضمام")} onPress={onSignIn} />
+        </> : canAdd <= 0 ? <Text style={s.body}>{tr("You've added the most names allowed for one person.", "لقد أضفت الحد الأقصى من الأسماء المسموح بها لكل شخص.")}</Text>
+        : <>
+          <Text style={s.heading}>{data.myEntries.length > 0 ? tr("Add more names", "أضف أسماء أخرى") : tr("Join the guest list", "انضم إلى قائمة الضيوف")}</Text>
+          <Text style={s.muted}>{list.audience === "female" ? `${tr("This guest list is for ladies only.", "قائمة الضيوف هذه للسيدات فقط.")} ` : ""}{tr("Add a name and phone number for each person.", "أضف اسماً ورقم هاتف لكل شخص.")} {tr("You can add up to", "يمكنك إضافة حتى")} {canAdd}.</Text>
+          {rows.map((row, index) => <View key={index} style={{ gap: 8, borderWidth: 1, borderColor: "#E2E8F0", borderRadius: 18, padding: 12 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={{ fontSize: 11, fontWeight: "900", color: "#64748B" }}>{tr("PERSON", "الشخص")} {index + 1}</Text>
+              {rows.length > 1 ? <Pressable onPress={() => setRows((all) => all.filter((_, i) => i !== index))} style={{ padding: 4 }}><Text style={{ fontSize: 12, fontWeight: "800", color: "#64748B" }}>✕ {tr("Remove", "إزالة")}</Text></Pressable> : null}
+            </View>
+            <NativeField label={tr("Full name", "الاسم الكامل")} locale={locale} value={row.name} onChangeText={(value) => setRows((all) => all.map((item, i) => i === index ? { ...item, name: value } : item))} />
+            <NativeField label={tr("Phone number", "رقم الهاتف")} locale={locale} value={row.phone} keyboardType="phone-pad" onChangeText={(value) => setRows((all) => all.map((item, i) => i === index ? { ...item, phone: value } : item))} />
+            {list.audience === "female" ? null : <Choice<Gender> value={row.gender} onChange={(gender) => setRows((all) => all.map((item, i) => i === index ? { ...item, gender } : item))} options={[{ value: "male", label: tr("Male", "ذكر") }, { value: "female", label: tr("Female", "أنثى"), pink: true }]} />}
+          </View>)}
+          {rows.length < canAdd ? <NativeButton secondary title={tr("+ Add another person", "+ أضف شخصاً آخر")} onPress={() => setRows((all) => [...all, { name: "", phone: "", gender: "" }])} /> : null}
+          {error ? <Text style={s.error}>{error}</Text> : null}
+          <NativeButton title={rows.length > 1 ? `${tr("Add", "أضف")} ${rows.length} ${tr("names", "أسماء")}` : tr("Add me to the guest list", "أضفني إلى قائمة الضيوف")} busy={busy} onPress={() => void submit()} />
+        </>}
+    </View>
+  </ScrollView>;
+}
+
+function MineView({ locale, tr, onOpen, onCreate }: { locale: AppLocale; tr: Tr; onOpen: (id: string) => void; onCreate: () => void }) {
+  const s = useNativeStyles();
+  const customer = useCustomer();
+  const [data, setData] = useState<{ canHost: boolean; guestLists: HostGuestList[] } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { void customer.token().then(myGuestLists).then(setData).catch((cause) => setError(cause.message)); }, [customer]);
+  return <ScrollView style={s.root} contentContainerStyle={s.content}>
+    {error ? <Text style={s.error}>{error}</Text> : null}
+    {!data && !error ? <ActivityIndicator /> : null}
+    {data?.canHost ? <NativeButton title={tr("+ Create guest list", "+ إنشاء قائمة ضيوف")} onPress={onCreate} /> : null}
+    {data && !data.canHost ? <Text style={s.body}>{tr("Your account can't create guest lists yet. Ask iTicket to give you access.", "لا يمكن لحسابك إنشاء قوائم ضيوف بعد. اطلب من iTicket منحك الصلاحية.")}</Text> : null}
+    {data && data.guestLists.length === 0 && data.canHost ? <Text style={s.body}>{tr("You haven't created a guest list yet.", "لم تنشئ قائمة ضيوف بعد.")}</Text> : null}
+    {data?.guestLists.map((list) => <ListCard key={list.id} list={list} locale={locale} tr={tr} onPress={() => onOpen(list.id)} footer={`${list.guestCount} / ${list.maxGuests} ${tr("registered", "مسجّل")} · ${tr("Manage", "إدارة")} ›`} />)}
+  </ScrollView>;
+}
+
+function ManageView({ id, locale, tr, onEdit, onDeleted }: { id: string; locale: AppLocale; tr: Tr; onEdit: (list: HostGuestList) => void; onDeleted: () => void }) {
+  const s = useNativeStyles();
+  const customer = useCustomer();
+  const [list, setList] = useState<HostGuestList | null>(null);
+  const [entries, setEntries] = useState<HostEntry[]>([]);
+  const [error, setError] = useState("");
+  const [action, setAction] = useState("");
+  const [tab, setTab] = useState<Gender>("female");
+  const load = useCallback(async () => {
+    try { const result = await hostGuestList(await customer.token(), id); setList(result.guestList); setEntries(result.entries); setError(""); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : tr("Please try again.", "يرجى المحاولة مرة أخرى.")); }
+  }, [customer, id, tr]);
+  useEffect(() => { void load(); const timer = setInterval(() => void load(), 20000); return () => clearInterval(timer); }, [load]);
+  async function run(name: string, work: (token: string) => Promise<unknown>) {
+    setAction(name); setError("");
+    try { await work(await customer.token()); await load(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : tr("Please try again.", "يرجى المحاولة مرة أخرى.")); }
+    finally { setAction(""); }
+  }
+  if (!list) return error ? <Text style={[s.error, { margin: 16 }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} />;
+  const shareUrl = `${getApiBaseUrl()}/guest-list/${list.code}`;
+  const female = entries.filter((entry) => entry.gender === "female");
+  const male = entries.filter((entry) => entry.gender !== "female");
+  const shown = tab === "female" ? female : male;
+  const percent = Math.min(100, Math.round((list.guestCount / list.maxGuests) * 100));
+  return <ScrollView style={s.root} contentContainerStyle={s.content}>
+    {list.imageUrl ? <Image source={{ uri: list.imageUrl }} style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 24 }} /> : null}
+    <View style={{ flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</View>
+    <Text style={[s.title, direction(locale)]}>{list.title}</Text>
+    {list.benefit ? <Text style={{ color: "#0891B2", fontWeight: "900" }}>{list.benefit}</Text> : null}
+    <Text style={s.muted}>{tr("List closes", "تُغلق القائمة")} {when(list.closesAt, locale)} · {tr("Up to", "حتى")} {list.maxPerPerson} {tr("names per person", "أسماء لكل شخص")}</Text>
+    <View style={s.card}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between" }}><Text style={{ fontWeight: "900", color: s.heading.color }}>{list.guestCount} / {list.maxGuests} {tr("registered", "مسجّل")}</Text><Text style={{ fontWeight: "900", color: s.heading.color }}>{list.spotsLeft} {tr("spots left", "أماكن متبقية")}</Text></View>
+      <View style={{ height: 8, borderRadius: 999, backgroundColor: "#E2E8F0", overflow: "hidden" }}><View style={{ width: `${percent}%`, height: 8, backgroundColor: "#22D3EE" }} /></View>
+    </View>
+    <NativeButton title={tr("Share link", "مشاركة الرابط")} onPress={() => void Share.share({ message: `${list.title}${list.benefit ? ` (${list.benefit})` : ""}\n${shareUrl}` })} />
+    <NativeButton secondary title={tr("Download list (Excel)", "تنزيل القائمة (Excel)")} busy={action === "download"} onPress={() => void run("download", async (token) => { const { url } = await guestListDownloadLink(token, list.id); await Linking.openURL(url); })} />
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flex: 1 }}>{list.status === "open" ? <NativeButton secondary title={tr("Close list now", "إغلاق القائمة الآن")} busy={action === "status"} onPress={() => void run("status", (token) => setGuestListStatus(token, list.id, "closed"))} /> : <NativeButton secondary title={tr("Open list again", "فتح القائمة مجدداً")} busy={action === "status"} onPress={() => void run("status", (token) => setGuestListStatus(token, list.id, "open"))} />}</View>
+      <View style={{ flex: 1 }}><NativeButton secondary title={tr("Edit details", "تعديل التفاصيل")} onPress={() => onEdit(list)} /></View>
+    </View>
+    {error ? <Text style={s.error}>{error}</Text> : null}
+    <View style={s.card}>
+      <Choice<Gender> value={tab} onChange={setTab} options={[{ value: "female", label: `${tr("Female list", "قائمة السيدات")} (${female.length})`, pink: true }, ...(list.audience === "female" && male.length === 0 ? [] : [{ value: "male" as Gender, label: `${tr("Male list", "قائمة الرجال")} (${male.length})` }])]} />
+      {shown.length === 0 ? <Text style={s.body}>{entries.length === 0 ? tr("No one has joined yet. Share the link to get started.", "لم ينضم أحد بعد. شارك الرابط للبدء.") : tr("No names on this list yet.", "لا توجد أسماء في هذه القائمة بعد.")}</Text> : null}
+      {shown.map((entry, index) => <View key={entry.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, borderTopWidth: index ? 1 : 0, borderColor: "#E2E8F0" }}>
+        <Text style={{ width: 26, color: "#94A3B8", fontWeight: "700" }}>{index + 1}</Text>
+        <Pressable style={{ flex: 1 }} onPress={() => void Linking.openURL(`tel:${entry.phone.replace(/[^\d+]/g, "")}`)}>
+          <Text style={{ fontWeight: "800", color: s.heading.color }}>{entry.name}</Text>
+          <Text style={s.muted}>{entry.phone}</Text>
+          {entry.addedBy ? <Text numberOfLines={1} style={[s.muted, { fontSize: 11 }]}>{tr("Added by", "أضافه")} {entry.addedBy}</Text> : null}
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Remove", "إزالة")} style={{ padding: 8 }} onPress={() => Alert.alert(`${tr("Remove", "إزالة")} ${entry.name}?`, "", [{ text: tr("Cancel", "إلغاء"), style: "cancel" }, { text: tr("Remove", "إزالة"), style: "destructive", onPress: () => void run(entry.id, (token) => removeGuest(token, list.id, entry.id)) }])}><Feather name="trash-2" size={18} color="#94A3B8" /></Pressable>
+      </View>)}
+    </View>
+    <NativeButton secondary title={tr("Delete guest list", "حذف قائمة الضيوف")} onPress={() => Alert.alert(tr("Delete this guest list and all its names? This can't be undone.", "حذف قائمة الضيوف هذه وكل الأسماء فيها؟ لا يمكن التراجع عن ذلك."), "", [{ text: tr("Cancel", "إلغاء"), style: "cancel" }, { text: tr("Delete", "حذف"), style: "destructive", onPress: () => void customer.token().then((token) => deleteGuestList(token, list.id)).then(onDeleted).catch((cause) => setError(cause.message)) }])} />
+  </ScrollView>;
+}
+
+/** Day + time chooser made of chips, so no extra native date-picker module is needed. */
+function DateTimeChips({ value, onChange, locale, tr, optional }: { value: Date | null; onChange: (value: Date | null) => void; locale: AppLocale; tr: Tr; optional?: boolean }) {
+  const s = useNativeStyles();
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Array.from({ length: 21 }, (_, i) => { const d = new Date(today); d.setDate(today.getDate() + i); return d; });
+  // Evening first, since most guest-list events are at night.
+  const times = Array.from({ length: 48 }, (_, i) => { const slot = (i + 36) % 48; return { h: Math.floor(slot / 2), m: (slot % 2) * 30 }; });
+  const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const set = (day: Date, h: number, m: number) => { const next = new Date(day); next.setHours(h, m, 0, 0); onChange(next); };
+  const chip = (selected: boolean) => ({ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: selected ? "#0891B2" : "#E2E8F0", backgroundColor: selected ? "#0891B2" : "transparent" });
+  const chipText = (selected: boolean) => ({ fontWeight: "800" as const, fontSize: 13, color: selected ? "white" : s.body.color });
+  const dayLabel = (d: Date, i: number) => i === 0 ? tr("Today", "اليوم") : i === 1 ? tr("Tomorrow", "غداً") : d.toLocaleDateString(locale === "ar" ? "ar-BH" : "en-BH", { weekday: "short", day: "numeric", month: "short" });
+  const timeLabel = (h: number, m: number) => { const d = new Date(2000, 0, 1, h, m); return d.toLocaleTimeString(locale === "ar" ? "ar-BH" : "en-BH", { hour: "numeric", minute: "2-digit" }); };
+  return <View style={{ gap: 8 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      {optional ? <Pressable onPress={() => onChange(null)} style={chip(!value)}><Text style={chipText(!value)}>{tr("Not set", "بدون")}</Text></Pressable> : null}
+      {days.map((d, i) => { const selected = Boolean(value && sameDay(value, d)); return <Pressable key={i} onPress={() => set(d, value?.getHours() ?? 23, value?.getMinutes() ?? 0)} style={chip(selected)}><Text style={chipText(selected)}>{dayLabel(d, i)}</Text></Pressable>; })}
+    </ScrollView>
+    {value ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      {times.map((t) => { const selected = value.getHours() === t.h && value.getMinutes() === t.m; return <Pressable key={`${t.h}:${t.m}`} onPress={() => set(value, t.h, t.m)} style={chip(selected)}><Text style={chipText(selected)}>{timeLabel(t.h, t.m)}</Text></Pressable>; })}
+    </ScrollView> : null}
+    {value ? <Text style={s.muted}>{value.toLocaleString(locale === "ar" ? "ar-BH" : "en-BH", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</Text> : null}
+  </View>;
+}
+
+function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr; initial?: HostGuestList; onSaved: (list: HostGuestList) => void }) {
+  const s = useNativeStyles();
+  const customer = useCustomer();
+  const [image, setImage] = useState<{ uri: string; name: string; type: string; file?: File } | null>(null);
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [benefit, setBenefit] = useState(initial?.benefit ?? "");
+  const [venue, setVenue] = useState(initial?.venue ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [startsAt, setStartsAt] = useState<Date | null>(initial?.startsAt ? new Date(initial.startsAt) : null);
+  const [closesAt, setClosesAt] = useState<Date | null>(initial?.closesAt ? new Date(initial.closesAt) : null);
+  const [maxGuests, setMaxGuests] = useState(String(initial?.maxGuests ?? 100));
+  const [maxPerPerson, setMaxPerPerson] = useState(String(initial?.maxPerPerson ?? 5));
+  const [audience, setAudience] = useState<"mixed" | "female">(initial?.audience ?? "mixed");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function pick() {
+    const result = await DocumentPicker.getDocumentAsync({ type: ["image/jpeg", "image/png", "image/webp"], copyToCacheDirectory: true, multiple: false });
+    if (result.canceled) return;
+    const file = result.assets[0];
+    if (file.size && file.size > 8 * 1024 * 1024) { setError(tr("The picture must be 8 MB or smaller.", "يجب ألا تتجاوز الصورة ٨ ميغابايت")); return; }
+    setImage({ uri: file.uri, name: file.name, type: file.mimeType || "image/jpeg", file: file.file });
+  }
+  async function save() {
+    if (!closesAt) { setError(tr("Please choose when the guest list closes.", "يرجى اختيار وقت إغلاق قائمة الضيوف.")); return; }
+    setBusy(true); setError("");
+    try {
+      const form = new FormData();
+      form.append("title", title.trim()); form.append("benefit", benefit.trim()); form.append("venue", venue.trim()); form.append("description", description.trim());
+      form.append("startsAt", startsAt ? startsAt.toISOString() : ""); form.append("closesAt", closesAt.toISOString());
+      form.append("maxGuests", maxGuests.trim()); form.append("maxPerPerson", maxPerPerson.trim()); form.append("audience", audience);
+      if (image) {
+        if (Platform.OS === "web" && image.file) form.append("image", image.file);
+        else form.append("image", { uri: image.uri, name: image.name, type: image.type } as unknown as Blob);
+      }
+      const token = await customer.token();
+      const result = initial ? await editGuestList(token, initial.id, form) : await createGuestList(token, form);
+      onSaved(result.guestList);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : tr("Please try again.", "يرجى المحاولة مرة أخرى.")); }
+    finally { setBusy(false); }
+  }
+  const preview = image?.uri ?? initial?.imageUrl ?? null;
+  return <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <Pressable accessibilityRole="button" onPress={() => void pick().catch((cause) => setError(cause.message))} style={{ aspectRatio: 16 / 9, borderRadius: 20, borderWidth: 2, borderStyle: "dashed", borderColor: "#CBD5E1", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+      {preview ? <Image source={{ uri: preview }} style={{ position: "absolute", width: "100%", height: "100%" }} /> : <><Feather name="image" size={30} color="#94A3B8" /><Text style={s.muted}>{tr("Tap to add a picture", "اضغط لإضافة صورة")}</Text></>}
+    </Pressable>
+    <Text style={[s.body, direction(locale)]}>{tr("Who can join", "من يمكنه الانضمام")}</Text>
+    <Choice<"mixed" | "female"> value={audience} onChange={setAudience} options={[{ value: "mixed", label: tr("Mixed", "مختلط"), hint: tr("Men and women can join", "يمكن للرجال والنساء الانضمام") }, { value: "female", label: tr("Ladies only", "للسيدات فقط"), hint: tr("Only women can join", "يمكن للنساء فقط الانضمام"), pink: true }]} />
+    <NativeField label={tr("Event name", "اسم الفعالية")} locale={locale} value={title} onChangeText={setTitle} maxLength={160} />
+    <NativeField label={tr("Guest list benefit", "ميزة قائمة الضيوف")} locale={locale} value={benefit} onChangeText={setBenefit} placeholder={tr("e.g. Free entry before 11pm", "مثال: دخول مجاني قبل الساعة 11 مساءً")} maxLength={240} />
+    <Text style={[s.body, direction(locale)]}>{tr("Event date and time", "تاريخ ووقت الفعالية")}</Text>
+    <DateTimeChips value={startsAt} onChange={setStartsAt} locale={locale} tr={tr} optional />
+    <NativeField label={tr("Place", "المكان")} locale={locale} value={venue} onChangeText={setVenue} maxLength={160} />
+    <NativeField label={tr("Description", "الوصف")} locale={locale} value={description} onChangeText={setDescription} multiline maxLength={4000} style={[s.input, direction(locale), { borderRadius: 18, minHeight: 100, textAlignVertical: "top" }]} />
+    <Text style={[s.body, direction(locale)]}>{tr("List closes at", "وقت إغلاق القائمة")}</Text>
+    <DateTimeChips value={closesAt} onChange={setClosesAt} locale={locale} tr={tr} />
+    <View style={{ flexDirection: "row", gap: 10 }}>
+      <View style={{ flex: 1 }}><NativeField label={tr("Max people", "الحد الأقصى")} locale={locale} value={maxGuests} onChangeText={setMaxGuests} keyboardType="number-pad" /></View>
+      <View style={{ flex: 1 }}><NativeField label={tr("Names per person", "أسماء لكل شخص")} locale={locale} value={maxPerPerson} onChangeText={setMaxPerPerson} keyboardType="number-pad" /></View>
+    </View>
+    {error ? <Text style={s.error}>{error}</Text> : null}
+    <NativeButton title={initial ? tr("Save changes", "حفظ التغييرات") : tr("Create guest list", "إنشاء قائمة ضيوف")} busy={busy} disabled={!title.trim()} onPress={() => void save()} />
+  </ScrollView>;
+}
