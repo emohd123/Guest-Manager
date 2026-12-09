@@ -44,7 +44,7 @@
       "supportUrl": "https://www.iticket.info/contact",
       "privacyPolicyUrl": "https://www.iticket.info/privacy-policy",
       "termsOfServiceUrl": "https://www.iticket.info/terms-of-service",
-      "appVersion": "0.3.13",
+      "appVersion": "1.0.1",
       "eas": {
         "projectId": "7c69d004-775a-4522-afb7-570888702e61"
       }
@@ -66,6 +66,17 @@
         }
       ]
     ],
-    "owner": "iticket-transfer"
+    "owner": "iticket-transfer",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/7c69d004-775a-4522-afb7-570888702e61",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    }
   }
 }
