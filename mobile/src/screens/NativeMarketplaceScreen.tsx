@@ -47,6 +47,9 @@ export function NativeMarketplaceScreen() {
   const [cartDrafts, setCartDrafts] = useState<Record<string, Record<string, number>>>({});
   const [webUrl, setWebUrl] = useState<string | null>(null);
   const [screen, setScreen] = useState<"account" | "wallet" | "conference" | "staff" | "organizer" | null>(null);
+  // Set after a payment so My tickets opens that event's tickets straight away.
+  const [walletEventId, setWalletEventId] = useState<string | null>(null);
+  useEffect(() => { if (screen !== "wallet") setWalletEventId(null); }, [screen]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
   const [storageError, setStorageError] = useState(false);
@@ -152,7 +155,7 @@ export function NativeMarketplaceScreen() {
   if (screen === "conference") return <NativeConferenceScreen locale={locale} onExit={() => setScreen(null)} />;
   if (screen === "account" || screen === "wallet") return <View style={s.root}>
     <View style={s.header}><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => setScreen(null)}><Text style={s.link}>‹ {c.back}</Text></Pressable><BrandWordmark /></View>
-    <NativeAccountScreen key={`${screen}-${customer.session?.userId || "guest"}`} locale={locale} wallet={screen === "wallet"} onStaff={() => setScreen("staff")} onOpenPage={openPage} onLocale={() => { const next = locale === "ar" ? "en" : "ar"; setLocale(next); void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true)); }} />
+    <NativeAccountScreen key={`${screen}-${customer.session?.userId || "guest"}`} locale={locale} wallet={screen === "wallet"} initialEventId={screen === "wallet" ? walletEventId : null} onStaff={() => setScreen("staff")} onOpenPage={openPage} onLocale={() => { const next = locale === "ar" ? "en" : "ar"; setLocale(next); void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true)); }} />
     <MarketplaceDock s={s} rtl={rtl} active="tickets" onNavigate={navigateDock} />
   </View>;
 
@@ -169,7 +172,7 @@ export function NativeMarketplaceScreen() {
         }}><Text style={[s.link, { fontSize: 12 }]}>{c.language}</Text></Pressable>
       </View>
     </View>
-    {selected ? <NativeEventScreen key={selected.id} event={selected} locale={locale} saved={saved.includes(selected.id)} onSave={() => void toggleSaved(selected.id)} onSignIn={() => setScreen("account")} onTickets={() => setScreen("wallet")} onOpenPage={openPage} relatedEvents={events.filter((event) => event.id !== selected.id && event.companyName === selected.companyName).slice(0, 3)} onSelectRelated={setSelected} quantities={cartDrafts[selected.id] || {}} onQuantitiesChange={(next) => setCartDrafts((previous) => ({ ...previous, [selected.id]: next }))} /> : <FlatList
+    {selected ? <NativeEventScreen key={selected.id} event={selected} locale={locale} saved={saved.includes(selected.id)} onSave={() => void toggleSaved(selected.id)} onSignIn={() => setScreen("account")} onTickets={(eventId) => { if (eventId) { setWalletEventId(eventId); setSelected(null); } else setWalletEventId(null); setScreen("wallet"); }} onOpenPage={openPage} relatedEvents={events.filter((event) => event.id !== selected.id && event.companyName === selected.companyName).slice(0, 3)} onSelectRelated={setSelected} quantities={cartDrafts[selected.id] || {}} onQuantitiesChange={(next) => setCartDrafts((previous) => ({ ...previous, [selected.id]: next }))} /> : <FlatList
       data={tab === "home" ? [] : filterEvents(events, tab === "search" ? query : "", tab === "saved" ? saved : undefined).filter((event) => tab !== "search" || discoveryMatches(event, category, day))}
       keyExtractor={(item) => item.id}
       contentContainerStyle={s.content}

@@ -12,7 +12,7 @@ import { InAppPaymentSheet, type InAppPaymentOutcome } from "../ui/InAppPaymentS
 
 type PaymentMethod = "card" | "benefit" | "mpgs";
 function plainText(value: string) { return value.replace(/<br\s*\/?\s*>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&"); }
-export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTickets, onOpenPage, quantities, onQuantitiesChange, relatedEvents = [], onSelectRelated }: { event: DiscoverEvent; locale: AppLocale; saved: boolean; onSave: () => void; onSignIn: () => void; onTickets: () => void; onOpenPage: (path: string) => void; quantities: Record<string, number>; onQuantitiesChange: (next: Record<string, number>) => void; relatedEvents?: DiscoverEvent[]; onSelectRelated?: (event: DiscoverEvent) => void }) {
+export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTickets, onOpenPage, quantities, onQuantitiesChange, relatedEvents = [], onSelectRelated }: { event: DiscoverEvent; locale: AppLocale; saved: boolean; onSave: () => void; onSignIn: () => void; onTickets: (eventId?: string) => void; onOpenPage: (path: string) => void; quantities: Record<string, number>; onQuantitiesChange: (next: Record<string, number>) => void; relatedEvents?: DiscoverEvent[]; onSelectRelated?: (event: DiscoverEvent) => void }) {
   const ar = locale === "ar";
   const base = useNativeStyles();
   // A compact event-specific hierarchy; other account/conference screens retain
@@ -139,6 +139,9 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     if (!outcome) { setError(tr("Payment cancelled. Your tickets were not booked.", "تم إلغاء الدفع. لم يتم حجز تذاكرك.")); return; }
     if (outcome.status === "paid" || outcome.status === "review") {
       checkoutComplete.current = true; setComplete(true); setQuantities({}); setError("");
+      // Go straight to the new tickets for this event.
+      setReviewing(false);
+      onTickets(event.id);
       return;
     }
     setError(outcome.message || tr("Payment was not completed. Please try again.", "لم يكتمل الدفع. يرجى المحاولة مرة أخرى."));

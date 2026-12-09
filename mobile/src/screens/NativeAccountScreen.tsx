@@ -12,7 +12,7 @@ import { AccountOverview } from "../ui/AccountOverview";
 import { NativeAuthForm } from "../ui/NativeAuthForm";
 import { useForcedDark } from "../features/appAppearance";
 
-export function NativeAccountScreen({ locale, wallet, onStaff, onOpenPage, onLocale }: { locale: AppLocale; wallet?: boolean; onStaff: () => void; onOpenPage: (path: string) => void; onLocale?: () => void }) {
+export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, onOpenPage, onLocale }: { locale: AppLocale; wallet?: boolean; initialEventId?: string | null; onStaff: () => void; onOpenPage: (path: string) => void; onLocale?: () => void }) {
   const s = useNativeStyles();
   const customer = useCustomer();
   const ar = locale === "ar";
@@ -27,7 +27,7 @@ export function NativeAccountScreen({ locale, wallet, onStaff, onOpenPage, onLoc
   const [offline, setOffline] = useState(false);
   const [data, setData] = useState<AccountSummary | null>(null);
   const [tickets, setTickets] = useState<WalletTicket[]>([]);
-  const [openEvent, setOpenEvent] = useState<string | null>(null);
+  const [openEvent, setOpenEvent] = useState<string | null>(initialEventId ? `event:${initialEventId}` : null);
   useEffect(() => {
     if (!openEvent) return;
     // Android back returns from an event's tickets to the list of events.
