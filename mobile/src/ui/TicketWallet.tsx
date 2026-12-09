@@ -1,0 +1,285 @@
+import React, { useState } from "react";
+import { FlatList, Image, Modal, Pressable, ScrollView, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { LinearGradient } from "expo-linear-gradient";
+import { Text } from "./typography";
+import { QrCode } from "./QrCode";
+import { useAppAppearance } from "../features/appAppearance";
+import type { AppLocale } from "../features/nativeMarketplace";
+import { walletGroupEnded, walletTicketLabel, type WalletEventGroup } from "../features/walletGroups";
+import type { WalletEvent, WalletTicket } from "../api/nativeCustomer";
+
+// Native version of the website's My Tickets (src/components/account/event-ticket-groups.tsx):
+// an event slider, then each event's tickets as the classic iTicket ticket card in a ticket slider.
+
+const TIME_ZONE = "Asia/Bahrain";
+const GAP = 16;
+
+function first<T>(value: T | T[] | null | undefined): T | null {
+  return (Array.isArray(value) ? value[0] : value) ?? null;
+}
+function formatDate(value: string | null | undefined, locale: AppLocale, options: Intl.DateTimeFormatOptions) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  try { return new Intl.DateTimeFormat(locale === "ar" ? "ar-BH" : "en-GB", { timeZone: TIME_ZONE, ...options }).format(date); }
+  catch { return ""; }
+}
+function eventInfo(event: WalletEvent | null, locale: AppLocale) {
+  const page = event?.settings?.publicPage ?? {};
+  const venue = [page.venueName, page.locationText].filter((value, index, list): value is string => typeof value === "string" && Boolean(value.trim()) && list.indexOf(value) === index).join(" · ");
+  return {
+    image: event?.cover_image_url || page.coverImage || page.heroImage || "",
+    venue,
+    day: formatDate(event?.starts_at, locale, { day: "numeric" }),
+    month: formatDate(event?.starts_at, locale, { month: "short" }),
+    shortDate: formatDate(event?.starts_at, locale, { weekday: "short", day: "numeric", month: "short" }),
+    time: formatDate(event?.starts_at, locale, { hour: "numeric", minute: "2-digit" }),
+  };
+}
+export function walletEventUrl(event: WalletEvent | null) {
+  const company = first(event?.companies);
+  return company?.slug && event?.slug ? `/e/${company.slug}/${event.slug}` : "/events";
+}
+function count(n: number, ar: boolean) {
+  return ar ? `${n.toLocaleString("ar-BH")} ${n === 1 ? "تذكرة" : "تذاكر"}` : `${n} ${n === 1 ? "ticket" : "tickets"}`;
+}
+function usePalette() {
+  const { dark } = useAppAppearance();
+  return {
+    dark,
+    ink: dark ? "#FFFFFF" : "#020617",
+    text: dark ? "#CBD5E1" : "#475569",
+    muted: dark ? "#94A3B8" : "#64748B",
+    surface: dark ? "#0F172A" : "#FFFFFF",
+    border: dark ? "#1E293B" : "#E2E8F0",
+    cyan: dark ? "#67E8F9" : "#0E7490",
+    pill: dark ? "#1E293B" : "rgba(226,232,240,0.7)",
+  };
+}
+
+/** Swipeable row that snaps card by card, with page dots and an optional "1 / 3" counter. */
+function Slider<T>({ items, itemWidth, render, keyOf, label, showCounter, ar }: { items: T[]; itemWidth: number; render: (item: T) => React.ReactElement; keyOf: (item: T) => string; label: string; showCounter?: boolean; ar: boolean }) {
+  const p = usePalette();
+  const [active, setActive] = useState(0);
+  const list = React.useRef<FlatList<T>>(null);
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = Math.round(Math.abs(event.nativeEvent.contentOffset.x) / (itemWidth + GAP));
+    setActive(Math.min(items.length - 1, Math.max(0, index)));
+  };
+  return <View style={{ gap: 8 }}>
+    {showCounter && items.length > 1 ? <Text style={{ textAlign: ar ? "left" : "right", color: p.muted, fontWeight: "700", fontSize: 13 }}>{`${active + 1} / ${items.length}`}</Text> : null}
+    <FlatList
+      ref={list}
+      accessibilityLabel={label}
+      horizontal
+      inverted={ar}
+      data={items}
+      keyExtractor={keyOf}
+      renderItem={({ item }) => <View style={{ width: itemWidth }}>{render(item)}</View>}
+      ItemSeparatorComponent={() => <View style={{ width: GAP }} />}
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={itemWidth + GAP}
+      snapToAlignment="start"
+      decelerationRate="fast"
+      disableIntervalMomentum
+      onScroll={onScroll}
+      scrollEventThrottle={32}
+      style={{ marginHorizontal: -16 }}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 6 }}
+    />
+    {items.length > 1 ? <View style={{ flexDirection: "row", justifyContent: "center", gap: 8 }}>
+      {items.map((item, index) => <Pressable key={keyOf(item)} accessibilityRole="button" accessibilityLabel={`${index + 1} / ${items.length}`} accessibilityState={{ selected: index === active }} hitSlop={8} onPress={() => { list.current?.scrollToIndex({ index, animated: true }); setActive(index); }} style={{ height: 8, width: index === active ? 24 : 8, borderRadius: 4, backgroundColor: index === active ? p.ink : p.dark ? "#334155" : "#CBD5E1" }} />)}
+    </View> : null}
+  </View>;
+}
+
+function EventImage({ image, title, past, style }: { image: string; title: string; past: boolean; style: object }) {
+  return <View style={[{ overflow: "hidden", backgroundColor: "#0F172A" }, style]}>
+    {image ? <Image accessible={false} source={{ uri: image }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
+      : <LinearGradient colors={["#06B6D4", "#1D4ED8"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "white", fontSize: 44, fontWeight: "900" }}>{(title || "E").slice(0, 1).toUpperCase()}</Text></LinearGradient>}
+    {past ? <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(15,23,42,0.45)" }} /> : null}
+  </View>;
+}
+
+function SectionHeading({ title, total }: { title: string; total: number }) {
+  const p = usePalette();
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    <Text accessibilityRole="header" style={{ fontSize: 21, fontWeight: "900", color: p.ink }}>{title}</Text>
+    <View style={{ borderRadius: 999, backgroundColor: p.pill, paddingHorizontal: 10, paddingVertical: 2 }}><Text style={{ fontSize: 12, fontWeight: "900", color: p.text }}>{total}</Text></View>
+  </View>;
+}
+
+/** Big image card for the event slider. Tapping it opens that event's tickets. */
+export function EventSlideCard({ group, locale, onOpen }: { group: WalletEventGroup; locale: AppLocale; onOpen: () => void }) {
+  const p = usePalette();
+  const ar = locale === "ar";
+  const past = walletGroupEnded(group);
+  const title = group.event?.title || (ar ? "الفعالية" : "Event");
+  const info = eventInfo(group.event, locale);
+  const align = ar ? "right" as const : "left" as const;
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${count(group.tickets.length, ar)}`} accessibilityHint={ar ? "عرض التذاكر" : "View tickets"} onPress={onOpen} style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1 })}>
+    <View style={{ borderRadius: 24, overflow: "hidden", elevation: 4, shadowColor: "#94A3B8", shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, backgroundColor: "#0F172A" }}>
+      <EventImage image={info.image} title={title} past={past} style={{ width: "100%", aspectRatio: 1 }} />
+      <LinearGradient colors={past ? ["#334155", "#334155"] : ["#06B6D4", "#2563EB"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: "absolute", top: 12, [ar ? "right" : "left"]: 12, flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}>
+        <MaterialCommunityIcons name="ticket-confirmation-outline" size={16} color="white" />
+        <Text style={{ color: "white", fontWeight: "900", fontStyle: "italic", fontSize: 14 }}>{count(group.tickets.length, ar)}</Text>
+      </LinearGradient>
+      {info.day ? <View style={{ position: "absolute", top: 12, [ar ? "left" : "right"]: 12, width: 56, height: 56, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.95)", alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ fontSize: 20, fontWeight: "900", lineHeight: 22, color: "#020617" }}>{info.day}</Text>
+        <Text style={{ fontSize: 11, fontWeight: "900", color: "#0E7490", textTransform: "uppercase" }}>{info.month}</Text>
+      </View> : null}
+    </View>
+    <Text numberOfLines={2} style={{ marginTop: 12, fontSize: 20, lineHeight: 27, fontWeight: "900", color: p.ink, textAlign: align }}>{title}</Text>
+    <Text style={{ marginTop: 2, fontSize: 14, color: p.text, textAlign: align }}>{info.shortDate}{info.time ? ` · ${info.time}` : ""}</Text>
+    <Text numberOfLines={1} style={{ fontSize: 14, color: p.muted, textAlign: align }}>{info.venue || (ar ? "البحرين" : "Bahrain")}</Text>
+    <View style={{ marginTop: 8, flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
+      <Text style={{ fontSize: 14, fontWeight: "900", color: past ? "#64748B" : p.cyan }}>{ar ? "عرض التذاكر" : "View tickets"}</Text>
+      <Feather name={ar ? "chevron-left" : "chevron-right"} size={16} color={past ? "#64748B" : p.cyan} />
+    </View>
+  </Pressable>;
+}
+
+/** My Tickets home: upcoming and past events as swipeable sliders. */
+export function EventSliders({ upcoming, past, locale, onOpen, onBrowse }: { upcoming: WalletEventGroup[]; past: WalletEventGroup[]; locale: AppLocale; onOpen: (key: string) => void; onBrowse: () => void }) {
+  const p = usePalette();
+  const ar = locale === "ar";
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.min(320, Math.round((width - 32) * 0.82));
+  const slider = (groups: WalletEventGroup[], label: string) => <Slider ar={ar} label={label} items={groups} itemWidth={cardWidth} keyOf={(group) => group.key} render={(group) => <EventSlideCard group={group} locale={locale} onOpen={() => onOpen(group.key)} />} />;
+  return <View style={{ gap: 28 }}>
+    <View style={{ gap: 14 }}>
+      <SectionHeading title={ar ? "الفعاليات القادمة" : "Upcoming events"} total={upcoming.length} />
+      {upcoming.length ? slider(upcoming, ar ? "الفعاليات القادمة" : "Upcoming events") : <View style={{ borderRadius: 24, borderWidth: 1, borderStyle: "dashed", borderColor: p.dark ? "#334155" : "#CBD5E1", backgroundColor: p.surface, padding: 28, alignItems: "center", gap: 10 }}>
+        <MaterialCommunityIcons name="ticket-outline" size={32} color="#94A3B8" />
+        <Text style={{ fontWeight: "900", color: p.ink, fontSize: 15 }}>{ar ? "لا توجد تذاكر قادمة" : "No upcoming tickets"}</Text>
+        <Pressable accessibilityRole="button" onPress={onBrowse} style={{ borderRadius: 999, backgroundColor: p.ink, paddingHorizontal: 20, paddingVertical: 10 }}><Text style={{ color: p.dark ? "#020617" : "white", fontWeight: "900", fontSize: 14 }}>{ar ? "تصفح الفعاليات" : "Browse events"}</Text></Pressable>
+      </View>}
+    </View>
+    {past.length ? <View style={{ gap: 14 }}>
+      <SectionHeading title={ar ? "الفعاليات السابقة" : "Past events"} total={past.length} />
+      {slider(past, ar ? "الفعاليات السابقة" : "Past events")}
+    </View> : null}
+  </View>;
+}
+
+type TicketState = "valid" | "used" | "expired" | "voided";
+function ticketState(ticket: WalletTicket, expiresAt: string | null): TicketState {
+  if (ticket.status === "voided") return "voided";
+  if (ticket.checked_in || ticket.status === "used" || ticket.status === "checked_in") return "used";
+  const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
+  if (ticket.status === "expired" || (Number.isFinite(expiry) && expiry <= Date.now())) return "expired";
+  return "valid";
+}
+function money(amount: number, currency: string, ar: boolean) {
+  if (amount <= 0) return ar ? "مجاني" : "Free";
+  try { return new Intl.NumberFormat(ar ? "ar-BH" : "en-BH", { style: "currency", currency: currency || "BHD" }).format(amount / 100); }
+  catch { return `${currency} ${(amount / 100).toFixed(3)}`; }
+}
+
+/** The original iTicket ticket card: dark header with the event, white body with details and QR. */
+export function ClassicTicketCard({ ticket, event, expiresAt, locale, onOpenEvent }: { ticket: WalletTicket; event: WalletEvent | null; expiresAt: string | null; locale: AppLocale; onOpenEvent: () => void }) {
+  const p = usePalette();
+  const ar = locale === "ar";
+  const tr = (en: string, arabic: string) => ar ? arabic : en;
+  const [enlarged, setEnlarged] = useState(false);
+  const page = event?.settings?.publicPage ?? {};
+  const metadata = ticket.metadata ?? {};
+  const type = first(ticket.ticket_types);
+  const image = event?.cover_image_url || page.coverImage || page.heroImage || "";
+  const venueName = page.venueName || page.locationText || tr("Venue TBA", "المكان يحدد لاحقًا");
+  const location = page.locationText || tr("Bahrain", "البحرين");
+  const label = walletTicketLabel(ticket);
+  const state = ticketState(ticket, expiresAt);
+  const scannable = state === "valid";
+  const statusLabel = { valid: tr("Available", "متاحة"), used: tr("Checked in", "تم الدخول"), expired: tr("Expired", "منتهية"), voided: tr("Cancelled", "ملغاة") }[state];
+  const headline = { valid: tr("Available ticket", "تذكرة متاحة"), used: tr("Used ticket", "تذكرة مستخدمة"), expired: tr("Expired ticket", "تذكرة منتهية"), voided: tr("Cancelled", "ملغاة") }[state];
+  const paid = page.isPaidEvent !== false;
+  const price = paid ? Number(metadata.seat?.price ?? metadata.price ?? type?.price ?? 0) : 0;
+  const currency = metadata.currency ?? type?.currency ?? "BHD";
+  const seat = metadata.seat ? [metadata.seat.section ? `${tr("Section", "القسم")} ${metadata.seat.section}` : "", metadata.seat.row ? `${tr("Row", "الصف")} ${metadata.seat.row}` : "", metadata.seat.seat ? `${tr("Seat", "المقعد")} ${metadata.seat.seat}` : ""].filter(Boolean).join(" · ") : "";
+  const starts = formatDate(event?.starts_at, locale, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const validUntil = formatDate(expiresAt, locale, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const qrValue = ticket.barcode ? JSON.stringify({ v: 1, ticket: ticket.barcode, ...(expiresAt ? { expiresAt } : {}) }) : "";
+  const align = ar ? "right" as const : "left" as const;
+  const row = ar ? "row-reverse" as const : "row" as const;
+  const field = (name: string, value: string, wide = false, mono = false) => <View style={{ width: wide ? "100%" : "47%", gap: 2 }}>
+    <Text style={{ fontSize: 13, color: p.muted, textAlign: align }}>{name}</Text>
+    <Text numberOfLines={mono ? 1 : 2} style={{ fontSize: mono ? 12 : 14, fontWeight: "900", color: p.ink, textAlign: align, fontFamily: mono ? "monospace" : undefined }}>{value}</Text>
+  </View>;
+  return <View style={{ borderRadius: 24, borderWidth: 1, borderColor: p.border, backgroundColor: p.surface, overflow: "hidden" }}>
+    <View style={{ backgroundColor: "#020617", paddingHorizontal: 18, paddingVertical: 16, flexDirection: row, gap: 14, alignItems: "flex-start" }}>
+      {image ? <Image accessible={false} source={{ uri: image }} style={{ width: 84, height: 84, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)" }} />
+        : <View style={{ width: 84, height: 84, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.1)", alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#A5F3FC", fontSize: 28, fontWeight: "900" }}>{(event?.title || "E").slice(0, 1).toUpperCase()}</Text></View>}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ fontSize: 11, fontWeight: "900", letterSpacing: 2.4, textTransform: "uppercase", color: scannable ? "#6EE7B7" : "#FCD34D", textAlign: align }}>{headline}</Text>
+        <Text numberOfLines={2} style={{ marginTop: 6, fontSize: 19, lineHeight: 25, fontWeight: "900", color: "white", textAlign: align }}>{event?.title || tr("Event", "الفعالية")}</Text>
+        <Text numberOfLines={1} style={{ marginTop: 2, fontSize: 14, color: "#CBD5E1", textAlign: align }}>{venueName}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 12, color: "#94A3B8", textAlign: align }}>{location}</Text>
+      </View>
+      {!scannable ? <View style={{ borderRadius: 999, backgroundColor: "rgba(255,255,255,0.15)", paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ fontSize: 12, fontWeight: "900", color: "#FDE68A" }}>{statusLabel}</Text></View> : null}
+    </View>
+    <View style={{ padding: 18, gap: 16 }}>
+      <View style={{ gap: 6 }}>
+        <Text style={{ fontSize: 11, fontWeight: "900", letterSpacing: 2.4, textTransform: "uppercase", color: "#2563EB", textAlign: align }}>{label}</Text>
+        {starts ? <View style={{ flexDirection: row, alignItems: "center", gap: 8 }}><Feather name="calendar" size={15} color={p.text} /><Text style={{ fontSize: 14, color: p.text }}>{starts}</Text></View> : null}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={tr("Show QR code", "عرض رمز QR")} disabled={!scannable} onPress={() => setEnlarged(true)} style={{ alignSelf: "center", borderRadius: 16, borderWidth: 1, borderColor: p.border, backgroundColor: "white", padding: 6 }}>
+        <View style={{ opacity: scannable ? 1 : 0.2 }}>{qrValue ? <QrCode value={qrValue} size={180} /> : <View style={{ width: 180, height: 180 }} />}</View>
+        {!scannable ? <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" }}><Text style={{ fontWeight: "900", color: "#334155", fontSize: 13 }}>{statusLabel}</Text></View> : null}
+      </Pressable>
+      {scannable ? <Text style={{ textAlign: "center", fontSize: 12, color: p.muted }}>{tr("Tap the code to enlarge it", "اضغط على الرمز لتكبيره")}</Text> : null}
+      <View style={{ flexDirection: row, flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
+        {field(tr("Ticket type", "نوع التذكرة"), label)}
+        {field(tr("Status", "الحالة"), statusLabel)}
+        {field(tr("Price", "السعر"), paid ? money(price, currency, ar) : tr("Free", "مجاني"))}
+        {field(tr("Ticket number", "رقم التذكرة"), ticket.barcode, false, true)}
+        {seat ? field(tr("Seat", "المقعد"), seat, true) : null}
+        {validUntil ? field(tr("Valid until", "صالحة حتى"), validUntil, true) : null}
+      </View>
+    </View>
+    <View style={{ borderTopWidth: 1, borderColor: p.border, padding: 16 }}>
+      <Pressable accessibilityRole="button" onPress={onOpenEvent} style={({ pressed }) => ({ height: 44, borderRadius: 999, backgroundColor: p.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.85 : 1 })}>
+        <Text style={{ color: p.dark ? "#020617" : "white", fontWeight: "900", fontSize: 14 }}>{tr("Open event", "فتح الفعالية")}</Text>
+      </Pressable>
+    </View>
+    <Modal visible={enlarged} transparent animationType="fade" onRequestClose={() => setEnlarged(false)}>
+      <Pressable accessibilityLabel={tr("Close", "إغلاق")} onPress={() => setEnlarged(false)} style={{ flex: 1, backgroundColor: "rgba(2,6,23,0.8)", alignItems: "center", justifyContent: "center", padding: 16 }}>
+        <View style={{ width: "100%", maxWidth: 380, borderRadius: 24, backgroundColor: "white", padding: 24, alignItems: "center" }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close", "إغلاق")} onPress={() => setEnlarged(false)} hitSlop={10} style={{ position: "absolute", top: 12, [ar ? "left" : "right"]: 12, padding: 6 }}><Feather name="x" size={20} color="#64748B" /></Pressable>
+          <Text style={{ fontSize: 18, fontWeight: "900", color: "#020617", textAlign: "center", paddingHorizontal: 28 }}>{event?.title || tr("Event", "الفعالية")}</Text>
+          <Text style={{ marginTop: 4, fontSize: 14, color: "#475569", textAlign: "center" }}>{[label, seat].filter(Boolean).join(" · ")}</Text>
+          <View style={{ marginTop: 18, borderRadius: 16, borderWidth: 1, borderColor: "#E2E8F0", padding: 6 }}>{qrValue ? <QrCode value={qrValue} size={272} /> : null}</View>
+          <Text selectable style={{ marginTop: 14, fontFamily: "monospace", fontSize: 13, fontWeight: "700", color: "#334155" }}>#{ticket.barcode}</Text>
+        </View>
+      </Pressable>
+    </Modal>
+  </View>;
+}
+
+/** Everything for one event: a short heading, then its tickets in a ticket slider. */
+export function EventTicketsDetail({ group, locale, offline, onBack, onOpenPage }: { group: WalletEventGroup; locale: AppLocale; offline: boolean; onBack: () => void; onOpenPage: (path: string) => void }) {
+  const p = usePalette();
+  const ar = locale === "ar";
+  const { width } = useWindowDimensions();
+  const { event, tickets } = group;
+  const expiresAt = event?.ends_at || event?.starts_at || null;
+  const align = ar ? "right" as const : "left" as const;
+  const card = (ticket: WalletTicket) => <ClassicTicketCard ticket={ticket} event={first(ticket.events) ?? event} expiresAt={expiresAt} locale={locale} onOpenEvent={() => onOpenPage(walletEventUrl(event))} />;
+  return <ScrollView style={{ flex: 1, backgroundColor: p.dark ? "#000000" : "#F8FAFC" }} contentContainerStyle={{ padding: 16, paddingBottom: 96, gap: 16 }}>
+    <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 6, minHeight: 44, alignSelf: ar ? "flex-end" : "flex-start" }}>
+      <Feather name={ar ? "arrow-right" : "arrow-left"} size={18} color={p.cyan} />
+      <Text style={{ color: p.cyan, fontWeight: "900", fontSize: 14 }}>{ar ? "كل الفعاليات" : "All events"}</Text>
+    </Pressable>
+    <View style={{ gap: 4 }}>
+      <Text style={{ fontSize: 11, fontWeight: "900", letterSpacing: 2.6, textTransform: "uppercase", color: "#0891B2", textAlign: align }}>{ar ? "تذاكري" : "My tickets"}</Text>
+      <Text accessibilityRole="header" style={{ fontSize: 28, lineHeight: 34, fontWeight: "900", color: p.ink, textAlign: align }}>{event?.title || (ar ? "الفعالية" : "Event")}</Text>
+      <Text style={{ fontSize: 14, fontWeight: "700", color: p.muted, textAlign: align }}>{count(tickets.length, ar)}</Text>
+    </View>
+    {offline ? <Text style={{ backgroundColor: "#FFF1E5", borderRadius: 14, padding: 14, color: "#8C2D13", lineHeight: 22 }}>{ar ? "نسخة محفوظة دون اتصال. يتحقق الماسح من صلاحية الدخول وقد تكون حالة التذكرة تغيرت" : "Offline copy. Entry is always verified by the event scanner; ticket status may have changed."}</Text> : null}
+    {tickets.length > 1
+      ? <Slider ar={ar} showCounter label={ar ? "التذاكر" : "Tickets"} items={tickets} itemWidth={Math.min(420, Math.round((width - 32) * 0.9))} keyOf={(ticket) => ticket.id} render={card} />
+      : tickets.map((ticket) => <View key={ticket.id}>{card(ticket)}</View>)}
+  </ScrollView>;
+}

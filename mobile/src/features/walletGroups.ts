@@ -40,3 +40,29 @@ export function sortWalletGroups(groups: WalletEventGroup[], now = Date.now()): 
     return rank(a) === 0 ? startA - startB : startB - startA;
   });
 }
+
+function first<T>(value: T | T[] | null | undefined): T | null {
+  return (Array.isArray(value) ? value[0] : value) ?? null;
+}
+/** Ticket label as the website shows it: the name saved on the ticket, then the ticket type. */
+export function walletTicketLabel(ticket: WalletTicket) {
+  const saved = ticket.metadata?.ticketTypeName;
+  if (typeof saved === "string" && saved.trim()) return saved.trim();
+  return first(ticket.ticket_types)?.name || "General Admission";
+}
+function ticketSortKey(ticket: WalletTicket) {
+  const seat = ticket.metadata?.seat ?? {};
+  return [walletTicketLabel(ticket), seat.section ?? "", seat.row ?? "", seat.seat ?? "", ticket.created_at ?? ""].join("|");
+}
+/**
+ * Same split and order as the website's My Tickets (groupTicketsByEvent):
+ * upcoming events soonest first (undated last), past events newest first,
+ * and each event's tickets ordered by type, then seat.
+ */
+export function splitWalletGroups(groups: WalletEventGroup[], now = Date.now()) {
+  const sorted = groups.map((group) => ({ ...group, tickets: [...group.tickets].sort((a, b) => ticketSortKey(a).localeCompare(ticketSortKey(b), undefined, { numeric: true })) }));
+  const start = (group: WalletEventGroup) => eventTime(group, "starts_at");
+  const upcoming = sorted.filter((group) => !walletGroupEnded(group, now)).sort((a, b) => (start(a) ?? Number.MAX_SAFE_INTEGER) - (start(b) ?? Number.MAX_SAFE_INTEGER));
+  const past = sorted.filter((group) => walletGroupEnded(group, now)).sort((a, b) => (start(b) ?? 0) - (start(a) ?? 0));
+  return { upcoming, past };
+}

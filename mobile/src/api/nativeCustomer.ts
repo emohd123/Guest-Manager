@@ -24,8 +24,10 @@ export const customerLogin = (email: string, password: string) => nativeRequest<
 export const customerRegister = (firstName: string, email: string, password: string) => nativeRequest<VisitorSession | { requiresEmailVerification: true }>("/api/mobile/v1/visitor/register", undefined, { method: "POST", body: JSON.stringify({ firstName, lastName: "", email: email.trim().toLowerCase(), password }) });
 export const refreshCustomer = (refreshToken: string) => nativeRequest<VisitorSession>("/api/mobile/v1/visitor/refresh", undefined, { method: "POST", body: JSON.stringify({ refreshToken }) });
 
-export type WalletEvent = { id: string; title: string; starts_at: string; ends_at: string | null; cover_image_url?: string; slug: string; companies?: { slug: string; name: string } };
-export type WalletTicket = { id: string; barcode: string; status: string; checked_in: boolean; attendee_name: string; events: WalletEvent | WalletEvent[] | null; ticket_types?: { name: string } | null };
+export type WalletEventPublicPage = { venueName?: string; locationText?: string; coverImage?: string; heroImage?: string; isPaidEvent?: boolean };
+export type WalletEvent = { id: string; title: string; starts_at: string; ends_at: string | null; cover_image_url?: string; slug: string; companies?: { slug: string; name: string } | Array<{ slug: string; name: string }>; settings?: { publicPage?: WalletEventPublicPage } | null };
+export type WalletTicketMetadata = { ticketTypeName?: string; price?: number; currency?: string; seat?: { section?: string; row?: string; seat?: string; price?: number } };
+export type WalletTicket = { id: string; barcode: string; status: string; checked_in: boolean; attendee_name: string; created_at?: string; metadata?: WalletTicketMetadata | null; events: WalletEvent | WalletEvent[] | null; ticket_types?: { name: string; currency?: string; price?: number } | Array<{ name: string; currency?: string; price?: number }> | null };
 export type AccountSummary = {
   adminAccess?: { readOnly: boolean; companyId?: string; customerCompanyId?: string | null; role?: string; canScan?: boolean } | null;
   profile: { name: string; email: string; mobile?: string };

@@ -112,6 +112,7 @@ export function NativeMarketplaceScreen() {
   }, [screen, webUrl]);
 
   function openPage(path: string) {
+    if (path === "/") { setScreen(null); return; }
     if (path === "/account") { setScreen("account"); return; }
     if (path === "/dashboard") { setScreen("organizer"); return; }
     if (path === "/account/tickets") { setScreen("wallet"); return; }

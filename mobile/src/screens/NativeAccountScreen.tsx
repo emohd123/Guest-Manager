@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Image, Pressable, ScrollView, View } from "react-native";
-import Feather from "@expo/vector-icons/Feather";
+import { ActivityIndicator, BackHandler, ScrollView, View } from "react-native";
 import { Text } from "../ui/typography";
 import { BrandWordmark } from "../ui/BrandWordmark";
 import { customerSummary, NativeApiError, type AccountSummary, type WalletTicket } from "../api/nativeCustomer";
 import { useCustomer } from "../features/customerContext";
-import { nativeEventDate, type AppLocale } from "../features/nativeMarketplace";
-import { groupWalletTickets, sortWalletGroups, walletGroupEnded, type WalletEventGroup } from "../features/walletGroups";
+import type { AppLocale } from "../features/nativeMarketplace";
+import { groupWalletTickets, splitWalletGroups } from "../features/walletGroups";
 import { readWallet, storeWallet } from "../storage/nativeWallet";
-import { QrCode } from "../ui/QrCode";
+import { EventSliders, EventTicketsDetail } from "../ui/TicketWallet";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
 import { AccountOverview } from "../ui/AccountOverview";
 
@@ -76,9 +75,9 @@ export function NativeAccountScreen({ locale, wallet, onStaff, onOpenPage, onLoc
     finally { setBusy(false); }
   }
   if (!customer.ready) return <ActivityIndicator accessibilityLabel={tr("Loading", "جار التحميل")} />;
-  const groups = sortWalletGroups(groupWalletTickets(tickets));
-  const selected = customer.session ? groups.find((group) => group.key === openEvent) : undefined;
-  if (selected) return <EventTickets group={selected} locale={locale} offline={offline} onBack={() => setOpenEvent(null)} />;
+  const { upcoming, past } = splitWalletGroups(groupWalletTickets(tickets));
+  const selected = customer.session ? [...upcoming, ...past].find((group) => group.key === openEvent) : undefined;
+  if (selected) return <EventTicketsDetail group={selected} locale={locale} offline={offline} onBack={() => setOpenEvent(null)} onOpenPage={onOpenPage} />;
   if (customer.session && !wallet) return <AccountOverview locale={locale} name={data?.profile.name || customer.session.name} email={customer.session.email} tickets={tickets.length} data={data} busy={busy} error={error} offline={offline} token={token} onRefresh={() => void load()} onTickets={() => onOpenPage("/account/tickets")} onStaff={onStaff} onOpenPage={onOpenPage} onLocale={onLocale} onSignOut={() => void signOut().catch(cause => setError(String(cause)))} />;
   return <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     {customer.session ? <Text style={[s.title, direction(locale)]}>{wallet ? tr("My tickets", "تذاكري") : tr("My account", "حسابي")}</Text> : null}
@@ -99,8 +98,8 @@ export function NativeAccountScreen({ locale, wallet, onStaff, onOpenPage, onLoc
       {!wallet ? <View style={s.card}><Text style={s.heading}>{data?.profile.name || customer.session.name}</Text><Text style={s.body}>{customer.session.email}</Text><NativeButton secondary title={tr("Staff scanner", "ماسح تذاكر الموظفين")} onPress={onStaff} /><NativeButton secondary title={tr("Sign out", "تسجيل الخروج")} onPress={() => void signOut().catch((cause) => setError(String(cause)))} /></View> : null}
       <NativeButton secondary busy={busy} title={tr("Refresh", "تحديث")} onPress={() => void load()} />
       {offline ? <Text style={s.error}>{tr("Offline copy. Entry is always verified by the event scanner; ticket status may have changed.", "نسخة محفوظة دون اتصال. يتحقق الماسح من صلاحية الدخول وقد تكون حالة التذكرة تغيرت")}</Text> : null}
-      {groups.map((group) => <WalletGroup key={group.key} group={group} locale={locale} onOpen={() => setOpenEvent(group.key)} />)}
-      {!busy && tickets.length === 0 ? <Text style={s.body}>{tr("Your tickets will appear here after your booking is confirmed.", "ستظهر تذاكرك هنا بعد تأكيد الحجز")}</Text> : null}
+      {wallet && (tickets.length > 0 || !busy) ? <EventSliders upcoming={upcoming} past={past} locale={locale} onOpen={setOpenEvent} onBrowse={() => onOpenPage("/")} /> : null}
+      {!wallet && !busy && tickets.length === 0 ? <Text style={s.body}>{tr("Your tickets will appear here after your booking is confirmed.", "ستظهر تذاكرك هنا بعد تأكيد الحجز")}</Text> : null}
       {!wallet ? <>
         {data?.adminAccess ? <NativeButton secondary title={tr("Open organiser dashboard (web)", "فتح لوحة تحكم المنظم (الويب)")} onPress={() => onOpenPage("/dashboard")} /> : null}
         <Text style={s.heading}>{tr("Orders", "الطلبات")}</Text>
@@ -117,58 +116,3 @@ export function NativeAccountScreen({ locale, wallet, onStaff, onOpenPage, onLoc
   </ScrollView>;
 }
 
-function ticketCount(count: number, ar: boolean) {
-  return ar ? `عدد التذاكر: ${count.toLocaleString("ar-BH")}` : `${count} ${count === 1 ? "ticket" : "tickets"}`;
-}
-
-/** One tappable card per event; its tickets open on their own screen. */
-function WalletGroup({ group, locale, onOpen }: { group: WalletEventGroup; locale: AppLocale; onOpen: () => void }) {
-  const s = useNativeStyles();
-  const ar = locale === "ar";
-  const { event, tickets } = group;
-  const ended = walletGroupEnded(group);
-  const title = event?.title || (ar ? "تذاكر الفعالية" : "Event tickets");
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${ticketCount(tickets.length, ar)}`} accessibilityHint={ar ? "عرض تذاكر هذه الفعالية" : "Shows the tickets for this event"} onPress={onOpen} style={({ pressed }) => [s.card, { padding: 0, overflow: "hidden", opacity: pressed ? 0.85 : ended ? 0.7 : 1 }]}>
-    {event?.cover_image_url ? <Image source={{ uri: event.cover_image_url }} style={{ width: "100%", aspectRatio: 2.4 }} resizeMode="cover" /> : null}
-    <View style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 12, padding: 16 }}>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text numberOfLines={2} style={[s.heading, direction(locale)]}>{title}</Text>
-        {event?.starts_at ? <Text style={[s.body, direction(locale)]}>{nativeEventDate(event.starts_at, locale, "Asia/Bahrain", true)}</Text> : null}
-        <Text style={[s.muted, direction(locale), { color: ended ? undefined : "#0891B2", fontWeight: "700" }]}>{ended ? `${ar ? "انتهت" : "Ended"} · ${ticketCount(tickets.length, ar)}` : ticketCount(tickets.length, ar)}</Text>
-      </View>
-      <Feather name={ar ? "chevron-left" : "chevron-right"} size={22} color="#0891B2" />
-    </View>
-  </Pressable>;
-}
-
-/** The tickets (with QR codes) for one event, with a way back to the event list. */
-function EventTickets({ group, locale, offline, onBack }: { group: WalletEventGroup; locale: AppLocale; offline: boolean; onBack: () => void }) {
-  const s = useNativeStyles();
-  const ar = locale === "ar";
-  const { event, tickets } = group;
-  return <ScrollView style={s.root} contentContainerStyle={s.content}>
-    <Pressable accessibilityRole="button" onPress={onBack} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 6, minHeight: 44, alignSelf: ar ? "flex-end" : "flex-start" }}>
-      <Feather name={ar ? "chevron-right" : "chevron-left"} size={22} color="#0891B2" />
-      <Text style={{ color: "#0891B2", fontWeight: "800" }}>{ar ? "كل الفعاليات" : "All events"}</Text>
-    </Pressable>
-    {event?.cover_image_url ? <Image source={{ uri: event.cover_image_url }} style={{ width: "100%", aspectRatio: 2.4, borderRadius: 16 }} resizeMode="cover" /> : null}
-    <Text style={[s.title, direction(locale)]}>{event?.title || (ar ? "تذاكر الفعالية" : "Event tickets")}</Text>
-    {event?.starts_at ? <Text style={[s.body, direction(locale)]}>{nativeEventDate(event.starts_at, locale, "Asia/Bahrain", true)}</Text> : null}
-    <Text style={[s.muted, direction(locale)]}>{ticketCount(tickets.length, ar)}</Text>
-    {offline ? <Text style={s.error}>{ar ? "نسخة محفوظة دون اتصال. يتحقق الماسح من صلاحية الدخول وقد تكون حالة التذكرة تغيرت" : "Offline copy. Entry is always verified by the event scanner; ticket status may have changed."}</Text> : null}
-    {tickets.map((ticket, index) => <WalletCard key={ticket.id} ticket={ticket} locale={locale} index={index + 1} />)}
-  </ScrollView>;
-}
-
-function WalletCard({ ticket, locale, index }: { ticket: WalletTicket; locale: AppLocale; index: number }) {
-  const s = useNativeStyles();
-  const event = Array.isArray(ticket.events) ? ticket.events[0] : ticket.events;
-  const ended = event?.ends_at ? Date.parse(event.ends_at) <= Date.now() : false;
-  const valid = ticket.status === "valid" && !ended;
-  return <View style={s.card}>
-    <Text style={[s.heading, direction(locale)]}>{locale === "ar" ? `التذكرة ${index.toLocaleString("ar-BH")}` : `Ticket ${index}`}</Text><Text style={s.body}>{ticket.attendee_name}</Text>
-    <Text style={s.body}>{ticket.ticket_types?.name} · {ticket.status}{ticket.checked_in ? locale === "ar" ? " · تم تسجيل الدخول" : " · Checked in" : ""}</Text>
-    {valid && ticket.barcode ? <View style={{ alignItems: "center", padding: 10 }}><QrCode value={JSON.stringify({ v: 1, ticket: ticket.barcode, ...(event?.ends_at ? { expiresAt: event.ends_at } : {}) })} size={220} /><Text selectable style={s.muted}>{ticket.barcode}</Text></View> : null}
-    {ended ? <Text style={s.muted}>{locale === "ar" ? "انتهت الفعالية" : "This event has ended."}</Text> : null}
-  </View>;
-}
