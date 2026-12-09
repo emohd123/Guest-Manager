@@ -1,0 +1,31 @@
+import { nativeRequest } from "./nativeCustomer";
+
+export type GuestListState = "open" | "full" | "closed";
+export type PublicGuestList = {
+  code: string; title: string; description: string; benefit: string; venue: string; imageUrl: string | null;
+  startsAt: string | null; closesAt: string; maxGuests: number; maxPerPerson: number; spotsLeft: number; state: GuestListState; audience: "mixed" | "female";
+};
+export type HostGuestList = PublicGuestList & { id: string; status: "open" | "closed"; guestCount: number; createdAt: string };
+export type Gender = "male" | "female";
+export type MyEntry = { id: string; name: string; phone: string; gender: Gender | null; createdAt: string };
+export type HostEntry = MyEntry & { addedBy: string };
+export type GuestListDetail = { guestList: PublicGuestList; signedIn: boolean; isHost: boolean; hostListId: string | null; myEntries: MyEntry[] };
+
+const enc = encodeURIComponent;
+
+export const openGuestLists = () => nativeRequest<{ guestLists: PublicGuestList[] }>("/api/guest-lists");
+export const guestListDetail = (code: string, token?: string) => nativeRequest<GuestListDetail>(`/api/guest-lists/public/${enc(code)}`, token);
+export const joinGuestList = (code: string, token: string, people: Array<{ name: string; phone: string; gender: Gender }>) =>
+  nativeRequest<{ ok: true; added: number }>(`/api/guest-lists/public/${enc(code)}/register`, token, { method: "POST", body: JSON.stringify({ people }) });
+export const removeMyName = (code: string, token: string, entryId: string) =>
+  nativeRequest<{ ok: true }>(`/api/guest-lists/public/${enc(code)}/register`, token, { method: "DELETE", body: JSON.stringify({ entryId }) });
+
+export const myGuestLists = (token: string) => nativeRequest<{ canHost: boolean; guestLists: HostGuestList[] }>("/api/guest-lists/mine", token);
+export const createGuestList = (token: string, form: FormData) => nativeRequest<{ guestList: HostGuestList }>("/api/guest-lists/mine", token, { method: "POST", body: form });
+export const hostGuestList = (token: string, id: string) => nativeRequest<{ guestList: HostGuestList; entries: HostEntry[] }>(`/api/guest-lists/mine/${enc(id)}`, token);
+export const editGuestList = (token: string, id: string, form: FormData) => nativeRequest<{ guestList: HostGuestList }>(`/api/guest-lists/mine/${enc(id)}`, token, { method: "PATCH", body: form });
+export const setGuestListStatus = (token: string, id: string, status: "open" | "closed") =>
+  nativeRequest<{ guestList: HostGuestList }>(`/api/guest-lists/mine/${enc(id)}`, token, { method: "PATCH", body: JSON.stringify({ status }) });
+export const deleteGuestList = (token: string, id: string) => nativeRequest<{ ok: true }>(`/api/guest-lists/mine/${enc(id)}`, token, { method: "DELETE" });
+export const removeGuest = (token: string, id: string, entryId: string) => nativeRequest<{ ok: true }>(`/api/guest-lists/mine/${enc(id)}/entries/${enc(entryId)}`, token, { method: "DELETE" });
+export const guestListDownloadLink = (token: string, id: string) => nativeRequest<{ url: string }>(`/api/guest-lists/mine/${enc(id)}/export-link`, token, { method: "POST" });
