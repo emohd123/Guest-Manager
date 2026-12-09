@@ -41,6 +41,20 @@ function categoryImage(slug: string): string {
   return `https://images.unsplash.com/photo-${id}?w=440&h=330&fit=crop&auto=format&q=70`;
 }
 
+// Photos for the round category buttons at the top of the home page. Most reuse the
+// category photo; a few use a brighter, simpler shot that still reads at circle size.
+const CATEGORY_BUBBLE_PHOTO_IDS: Record<string, string> = {
+  all: "1459749411175-04bf5292ceea",
+  comedy: "1516280440614-37939bbacd81",
+  sports: "1574629810360-7efbbe195018",
+  nightlife: "1514525253161-7a46d19cd819",
+};
+
+function categoryBubbleImage(slug: string): string {
+  const id = CATEGORY_BUBBLE_PHOTO_IDS[slug] ?? CATEGORY_IMAGE_IDS[slug] ?? CATEGORY_IMAGE_IDS.concerts;
+  return `https://images.unsplash.com/photo-${id}?w=192&h=192&fit=crop&auto=format&q=75`;
+}
+
 // Subject-relevant backgrounds for the managed-services cards.
 const SERVICE_IMAGE_IDS: Record<string, string> = {
   conferences: "1540575467063-178a50c2df87",
@@ -745,9 +759,7 @@ function HeroFeature({
   );
 }
 
-const CATEGORY_ICONS = new Set(["all", "concerts", "comedy", "theatre", "sports", "nightlife", "dining", "family", "exhibitions", "workshops", "attractions", "conferences"]);
-
-/** Round 3D category icon with its label underneath, as in the iTicket app. */
+/** Round category photo with its label underneath, as in the iTicket app. */
 function CategoryBubble({
   label,
   icon,
@@ -768,19 +780,22 @@ function CategoryBubble({
     >
       <span
         className={cn(
-          "flex h-[3.75rem] w-[3.75rem] items-center justify-center rounded-full transition duration-200 group-active:scale-95 sm:h-[4.5rem] sm:w-[4.5rem]",
+          "block h-[3.75rem] w-[3.75rem] overflow-hidden rounded-full bg-slate-200 transition duration-200 group-active:scale-95 dark:bg-slate-800 sm:h-[4.5rem] sm:w-[4.5rem]",
           active
-            ? "bg-blue-600 shadow-[0_8px_20px_rgba(37,99,235,0.35)] ring-2 ring-sky-300 ring-offset-2 ring-offset-white dark:ring-offset-slate-950"
-            : "bg-[#e8eefc] group-hover:bg-[#dbe5fb] dark:bg-slate-800",
+            ? "shadow-[0_8px_20px_rgba(37,99,235,0.35)] ring-[3px] ring-blue-600 ring-offset-2 ring-offset-white dark:ring-offset-slate-950"
+            : "shadow-sm group-hover:shadow-md",
         )}
       >
-        {CATEGORY_ICONS.has(icon) ? (
-          <img src={`/assets/categories/${icon}.png`} alt="" width={128} height={128} loading="lazy" className="h-10 w-10 object-contain sm:h-12 sm:w-12" />
-        ) : (
-          <Ticket className={cn("h-6 w-6", active ? "text-white" : "text-blue-600")} />
-        )}
+        <img
+          src={categoryBubbleImage(icon)}
+          alt=""
+          width={144}
+          height={144}
+          loading="lazy"
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-110"
+        />
       </span>
-      <span className={cn("line-clamp-1 text-sm font-bold", active ? "text-slate-950 dark:text-white" : "text-slate-600 dark:text-slate-300")}>{label}</span>
+      <span className={cn("line-clamp-1 text-sm font-bold", active ? "text-blue-700 dark:text-white" : "text-slate-600 dark:text-slate-300")}>{label}</span>
     </button>
   );
 }
