@@ -744,6 +744,10 @@ function AccountAccessSettings() {
     onError: (err) => toast.error(err.message),
   });
   const [drafts, setDrafts] = useState<Record<string, { access: "none" | "limited" | "full"; permissions: string[] }>>({});
+  const guestListHost = trpc.settings.setGuestListHost.useMutation({
+    onSuccess: (_data, input) => { toast.success(input.enabled ? "This account can now create guest lists" : "Guest list access removed"); utils.settings.listAccounts.invalidate(); },
+    onError: (err) => toast.error(err.message),
+  });
 
   useEffect(() => {
     if (!accounts) return;
@@ -760,7 +764,7 @@ function AccountAccessSettings() {
           <div className="rounded-2xl bg-primary/10 p-3 text-primary"><UserCog className="h-6 w-6" /></div>
           <div>
             <h3 className="text-2xl font-black text-foreground dark:text-white italic">Customer accounts & access</h3>
-            <p className="mt-2 text-sm text-muted-foreground dark:text-white/50">New signups are customers only. Grant workspace access explicitly, then choose exactly which areas a limited user can open.</p>
+            <p className="mt-2 text-sm text-muted-foreground dark:text-white/50">New signups are customers only. Grant workspace access explicitly, then choose exactly which areas a limited user can open. Tick &ldquo;Can create guest lists&rdquo; to let someone host guest lists in Private events (it saves straight away).</p>
           </div>
         </div>
       </div>
@@ -777,6 +781,10 @@ function AccountAccessSettings() {
                   <SelectContent><SelectItem value="none">Customer only</SelectItem><SelectItem value="limited">Limited access</SelectItem><SelectItem value="full">Full access</SelectItem></SelectContent>
                 </Select>
                 {draft.access === "limited" ? <div className="flex max-w-md flex-wrap gap-2">{ACCESS_PERMISSIONS.map(([key, label]) => <label key={key} className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={draft.permissions.includes(key)} onChange={(event) => setDrafts((all) => ({ ...all, [account.id]: { ...draft, permissions: event.target.checked ? [...draft.permissions, key] : draft.permissions.filter((item) => item !== key) } }))} />{label}</label>)}</div> : null}
+                <label className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-bold dark:border-white/10">
+                  <input type="checkbox" checked={account.guestListHost} disabled={guestListHost.isPending} onChange={(event) => guestListHost.mutate({ userId: account.id, enabled: event.target.checked })} />
+                  Can create guest lists
+                </label>
                 <Button disabled={update.isPending} onClick={() => update.mutate({ userId: account.id, dashboardAccess: draft.access, dashboardPermissions: draft.permissions })}>Save access</Button>
               </div>
             </div>
