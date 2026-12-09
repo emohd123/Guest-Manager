@@ -156,7 +156,7 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
               {upcoming.map((group) => <EventSlideCard key={group.key} group={group} />)}
             </Slider>
           ) : (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {upcoming.map((group) => <EventSummaryCard key={group.key} group={group} />)}
             </div>
           )
@@ -179,7 +179,7 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
               {past.map((group) => <EventSlideCard key={group.key} group={group} />)}
             </Slider>
           ) : (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {past.map((group) => <EventSummaryCard key={group.key} group={group} />)}
             </div>
           )}
@@ -375,12 +375,29 @@ export function EventTicketsDetail({ group }: { group: EventTicketGroup }) {
   const { event, tickets } = group;
   const title = event?.title ?? tr("Event");
   const expiresAt = group.endsAt || group.startsAt;
+  const info = eventDetails(group, tr.locale);
 
   return (
     <div>
-      <p className="text-xs font-black uppercase tracking-[.24em] text-cyan-600">{tr("My tickets")}</p>
-      <h1 className="mt-1 text-3xl font-black leading-tight tracking-tight text-slate-950 dark:text-white">{title}</h1>
-      <p className="mt-1 text-sm font-bold text-slate-500 dark:text-slate-400">{ticketCount(tickets.length, tr)}</p>
+      <div className="flex items-center gap-5">
+        {!inApp ? <EventImage image={info.image} title={title} isPast={group.isPast} className="hidden h-28 w-28 shrink-0 rounded-3xl sm:block lg:h-32 lg:w-32" /> : null}
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-black uppercase tracking-[.24em] text-cyan-600">{tr("My tickets")}</p>
+          <h1 className="mt-1 text-3xl font-black leading-tight tracking-tight text-slate-950 dark:text-white lg:text-4xl">{title}</h1>
+          <p className="mt-1 text-sm font-bold text-slate-500 dark:text-slate-400">{ticketCount(tickets.length, tr)}</p>
+          {!inApp ? (
+            <div className="mt-2 hidden flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600 dark:text-slate-300 sm:flex">
+              {info.dateLabel ? <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-cyan-600" />{info.dateLabel}{info.timeLabel ? <span dir="ltr"> · {info.timeLabel}</span> : null}</span> : null}
+              <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4 text-cyan-600" />{info.venue || tr("Bahrain")}</span>
+            </div>
+          ) : null}
+        </div>
+        {!inApp ? (
+          <Link href={tr.href(eventUrl(event))} className="hidden shrink-0 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-black text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white lg:inline-flex">
+            {tr("Open event page")}
+          </Link>
+        ) : null}
+      </div>
       {inApp && tickets.length > 1 ? (
         <Slider label={tr("Tickets")} itemClassName="w-[88%] max-w-md" showCounter>
           {tickets.map((ticket) => (
@@ -388,7 +405,7 @@ export function EventTicketsDetail({ group }: { group: EventTicketGroup }) {
           ))}
         </Slider>
       ) : (
-        <div className="mt-5 space-y-5">
+        <div className={`mt-6 grid gap-5 ${tickets.length > 1 ? "lg:grid-cols-2" : "max-w-2xl"}`}>
           {tickets.map((ticket) => (
             <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
           ))}
