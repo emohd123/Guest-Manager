@@ -101,16 +101,18 @@ export const settingsRouter = router({
 
   listAccounts: dashboardAdminProcedure.query(async ({ ctx }) => {
     const admin = createSupabaseAdminClient();
-    const [{ data: authData, error: authError }, { data: profiles, error: profileError }] = await Promise.all([
+    const [{ data: authData, error: authError }, { data: profiles, error: profileError }, { data: hosts }] = await Promise.all([
       admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
       // Include both workspace members and unassigned customer accounts. New
       // buyer accounts intentionally have no company_id until an admin grants
       // access, so filtering only by the workspace hid them from this list.
       admin.from("users").select("id, company_id, email, name, role, dashboard_access, dashboard_permissions, created_at").or(`company_id.eq.${ctx.companyId},company_id.is.null`),
+      admin.from("guest_list_hosts").select("user_id"),
     ]);
     if (authError) throw new Error(authError.message);
     if (profileError) throw new Error(profileError.message);
     const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+    const hostIds = new Set((hosts ?? []).map((host) => host.user_id as string));
     return (authData.users ?? []).filter((account) => profileById.has(account.id)).map((account) => {
       const profile = profileById.get(account.id);
       const access = profile?.dashboard_access ?? "none";
@@ -122,6 +124,7 @@ export const settingsRouter = router({
         companyId: profile?.company_id ?? null,
         dashboardAccess: access,
         dashboardPermissions: Array.isArray(profile?.dashboard_permissions) ? profile.dashboard_permissions : [],
+        guestListHost: hostIds.has(account.id),
         createdAt: account.created_at,
       };
     });
@@ -154,6 +157,19 @@ export const settingsRouter = router({
       if (error) throw new Error(error.message);
       const { recordAudit } = await import("@/server/audit");
       void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: "account.access_updated", entityType: "user", entityId: input.userId, metadata: { dashboardAccess: input.dashboardAccess, permissions: input.dashboardPermissions } });
+      return { ok: true };
+    }),
+
+  setGuestListHost: dashboardAdminProcedure
+    .input(z.object({ userId: z.string().uuid(), enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const admin = createSupabaseAdminClient();
+      const { error } = input.enabled
+        ? await admin.from("guest_list_hosts").upsert({ user_id: input.userId, granted_by: ctx.userId }, { onConflict: "user_id" })
+        : await admin.from("guest_list_hosts").delete().eq("user_id", input.userId);
+      if (error) throw new Error(error.message);
+      const { recordAudit } = await import("@/server/audit");
+      void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: input.enabled ? "guest_lists.host_granted" : "guest_lists.host_removed", entityType: "user", entityId: input.userId, metadata: {} });
       return { ok: true };
     }),
 

@@ -1,0 +1,140 @@
+"use client";
+
+import { usePublicCopy } from "@/lib/use-public-copy";
+import { FormEvent, use, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, LogIn, MapPin, Plus, Settings2, Trash2, Users, X } from "lucide-react";
+import { formatWhen, inputClass, loginHref, primaryButton, secondaryButton, StateBadge, type PublicGuestList } from "@/components/guest-lists/shared";
+
+type Entry = { id: string; name: string; phone: string; createdAt: string };
+type Payload = { guestList: PublicGuestList; signedIn: boolean; isHost: boolean; hostListId: string | null; myEntries: Entry[] };
+type Row = { name: string; phone: string };
+
+export default function GuestListPage({ params }: { params: Promise<{ code: string }> }) {
+  const { code } = use(params);
+  const tr = usePublicCopy();
+  const [data, setData] = useState<Payload | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [rows, setRows] = useState<Row[]>([{ name: "", phone: "" }]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const load = useCallback(async () => {
+    const response = await fetch(`/api/guest-lists/public/${encodeURIComponent(code)}`, { cache: "no-store" }).catch(() => null);
+    if (!response?.ok) { setNotFound(true); return; }
+    setData((await response.json()) as Payload);
+  }, [code]);
+  useEffect(() => { void load(); }, [load]);
+
+  const list = data?.guestList;
+  const canAddMore = list ? Math.min(list.maxPerPerson - (data?.myEntries.length ?? 0), list.spotsLeft) : 0;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError(""); setSuccess("");
+    const people = rows.filter((row) => row.name.trim() || row.phone.trim());
+    const response = await fetch(`/api/guest-lists/public/${encodeURIComponent(code)}/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ people }) }).catch(() => null);
+    const payload = response ? await response.json().catch(() => ({})) : {};
+    setBusy(false);
+    if (!response?.ok) {
+      if (payload.reason === "sign_in") { window.location.assign(loginHref()); return; }
+      setError(tr(payload.error ?? "Please try again."));
+      return;
+    }
+    setRows([{ name: "", phone: "" }]);
+    setSuccess(people.length === 1 ? tr("You're on the guest list!") : `${people.length} ${tr("names added to the guest list!")}`);
+    await load();
+  }
+
+  async function remove(entryId: string) {
+    if (!window.confirm(tr("Remove this name from the guest list?"))) return;
+    const response = await fetch(`/api/guest-lists/public/${encodeURIComponent(code)}/register`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entryId }) }).catch(() => null);
+    if (!response?.ok) { const payload = response ? await response.json().catch(() => ({})) : {}; setError(tr(payload.error ?? "Please try again.")); return; }
+    setSuccess(""); await load();
+  }
+
+  if (notFound) {
+    return <main className="min-h-screen bg-slate-50 px-4 py-24 text-center text-slate-900 dark:bg-[#080b12] dark:text-white"><h1 className="text-2xl font-black">{tr("This guest list was not found.")}</h1><Link href={tr.href("/private-event")} className={`${secondaryButton} mt-6`}><ArrowLeft className="h-4 w-4" />{tr("Private events")}</Link></main>;
+  }
+  if (!data || !list) {
+    return <main className="min-h-screen bg-slate-50 px-4 py-16 dark:bg-[#080b12]"><div className="mx-auto h-96 max-w-3xl animate-pulse rounded-[2rem] bg-slate-200 dark:bg-white/10" /></main>;
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 pb-28 pt-20 text-slate-900 dark:bg-[#080b12] dark:text-white sm:px-6 sm:pt-24">
+      <div className="mx-auto max-w-3xl">
+        <Link href={tr.href("/private-event")} className="inline-flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"><ArrowLeft className="h-4 w-4 rtl:rotate-180" />{tr("Private events")}</Link>
+
+        <section className="mt-4 overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl shadow-slate-200/70 dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/25">
+          {list.imageUrl ? <img src={list.imageUrl} alt="" className="max-h-[28rem] w-full object-cover" /> : <div className="h-40 bg-[radial-gradient(circle_at_20%_0%,rgba(34,211,238,0.25),transparent_37%),linear-gradient(135deg,#13263b,#090c14_66%,#151222)]" />}
+          <div className="p-6 sm:p-8">
+            <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} /><span className="text-xs font-black uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{tr("Guest list")}</span></div>
+            <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{list.title}</h1>
+            {list.benefit ? <div className="mt-5 flex items-start gap-3 rounded-2xl bg-cyan-50 p-4 text-cyan-950 dark:bg-cyan-300/10 dark:text-cyan-50"><Gift className="mt-0.5 h-5 w-5 shrink-0 text-cyan-600 dark:text-cyan-300" /><div><p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300">{tr("Guest list benefit")}</p><p className="mt-1 text-lg font-black">{list.benefit}</p></div></div> : null}
+            <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+              {list.startsAt ? <p className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{formatWhen(list.startsAt, tr.locale)}</p> : null}
+              {list.venue ? <p className="flex items-center gap-2"><MapPin className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{list.venue}</p> : null}
+              <p className="flex items-center gap-2"><Clock3 className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{tr("List closes")} {formatWhen(list.closesAt, tr.locale)}</p>
+              <p className="flex items-center gap-2"><Users className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{list.state === "open" ? `${list.spotsLeft} ${tr("spots left")}` : list.state === "full" ? tr("The guest list is full") : tr("The guest list is closed")}</p>
+            </div>
+            {list.description ? <p className="mt-5 whitespace-pre-line text-sm leading-7 text-slate-600 dark:text-slate-300">{list.description}</p> : null}
+            {data.isHost && data.hostListId ? <Link href={tr.href(`/private-event/guest-lists/${data.hostListId}`)} className={`${secondaryButton} mt-6`}><Settings2 className="h-4 w-4" />{tr("Manage this guest list")}</Link> : null}
+          </div>
+        </section>
+
+        {success ? <div className="mt-6 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 font-bold text-emerald-900 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-100"><CheckCircle2 className="h-5 w-5" />{success}</div> : null}
+
+        {data.myEntries.length > 0 ? (
+          <section className="mt-6 rounded-3xl border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-[#11131a]">
+            <h2 className="text-lg font-black">{tr("Names you added")}</h2>
+            <ul className="mt-4 divide-y divide-slate-200 dark:divide-white/10">
+              {data.myEntries.map((entry) => (
+                <li key={entry.id} className="flex items-center justify-between gap-3 py-3">
+                  <div className="min-w-0"><p className="truncate font-bold">{entry.name}</p><p className="text-sm text-slate-500 dark:text-slate-400" dir="ltr">{entry.phone}</p></div>
+                  {list.state !== "closed" ? <button type="button" onClick={() => void remove(entry.id)} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-400/10" aria-label={tr("Remove")}><Trash2 className="h-4 w-4" /></button> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section className="mt-6 rounded-3xl border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-[#11131a]">
+          {list.state !== "open" ? (
+            <p className="text-center font-bold text-slate-600 dark:text-slate-300">{list.state === "full" ? tr("Sorry, this guest list is full.") : tr("Sorry, this guest list is closed.")}</p>
+          ) : !data.signedIn ? (
+            <div className="text-center">
+              <h2 className="text-xl font-black">{tr("Join the guest list")}</h2>
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{tr("Sign in or create a free iTicket account to add your name.")}</p>
+              <a href={loginHref()} className={`${primaryButton} mt-5`}><LogIn className="h-4 w-4" />{tr("Sign in to join")}</a>
+            </div>
+          ) : canAddMore <= 0 ? (
+            <p className="text-center font-bold text-slate-600 dark:text-slate-300">{tr("You've added the most names allowed for one person.")}</p>
+          ) : (
+            <form onSubmit={submit}>
+              <h2 className="text-xl font-black">{data.myEntries.length > 0 ? tr("Add more names") : tr("Join the guest list")}</h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{tr("Add a name and phone number for each person.")} {tr("You can add up to")} {canAddMore}.</p>
+              <div className="mt-5 space-y-3">
+                {rows.map((row, index) => (
+                  <div key={index} className="rounded-2xl border border-slate-200 p-3 dark:border-white/10">
+                    <div className="mb-2 flex items-center justify-between px-1 text-xs font-black uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                      <span>{tr("Person")} {index + 1}</span>
+                      {rows.length > 1 ? <button type="button" onClick={() => setRows((all) => all.filter((_, i) => i !== index))} className="flex items-center gap-1 rounded-lg px-2 py-1 normal-case tracking-normal text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-white/10" aria-label={tr("Remove")}><X className="h-3.5 w-3.5" />{tr("Remove")}</button> : null}
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input className={inputClass} placeholder={tr("Full name")} value={row.name} autoComplete={index === 0 ? "name" : "off"} onChange={(event) => setRows((all) => all.map((item, i) => i === index ? { ...item, name: event.target.value } : item))} />
+                      <input className={inputClass} placeholder={tr("Phone number")} inputMode="tel" dir="ltr" value={row.phone} autoComplete={index === 0 ? "tel" : "off"} onChange={(event) => setRows((all) => all.map((item, i) => i === index ? { ...item, phone: event.target.value } : item))} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {rows.length < canAddMore ? <button type="button" onClick={() => setRows((all) => [...all, { name: "", phone: "" }])} className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-cyan-700 hover:text-cyan-900 dark:text-cyan-300"><Plus className="h-4 w-4" />{tr("Add another person")}</button> : null}
+              {error ? <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700 dark:bg-red-400/10 dark:text-red-200">{error}</p> : null}
+              <button type="submit" disabled={busy} className={`${primaryButton} mt-5 w-full`}>{busy ? tr("Adding...") : rows.length > 1 ? `${tr("Add")} ${rows.length} ${tr("names")}` : tr("Add me to the guest list")}</button>
+            </form>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
