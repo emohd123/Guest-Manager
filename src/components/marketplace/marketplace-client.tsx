@@ -453,7 +453,7 @@ export function MarketplaceClient({
               active={!category}
               onClick={() => setCategory("")}
             />
-            {publicCategories.map((item) => (
+            {publicCategories.filter((item) => item.slug !== "workshops").map((item) => (
               <CategoryBubble
                 key={item.slug}
                 label={locale === "ar" ? item.labelAr : item.label}
