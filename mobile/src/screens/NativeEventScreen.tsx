@@ -9,6 +9,7 @@ import { appPageUrl, checkoutAmounts, eventTitle, nativeEventDate, type AppLocal
 import type { DiscoverEvent } from "../types";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
 import { InAppPaymentSheet, type InAppPaymentOutcome } from "../ui/InAppPaymentSheet";
+import { EventGallerySlider } from "../ui/EventGallerySlider";
 
 type PaymentMethod = "card" | "benefit" | "mpgs";
 function plainText(value: string) { return value.replace(/<br\s*\/?\s*>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&"); }
@@ -28,8 +29,6 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   const tr = (en: string, arabic: string) => ar ? arabic : en;
   const customer = useCustomer();
   const setQuantities = (next: Record<string, number> | ((previous: Record<string, number>) => Record<string, number>)) => onQuantitiesChange(typeof next === "function" ? next(quantities) : next);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -180,9 +179,8 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     </View>
     <PolicyRow title={tr("Terms and conditions", "الشروط والأحكام")} onPress={() => onOpenPage("/terms-of-service")} />
     <PolicyRow title={tr("Refund policy", "سياسة الاسترداد")} onPress={() => onOpenPage("/refund-policy")} />
-    <Text style={s.heading}>{tr("Event gallery", "صور الفعالية")}</Text>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>{(more ? gallery : gallery.slice(0, 4)).map((uri) => <Pressable style={{ width: "48%" }} accessibilityRole="button" accessibilityLabel={tr("Enlarge picture", "تكبير الصورة")} key={uri} onPress={() => setExpanded(uri)}><Image source={{ uri }} style={{ width: "100%", aspectRatio: 1.3, borderRadius: 16 }} resizeMode="cover" /></Pressable>)}</View>
-    {gallery.length > 4 ? <NativeButton secondary title={more ? tr("Show less", "عرض أقل") : `${tr("Show more", "عرض المزيد")} (+${gallery.length - 4})`} onPress={() => setMore(!more)} /> : null}
+    {gallery.length ? <Text style={s.heading}>{tr("Event gallery", "صور الفعالية")}</Text> : null}
+    <EventGallerySlider images={gallery} ar={ar} horizontalPadding={12} />
     <Text style={s.heading}>{tr("Location", "الموقع")}</Text>
     <View style={s.card}><View style={s.row}><Feather name="map-pin" size={20} color="#0891B2" /><Text style={s.heading}>{(ar ? event.venueNameAr : null) || event.venueName || event.companyName}</Text></View><Text style={s.body}>{(ar ? event.locationTextAr : null) || event.locationText}</Text><NativeButton secondary title={tr("Open in Google Maps", "افتح في خرائط جوجل")} onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.venueName || event.locationText || event.companyName)}`).catch(() => setError(tr("Unable to open maps.", "تعذر فتح الخرائط")))} /></View>
     {event.lineup?.length ? <><Text style={s.heading}>{tr("Lineup", "الفنانون")}</Text>{event.lineup.map((person) => <View key={person.id} style={[s.card, { flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 16 }]}>{person.imageUrl ? <Image source={{ uri: person.imageUrl }} style={{ width: 72, height: 72, borderRadius: 20 }} resizeMode="contain" /> : null}<View style={{ flex: 1 }}><Text style={[s.muted, { color: "#7C3AED", fontWeight: "900" }]}>{person.role}</Text><Text style={s.heading}>{person.name}</Text><Text numberOfLines={2} style={s.body}>{person.bio}</Text></View></View>)}</> : null}
@@ -239,7 +237,6 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
         </View>
       </ScrollView>
     </Modal>
-    <Modal visible={Boolean(expanded)} transparent animationType="fade" onRequestClose={() => setExpanded(null)}><View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)", padding: 24, justifyContent: "center" }}><NativeButton title={tr("Close picture", "إغلاق الصورة")} onPress={() => setExpanded(null)} />{expanded ? <Image source={{ uri: expanded }} resizeMode="contain" style={{ width: "100%", height: "75%" }} /> : null}</View></Modal>
   </ScrollView>;
 }
 

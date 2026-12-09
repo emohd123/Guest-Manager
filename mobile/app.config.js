@@ -25,7 +25,7 @@ module.exports = {
     plugins: [...(base.expo.plugins ?? []), "expo-web-browser"],
     android: {
       ...base.expo.android,
-      ...(isNativeTest ? { package: "iticket.info.test" } : {}),
+      ...(isNativeTest ? { package: "info.iticket.app.test" } : {}),
       ...(!isNativeTest && fs.existsSync(path.join(__dirname, "google-services.json"))
         ? { googleServicesFile: "./google-services.json" }
         : {}),

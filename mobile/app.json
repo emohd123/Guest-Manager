@@ -2,7 +2,7 @@
   "expo": {
     "name": "iTicket",
     "slug": "events-hub",
-    "version": "0.3.13",
+    "version": "1.0.0",
     "scheme": "eventshub",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -18,8 +18,8 @@
       }
     },
     "android": {
-      "package": "iticket.info",
-      "versionCode": 16,
+      "package": "info.iticket.app",
+      "versionCode": 17,
       "permissions": [
         "CAMERA",
         "POST_NOTIFICATIONS"

@@ -104,12 +104,12 @@ android {
 
     namespace 'com.eventshub.app'
     defaultConfig {
-        applicationId 'iticket.info'
+        applicationId 'info.iticket.app'
         manifestPlaceholders = [oauthScheme: 'eventshub']
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 16
-        versionName "0.3.13"
+        versionCode 17
+        versionName "1.0.0"
         // Optional smaller sideload build; the Play release keeps all ABIs.
         if (findProperty('iticketPhoneAbi')) {
             def phoneAbi = findProperty('iticketPhoneAbi').toString()
