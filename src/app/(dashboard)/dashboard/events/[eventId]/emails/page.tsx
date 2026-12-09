@@ -1,4 +1,5 @@
 "use client";
+import { parseDbTimestamp } from "@/lib/timezones";
 import * as React from "react";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
@@ -159,7 +160,7 @@ export default function SentEmailsPage({ params }: { params: Promise<{ eventId: 
                 { label: "Recipient", value: viewingEmail?.emailAddress },
                 { label: "Email Subject", value: viewingEmail?.subject },
                 { label: "Delivery State", value: `${viewingEmail?.status} (${viewingEmail?.state})` },
-                { label: "Sent At", value: viewingEmail?.createdAt ? format(new Date(viewingEmail.createdAt), "PP pp").toUpperCase() : "PENDING" }
+                { label: "Sent At", value: viewingEmail?.createdAt ? format(parseDbTimestamp(viewingEmail.createdAt), "PP pp").toUpperCase() : "PENDING" }
              ].map((item, i) => (
                 <div key={i} className="flex flex-col gap-2 rounded-[24px] border border-border bg-muted/40 p-6 dark:border-white/5 dark:bg-white/3">
                    <span className="text-[8px] font-black uppercase italic leading-none tracking-[0.4em] text-muted-foreground dark:text-white/20">{item.label}</span>

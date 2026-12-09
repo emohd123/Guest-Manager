@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
 import { Plus, ShoppingCart } from "lucide-react";
@@ -8,6 +9,7 @@ import { Plus, ShoppingCart } from "lucide-react";
 import { use } from "react";
 import { format } from "date-fns";
 import { trpc } from "@/lib/trpc/client";
+import { formatAmount } from "@/lib/marketplace";
 
 export default function OrdersPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params);
@@ -31,12 +33,12 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
     {
       accessorKey: "createdAt",
       header: "Date",
-      cell: ({ row }: any) => <span>{format(new Date(row.original.createdAt), "MMM d, yyyy")}</span>
+      cell: ({ row }: any) => <span>{format(parseDbTimestamp(row.original.createdAt), "MMM d, yyyy")}</span>
     },
     {
       accessorKey: "total",
       header: "Total",
-      cell: ({ row }: any) => <span>${(row.original.total / 100).toFixed(2)}</span>
+      cell: ({ row }: any) => <span>{formatAmount(row.original.total, row.original.currency ?? "BHD")}</span>
     },
     {
       accessorKey: "status",

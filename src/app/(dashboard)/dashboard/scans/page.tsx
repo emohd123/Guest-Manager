@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { trpc } from "@/lib/trpc/client";
 import { DataTable } from "@/components/shared/data-table";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -28,10 +29,10 @@ export default function ScansPage() {
       cell: ({ row }: any) => (
         <div className="flex flex-col">
           <span className="font-black italic text-white uppercase tracking-tight leading-none mb-1">
-            {format(new Date(row.original.scannedAt), "HH:mm:ss")}
+            {format(parseDbTimestamp(row.original.scannedAt), "HH:mm:ss")}
           </span>
           <span className="text-[9px] font-bold text-white/20 uppercase tracking-widest">
-            {format(new Date(row.original.scannedAt), "MMM d, yyyy")}
+            {format(parseDbTimestamp(row.original.scannedAt), "MMM d, yyyy")}
           </span>
         </div>
       ),
@@ -39,6 +40,33 @@ export default function ScansPage() {
   ];
 
   const scans = data?.scans ?? [];
+
+  // The table's Export button was disabled because no handler was passed.
+  const exportScansCsv = () => {
+    if (!scans.length) return;
+    const escape = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const rows = [
+      ["Scanned At (UTC)", "Scan Type", "Result", "Method", "Ticket Code", "Attendee", "Attendee Email", "Device", "Notes"],
+      ...scans.map((scan: any) => [
+        scan.scannedAt ? parseDbTimestamp(scan.scannedAt).toISOString() : "",
+        scan.scanType,
+        scan.result,
+        scan.method,
+        scan.barcode,
+        scan.attendeeName ?? [scan.guestFirstName, scan.guestLastName].filter(Boolean).join(" "),
+        scan.attendeeEmail,
+        scan.deviceName,
+        scan.notes,
+      ]),
+    ];
+    const csv = rows.map((row) => row.map(escape).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `scans-${format(new Date(), "yyyy-MM-dd")}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-12 pb-20 px-2">
@@ -72,6 +100,7 @@ export default function ScansPage() {
             searchKey="barcode"
             searchPlaceholder="Search ticket codes..."
             isLoading={isLoading}
+            onExport={exportScansCsv}
           />
         </motion.div>
       )}

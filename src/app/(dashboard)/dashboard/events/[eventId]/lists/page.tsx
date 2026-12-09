@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
 import { Plus, List } from "lucide-react";
@@ -30,7 +31,7 @@ export default function GuestListsPage({ params }: { params: Promise<{ eventId: 
     {
       accessorKey: "createdAt",
       header: "Created",
-      cell: ({ row }: any) => <span>{format(new Date(row.original.createdAt), "MMM d, yyyy")}</span>
+      cell: ({ row }: any) => <span>{format(parseDbTimestamp(row.original.createdAt), "MMM d, yyyy")}</span>
     },
   ];
 

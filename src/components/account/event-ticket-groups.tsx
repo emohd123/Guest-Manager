@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Children, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { CalendarDays, ChevronRight, Clock, Download, MapPin, QrCode, Ticket, X } from "lucide-react";
+import { CalendarDays, ChevronRight, Download, MapPin, QrCode, Ticket, X } from "lucide-react";
 import { formatMoney } from "@/lib/marketplace";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
 import { usePublicCopy } from "@/lib/use-public-copy";
@@ -21,6 +21,32 @@ export type EventTicketGroup = {
   isPast: boolean;
   tickets: AnyRecord[];
 };
+
+const APP_FLAG_KEY = "iticket-in-app";
+
+/**
+ * True inside the iTicket Android app. The app's WebView tags its user agent
+ * with "iTicketApp/<version>" and exposes window.ReactNativeWebView; older
+ * builds only open the site with ?mobile_app=1 in a plain Android WebView.
+ * The sliders are app-only; the website keeps the list and stacked cards.
+ */
+export function useIsInApp() {
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => {
+    const ua = window.navigator.userAgent;
+    const params = new URLSearchParams(window.location.search);
+    let flagged = false;
+    try {
+      if (params.get("mobile_app") === "1") window.sessionStorage.setItem(APP_FLAG_KEY, "1");
+      flagged = window.sessionStorage.getItem(APP_FLAG_KEY) === "1";
+    } catch {
+      // Storage can be blocked; fall back to the user agent checks.
+    }
+    const bridge = Boolean((window as unknown as { ReactNativeWebView?: unknown }).ReactNativeWebView);
+    setInApp(flagged || bridge || /iTicketApp\//.test(ua) || /; wv\)/.test(ua));
+  }, []);
+  return inApp;
+}
 
 const EVENT_TIME_ZONE = "Asia/Bahrain";
 
@@ -117,6 +143,7 @@ function ticketCount(count: number, tr: Translate) {
 
 export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
   const tr = usePublicCopy();
+  const inApp = useIsInApp();
   const { upcoming, past } = groupTicketsByEvent(tickets);
 
   return (
@@ -124,9 +151,15 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
       <section aria-labelledby="upcoming-events-heading">
         <SectionHeading id="upcoming-events-heading" title={tr("Upcoming events")} count={upcoming.length} />
         {upcoming.length ? (
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {upcoming.map((group) => <EventSummaryCard key={group.key} group={group} />)}
-          </div>
+          inApp ? (
+            <Slider label={tr("Upcoming events")} itemClassName="w-[78%] max-w-[20rem]">
+              {upcoming.map((group) => <EventSlideCard key={group.key} group={group} />)}
+            </Slider>
+          ) : (
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {upcoming.map((group) => <EventSummaryCard key={group.key} group={group} />)}
+            </div>
+          )
         ) : (
           <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
             <Ticket className="mx-auto h-8 w-8 text-slate-400" />
@@ -141,12 +174,106 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
       {past.length ? (
         <section aria-labelledby="past-events-heading">
           <SectionHeading id="past-events-heading" title={tr("Past events")} count={past.length} />
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {past.map((group) => <EventSummaryCard key={group.key} group={group} />)}
-          </div>
+          {inApp ? (
+            <Slider label={tr("Past events")} itemClassName="w-[78%] max-w-[20rem]">
+              {past.map((group) => <EventSlideCard key={group.key} group={group} />)}
+            </Slider>
+          ) : (
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {past.map((group) => <EventSummaryCard key={group.key} group={group} />)}
+            </div>
+          )}
         </section>
       ) : null}
     </div>
+  );
+}
+
+/** Horizontal, swipeable row with snap points, dots and an optional "1 / 3" counter. */
+function Slider({ children, label, itemClassName, showCounter = false }: { children: React.ReactNode; label: string; itemClassName: string; showCounter?: boolean }) {
+  const items = Children.toArray(children);
+  const railRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+
+  const onScroll = () => {
+    const rail = railRef.current;
+    const first = rail?.firstElementChild as HTMLElement | null;
+    if (!rail || !first) return;
+    const step = first.offsetWidth + 16;
+    setActive(Math.min(items.length - 1, Math.max(0, Math.round(Math.abs(rail.scrollLeft) / step))));
+  };
+
+  const goTo = (index: number) => {
+    const child = railRef.current?.children[index] as HTMLElement | undefined;
+    child?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+  };
+
+  return (
+    <div className="mt-4">
+      {showCounter && items.length > 1 ? (
+        <p className="mb-2 text-end text-sm font-bold text-slate-500 dark:text-slate-400"><span dir="ltr">{active + 1} / {items.length}</span></p>
+      ) : null}
+      <div
+        ref={railRef}
+        onScroll={onScroll}
+        aria-label={label}
+        className="-mx-4 flex snap-x snap-mandatory items-start gap-4 overflow-x-auto scroll-px-4 px-4 pb-3 [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 [&::-webkit-scrollbar]:hidden"
+      >
+        {items.map((item, index) => (
+          <div key={index} className={`shrink-0 snap-start ${itemClassName}`}>{item}</div>
+        ))}
+      </div>
+      {items.length > 1 ? (
+        <div className="mt-2 flex justify-center gap-2">
+          {items.map((_, index) => (
+            <button
+              key={index}
+              type="button"
+              aria-label={`${index + 1} / ${items.length}`}
+              aria-current={index === active}
+              onClick={() => goTo(index)}
+              className={`h-2 rounded-full transition-all ${index === active ? "w-6 bg-slate-950 dark:bg-white" : "w-2 bg-slate-300 dark:bg-slate-700"}`}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Big image card for the My Tickets slider. Tapping it opens that event's tickets. */
+function EventSlideCard({ group }: { group: EventTicketGroup }) {
+  const tr = usePublicCopy();
+  const { event, tickets, isPast } = group;
+  const title = event?.title ?? tr("Event");
+  const info = eventDetails(group, tr.locale);
+
+  return (
+    <Link href={tr.href(eventTicketsHref(group))} className="group block">
+      <div className="relative overflow-hidden rounded-3xl shadow-md shadow-slate-300/50 dark:shadow-none">
+        <EventImage image={info.image} title={title} isPast={isPast} className="aspect-square w-full transition duration-300 group-hover:scale-[1.02]" />
+        <span className={`absolute start-3 top-3 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-black italic text-white shadow ${isPast ? "bg-slate-700" : "bg-gradient-to-r from-cyan-500 to-blue-600"}`}>
+          <Ticket className="h-4 w-4 not-italic" />
+          {ticketCount(tickets.length, tr)}
+        </span>
+        {info.day ? (
+          <span className="absolute end-3 top-3 flex h-14 w-14 flex-col items-center justify-center rounded-2xl bg-white/95 text-slate-950 shadow">
+            <span className="text-xl font-black leading-none">{info.day}</span>
+            <span className="mt-0.5 text-[11px] font-black uppercase text-cyan-700">{info.month}</span>
+          </span>
+        ) : null}
+      </div>
+      <h3 className="mt-3 line-clamp-2 text-xl font-black leading-snug text-slate-950 dark:text-white">{title}</h3>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+        {info.shortDate}
+        {info.timeLabel ? <span dir="ltr"> · {info.timeLabel}</span> : null}
+      </p>
+      <p className="mt-0.5 truncate text-sm text-slate-500 dark:text-slate-400">{info.venue || tr("Bahrain")}</p>
+      <p className={`mt-2 inline-flex items-center gap-1 text-sm font-black ${isPast ? "text-slate-500" : "text-cyan-700 dark:text-cyan-300"}`}>
+        {tr("View tickets")}
+        <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+      </p>
+    </Link>
   );
 }
 
@@ -241,69 +368,155 @@ export function EventSummaryCard({ group }: { group: EventTicketGroup }) {
   );
 }
 
-/** Everything for one event: header and all of the buyer's tickets for it. */
+/** Everything for one event: a short heading, then each ticket as a full ticket card. */
 export function EventTicketsDetail({ group }: { group: EventTicketGroup }) {
   const tr = usePublicCopy();
-  const { event, tickets, isPast } = group;
+  const inApp = useIsInApp();
+  const { event, tickets } = group;
   const title = event?.title ?? tr("Event");
-  const info = eventDetails(group, tr.locale);
   const expiresAt = group.endsAt || group.startsAt;
-  const activeCount = tickets.filter((ticket) => ticketState(ticket, expiresAt) === "valid").length;
+  const info = eventDetails(group, tr.locale);
 
   return (
     <div>
-      <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <EventImage image={info.image} title={title} isPast={isPast} className="aspect-[21/9] w-full" />
-        <div className="p-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wider ${isPast ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"}`}>
-              {isPast ? tr("Past") : tr("Upcoming")}
-            </span>
-            <span className="rounded-full bg-cyan-50 px-2.5 py-1 text-[11px] font-black text-cyan-800 dark:bg-cyan-500/15 dark:text-cyan-200">
-              {ticketCount(tickets.length, tr)}
-            </span>
-          </div>
-          <h1 className="mt-3 text-2xl font-black leading-tight tracking-tight text-slate-950 dark:text-white sm:text-3xl">{title}</h1>
-          <div className="mt-3 space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
-            {info.dateLabel ? (
-              <p className="flex items-center gap-2"><CalendarDays className="h-4 w-4 shrink-0 text-cyan-600" />{info.dateLabel}</p>
-            ) : null}
-            {info.timeLabel ? (
-              <p className="flex items-center gap-2"><Clock className="h-4 w-4 shrink-0 text-cyan-600" /><span dir="ltr">{info.timeLabel}</span></p>
-            ) : null}
-            <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0 text-cyan-600" />{info.venue || tr("Bahrain")}</p>
-          </div>
-          <Link
-            href={tr.href(eventUrl(event))}
-            className="mt-4 inline-flex items-center justify-center rounded-full border border-slate-200 px-4 py-2 text-sm font-black text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:text-white dark:hover:bg-slate-800"
-          >
+      <div className="flex items-center gap-5">
+        {!inApp ? <EventImage image={info.image} title={title} isPast={group.isPast} className="hidden h-28 w-28 shrink-0 rounded-3xl sm:block lg:h-32 lg:w-32" /> : null}
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-black uppercase tracking-[.24em] text-cyan-600">{tr("My tickets")}</p>
+          <h1 className="mt-1 text-3xl font-black leading-tight tracking-tight text-slate-950 dark:text-white lg:text-4xl">{title}</h1>
+          <p className="mt-1 text-sm font-bold text-slate-500 dark:text-slate-400">{ticketCount(tickets.length, tr)}</p>
+          {!inApp ? (
+            <div className="mt-2 hidden flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600 dark:text-slate-300 sm:flex">
+              {info.dateLabel ? <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-cyan-600" />{info.dateLabel}{info.timeLabel ? <span dir="ltr"> · {info.timeLabel}</span> : null}</span> : null}
+              <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4 text-cyan-600" />{info.venue || tr("Bahrain")}</span>
+            </div>
+          ) : null}
+        </div>
+        {!inApp ? (
+          <Link href={tr.href(eventUrl(event))} className="hidden shrink-0 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-black text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white lg:inline-flex">
             {tr("Open event page")}
           </Link>
-        </div>
+        ) : null}
       </div>
-
-      <h2 className="mt-8 text-xl font-black tracking-tight text-slate-950 dark:text-white">{tr("Your tickets")}</h2>
-      {!isPast && activeCount > 0 ? (
-        <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-          <QrCode className="h-4 w-4 shrink-0 text-cyan-600" />
-          {tr("Show the QR code at the entrance. Tap a code to make it bigger.")}
-        </p>
-      ) : null}
-      <ul className="mt-4 space-y-3">
-        {tickets.map((ticket, index) => (
-          <TicketLine key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} index={index} total={tickets.length} />
-        ))}
-      </ul>
+      {inApp && tickets.length > 1 ? (
+        <Slider label={tr("Tickets")} itemClassName="w-[88%] max-w-md" showCounter>
+          {tickets.map((ticket) => (
+            <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
+          ))}
+        </Slider>
+      ) : (
+        <div className={`mt-6 grid gap-5 ${tickets.length > 1 ? "lg:grid-cols-2" : "max-w-2xl"}`}>
+          {tickets.map((ticket) => (
+            <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-const STATE_STYLES: Record<TicketState, string> = {
-  valid: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30",
-  used: "bg-blue-50 text-blue-700 ring-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:ring-blue-500/30",
-  expired: "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
-  voided: "bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-500/30",
-};
+function formatTicketDate(value: string | null, locale: string, withWeekday: boolean) {
+  return formatEventDate(value, locale, withWeekday
+    ? { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }
+    : { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** The original iTicket ticket card: dark header with the event, white body with details and QR. */
+function ClassicTicketCard({ ticket, event, expiresAt }: { ticket: AnyRecord; event: AnyRecord | null; expiresAt: string | null }) {
+  const tr = usePublicCopy();
+  const [enlarged, setEnlarged] = useState(false);
+  const metadata = ticket.metadata ?? {};
+  const ticketType = firstRecord(ticket.ticket_types);
+  const publicPage = event?.settings?.publicPage ?? {};
+  const eventImage = event?.cover_image_url || publicPage.coverImage || publicPage.heroImage || "";
+  const venueName = publicPage.venueName || publicPage.locationText || tr("Venue TBA");
+  const location = publicPage.locationText || tr("Bahrain");
+  const label = ticketLabel(ticket);
+  const state = ticketState(ticket, expiresAt);
+  const seat = seatText(ticket, tr);
+  const isPaidEvent = publicPage.isPaidEvent !== false;
+  const price = isPaidEvent ? Number(metadata.seat?.price ?? metadata.price ?? ticketType?.price ?? 0) : 0;
+  const currency = metadata.currency ?? ticketType?.currency ?? "BHD";
+  const qrValue = ticket.barcode ? createTicketQrPayload(ticket.barcode, expiresAt) : "";
+  const scannable = state === "valid";
+  const statusLabel = state === "valid" ? tr("Available") : tr(STATE_LABELS[state]);
+  const headline = state === "valid" ? tr("Available ticket") : state === "used" ? tr("Used ticket") : state === "expired" ? tr("Expired ticket") : tr("Cancelled");
+  const startsLabel = formatTicketDate(event?.starts_at ?? null, tr.locale, true);
+  const validUntil = formatTicketDate(expiresAt, tr.locale, false);
+
+  return (
+    <div className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="bg-slate-950 px-5 py-4 text-white">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-4">
+            {eventImage ? (
+              <img src={eventImage} alt="" className="h-24 w-24 shrink-0 rounded-2xl object-cover ring-1 ring-white/15" />
+            ) : (
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-3xl font-black text-cyan-200">
+                {(event?.title ?? "E").slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className={`text-xs font-black uppercase tracking-[0.24em] ${scannable ? "text-emerald-300" : "text-amber-300"}`}>{headline}</p>
+              <h3 className="mt-2 truncate text-xl font-black">{event?.title ?? tr("Event")}</h3>
+              <p className="mt-1 truncate text-sm text-slate-300">{venueName}</p>
+              <p className="mt-1 truncate text-xs text-slate-400">{location}</p>
+            </div>
+          </div>
+          {scannable ? (
+            <a
+              href={`/api/tickets/${ticket.id}/pdf`}
+              aria-label={tr("Download PDF")}
+              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-3 py-2 text-xs font-black text-slate-950 transition hover:bg-cyan-100"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">{tr("Download PDF")}</span>
+            </a>
+          ) : (
+            <span className="inline-flex shrink-0 items-center rounded-full bg-white/15 px-3 py-2 text-xs font-black text-amber-200">{statusLabel}</span>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-5 p-5 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div>
+          <p className="text-xs font-black uppercase tracking-[0.24em] text-blue-600">{tr(label)}</p>
+          {startsLabel ? (
+            <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+              <CalendarDays className="h-4 w-4 shrink-0" />
+              {startsLabel}
+            </p>
+          ) : null}
+          <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+            <div><p className="text-slate-500 dark:text-slate-400">{tr("Ticket type")}</p><p className="font-black">{tr(label)}</p></div>
+            <div><p className="text-slate-500 dark:text-slate-400">{tr("Status")}</p><p className="font-black">{statusLabel}</p></div>
+            <div><p className="text-slate-500 dark:text-slate-400">{tr("Price")}</p><p className="font-black">{isPaidEvent ? formatMoney(price, currency, tr.locale) : tr("Free")}</p></div>
+            <div><p className="text-slate-500 dark:text-slate-400">{tr("Ticket number")}</p><p dir="ltr" className="truncate font-mono text-xs font-black rtl:text-end">{ticket.barcode}</p></div>
+            {seat ? <div className="col-span-2"><p className="text-slate-500 dark:text-slate-400">{tr("Seat")}</p><p className="font-black">{seat}</p></div> : null}
+            {validUntil ? <div className="col-span-2"><p className="text-slate-500 dark:text-slate-400">{tr("Valid until")}</p><p className="font-black">{validUntil}</p></div> : null}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => scannable && setEnlarged(true)}
+          disabled={!scannable}
+          aria-label={tr("Show QR code")}
+          className="justify-self-center rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-default"
+        >
+          <TicketQr value={qrValue} disabled={!scannable} label={statusLabel} size="md" />
+        </button>
+      </div>
+
+      <div className="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
+        <Link href={tr.href(eventUrl(event))} className="flex h-11 w-full items-center justify-center rounded-full bg-slate-950 text-sm font-black text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950">
+          {tr("Open event")}
+        </Link>
+      </div>
+
+      {enlarged ? <QrDialog value={qrValue} title={event?.title ?? tr("Event")} subtitle={[tr(label), seat].filter(Boolean).join(" · ")} barcode={ticket.barcode} onClose={() => setEnlarged(false)} /> : null}
+    </div>
+  );
+}
 
 const STATE_LABELS: Record<TicketState, string> = {
   valid: "Valid",
@@ -311,81 +524,6 @@ const STATE_LABELS: Record<TicketState, string> = {
   expired: "Expired",
   voided: "Cancelled",
 };
-
-function TicketLine({
-  ticket,
-  event,
-  expiresAt,
-  index,
-  total,
-}: {
-  ticket: AnyRecord;
-  event: AnyRecord | null;
-  expiresAt: string | null;
-  index: number;
-  total: number;
-}) {
-  const tr = usePublicCopy();
-  const [enlarged, setEnlarged] = useState(false);
-  const metadata = ticket.metadata ?? {};
-  const ticketType = firstRecord(ticket.ticket_types);
-  const label = ticketLabel(ticket);
-  const state = ticketState(ticket, expiresAt);
-  const seat = seatText(ticket, tr);
-  const isPaidEvent = event?.settings?.publicPage?.isPaidEvent !== false;
-  const price = isPaidEvent ? Number(metadata.seat?.price ?? metadata.price ?? ticketType?.price ?? 0) : 0;
-  const currency = metadata.currency ?? ticketType?.currency ?? "BHD";
-  const qrValue = ticket.barcode ? createTicketQrPayload(ticket.barcode, expiresAt) : "";
-  const scannable = state === "valid";
-
-  return (
-    <li className="flex gap-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:items-center sm:p-5">
-      <button
-        type="button"
-        onClick={() => scannable && setEnlarged(true)}
-        disabled={!scannable}
-        aria-label={tr("Show QR code")}
-        className="shrink-0 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-default"
-      >
-        <TicketQr value={qrValue} disabled={!scannable} label={tr(STATE_LABELS[state])} size="sm" />
-      </button>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-black ring-1 ring-inset ${STATE_STYLES[state]}`}>
-            {tr(STATE_LABELS[state])}
-          </span>
-          {total > 1 ? (
-            <span className="text-[11px] font-bold text-slate-400">
-              {tr("Ticket")} <span dir="ltr">{index + 1}/{total}</span>
-            </span>
-          ) : null}
-        </div>
-        <p className="mt-1.5 truncate text-base font-black text-slate-950 dark:text-white">{tr(label)}</p>
-        {seat || !/^general admission$/i.test(label) ? (
-          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{seat ?? tr("General admission")}</p>
-        ) : null}
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-          <span dir="ltr" className="font-mono">#{ticket.barcode}</span>
-          {isPaidEvent ? <span className="font-bold text-slate-700 dark:text-slate-200">{formatMoney(price, currency, tr.locale)}</span> : null}
-        </div>
-      </div>
-
-      {state === "valid" ? (
-        <a
-          href={`/api/tickets/${ticket.id}/pdf`}
-          className="inline-flex h-10 shrink-0 items-center gap-2 self-center rounded-full bg-slate-950 px-3 text-xs font-black text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200 sm:px-4"
-          aria-label={tr("Download PDF")}
-        >
-          <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">{tr("Download PDF")}</span>
-        </a>
-      ) : null}
-
-      {enlarged ? <QrDialog value={qrValue} title={event?.title ?? tr("Event")} subtitle={[tr(label), seat].filter(Boolean).join(" · ")} barcode={ticket.barcode} onClose={() => setEnlarged(false)} /> : null}
-    </li>
-  );
-}
 
 function useQrDataUrl(value: string, width: number) {
   const [src, setSrc] = useState("");
@@ -400,9 +538,9 @@ function useQrDataUrl(value: string, width: number) {
   return src;
 }
 
-function TicketQr({ value, disabled, label, size }: { value: string; disabled: boolean; label: string; size: "sm" | "lg" }) {
-  const src = useQrDataUrl(value, size === "lg" ? 480 : 200);
-  const box = size === "lg" ? "h-72 w-72 max-w-full" : "h-24 w-24 sm:h-28 sm:w-28";
+function TicketQr({ value, disabled, label, size }: { value: string; disabled: boolean; label: string; size: "sm" | "md" | "lg" }) {
+  const src = useQrDataUrl(value, size === "sm" ? 200 : 480);
+  const box = size === "lg" ? "h-72 w-72 max-w-full" : size === "md" ? "h-48 w-48" : "h-24 w-24 sm:h-28 sm:w-28";
   return (
     <div className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 ${box}`}>
       {src ? (

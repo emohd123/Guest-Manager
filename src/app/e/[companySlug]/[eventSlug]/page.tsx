@@ -2,9 +2,10 @@
 
 import { usePublicCopy } from "@/lib/use-public-copy";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc/client";
 import { format } from "date-fns";
+import { parseDbTimestamp } from "@/lib/timezones";
 import { arSA } from "date-fns/locale";
 import {
   Calendar,
@@ -27,6 +28,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TicketWidget } from "@/components/public/TicketWidget";
+import { EventMediaSlider } from "@/components/public/EventMediaSlider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
@@ -167,7 +169,9 @@ function getPublicPageSettings(
   const publicPage = settings.publicPage ?? {};
   return {
     enabled: publicPage.enabled !== false,
-    isPaidEvent: publicPage.isPaidEvent ?? hasPaidTickets,
+    // Checkout always charges the ticket type price, so a paid ticket must never
+    // be shown as "Free" just because the design page's FREE EVENT toggle was left on.
+    isPaidEvent: hasPaidTickets || publicPage.isPaidEvent === true,
     heroLabel: localizedValue(
       publicPage.heroLabel,
       locale,
@@ -209,6 +213,7 @@ export default function PublicEventPage({
   const [selectedSeatIds, setSelectedSeatIds] = useState<string[]>([]);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [expandedMediaIndex, setExpandedMediaIndex] = useState<number | null>(null);
+  const mediaSwipeStartX = useRef<number | null>(null);
   const [publicSeating, setPublicSeating] = useState<{
     loaded: boolean;
     plan: any | null;
@@ -424,11 +429,11 @@ export default function PublicEventPage({
 
   const handleAddToCalendar = () => {
     const toCalendarDate = (value: string) =>
-      new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+      parseDbTimestamp(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
     const escapeIcs = (value: string) =>
       value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
     const start = toCalendarDate(event.startsAt);
-    const fallbackEnd = new Date(new Date(event.startsAt).getTime() + 2 * 60 * 60 * 1000).toISOString();
+    const fallbackEnd = new Date(parseDbTimestamp(event.startsAt).getTime() + 2 * 60 * 60 * 1000).toISOString();
     const end = toCalendarDate(event.endsAt ?? fallbackEnd);
     const ics = [
       "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//iTicket//Event//EN", "BEGIN:VEVENT",
@@ -478,8 +483,8 @@ export default function PublicEventPage({
   const priceFrom = publicPage.isPaidEvent
     ? formatMoney(lowestPrice, currency, locale)
     : t.freeEvent;
-  const eventDate = format(new Date(event.startsAt), "MMMM d, yyyy", { locale: locale === "ar" ? arSA : undefined });
-  const eventTime = format(new Date(event.startsAt), "h:mm a", { locale: locale === "ar" ? arSA : undefined });
+  const eventDate = format(parseDbTimestamp(event.startsAt), "MMMM d, yyyy", { locale: locale === "ar" ? arSA : undefined });
+  const eventTime = format(parseDbTimestamp(event.startsAt), "h:mm a", { locale: locale === "ar" ? arSA : undefined });
   const venueLabel =
     publicPage.venueName || publicPage.locationText || t.locationFallback;
   const publicMedia = settings.publicPage as
@@ -500,8 +505,6 @@ export default function PublicEventPage({
     ...extraGalleryImages,
     ...(videoUrl ? [videoUrl] : []),
   ].filter((item): item is string => Boolean(item))));
-  const visibleMediaItems = mediaItems.slice(0, 4);
-  const hiddenMediaCount = Math.max(0, mediaItems.length - visibleMediaItems.length);
   const activeMedia = mediaItems[activeMediaIndex] ?? event.coverImageUrl;
   const expandedMedia = expandedMediaIndex === null ? null : mediaItems[expandedMediaIndex];
   const isVideoMedia = (url: string) => /\.(mp4|webm|mov)(?:[?#].*)?$/i.test(url);
@@ -679,24 +682,12 @@ export default function PublicEventPage({
                      {tr("Event media")} </h2>
                   <span className="text-sm font-bold text-zinc-500">{mediaItems.length} {locale === "ar" ? "عنصر" : "items"}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {visibleMediaItems.map((media, index) => (
-                    <button key={`${media}-${index}`} type="button" onClick={() => { setActiveMediaIndex(index); setExpandedMediaIndex(index); }} className={`relative overflow-hidden rounded-xl border-2 text-left transition ${index === activeMediaIndex ? "border-cyan-500 ring-2 ring-cyan-100" : "border-zinc-200 hover:border-cyan-300"}`} aria-label={`Open media ${index + 1} full size`}>
-                      {isVideoMedia(media) ? (
-                        <video src={media} muted playsInline preload="metadata" className="aspect-[4/3] w-full object-cover" />
-                      ) : (
-                        <img src={media} alt={`${event?.title ?? tr("Event")} media ${index + 1}`} className="aspect-[4/3] w-full object-cover" />
-                      )}
-                      {isVideoMedia(media) ? <span className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-1 text-[10px] font-bold text-white">{locale === "ar" ? "فيديو" : "Video"}</span> : null}
-                      {index === 3 && hiddenMediaCount > 0 ? (
-                        <span className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/70 text-center text-white backdrop-blur-[2px]">
-                          <span className="text-2xl font-black">+{hiddenMediaCount}</span>
-                          <span className="mt-1 text-xs font-black uppercase tracking-wider">{locale === "ar" ? "عرض المزيد" : "Show more"}</span>
-                        </span>
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
+                <EventMediaSlider
+                  items={mediaItems}
+                  title={event?.title ?? tr("Event")}
+                  locale={locale === "ar" ? "ar" : "en"}
+                  onOpen={(index) => { setActiveMediaIndex(index); setExpandedMediaIndex(index); }}
+                />
               </section>
             ) : null}
 
@@ -794,7 +785,7 @@ export default function PublicEventPage({
                         <span className="text-xs font-black uppercase tracking-widest text-zinc-500">
                           {session.startsAt
                             ? format(
-                                new Date(session.startsAt),
+                                parseDbTimestamp(session.startsAt),
                                 "MMM d, h:mm a", { locale: locale === "ar" ? arSA : undefined },
                               )
                             : (locale === "ar" ? "يحدد الوقت لاحقاً" : "Time TBD")}
@@ -821,7 +812,7 @@ export default function PublicEventPage({
                   {organiserEvents?.map((related) => (
                     <Link key={related.id} href={`/e/${companySlug}/${related.slug}`} className="group overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-lg">
                       <div className="aspect-[4/3] bg-zinc-100">{related.coverImageUrl ? <img src={related.coverImageUrl} alt="" className="h-full w-full object-cover transition group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-slate-900 text-white"><Ticket className="h-6 w-6" /></div>}</div>
-                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(new Date(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
+                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(parseDbTimestamp(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
                     </Link>
                   ))}
                 </div>
@@ -838,7 +829,7 @@ export default function PublicEventPage({
                   {categoryEvents.map((related) => (
                     <Link key={related.id} href={`/e/${related.companySlug ?? companySlug}/${related.slug}`} className="group overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-lg">
                       <div className="aspect-[4/3] bg-zinc-100">{related.coverImageUrl ? <img src={related.coverImageUrl} alt="" className="h-full w-full object-cover transition group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-slate-900 text-white"><Ticket className="h-6 w-6" /></div>}</div>
-                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(new Date(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
+                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(parseDbTimestamp(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
                     </Link>
                   ))}
                 </div>
@@ -1173,7 +1164,21 @@ export default function PublicEventPage({
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4 sm:p-8"
           onClick={() => setExpandedMediaIndex(null)}
         >
-          <div className="relative flex h-full w-full max-w-6xl items-center justify-center" onClick={(event) => event.stopPropagation()}>
+          <div
+            className="relative flex h-full w-full max-w-6xl items-center justify-center"
+            onClick={(event) => event.stopPropagation()}
+            onTouchStart={(event) => { mediaSwipeStartX.current = event.touches[0]?.clientX ?? null; }}
+            onTouchEnd={(event) => {
+              const startX = mediaSwipeStartX.current;
+              mediaSwipeStartX.current = null;
+              const endX = event.changedTouches[0]?.clientX;
+              if (startX === null || endX === undefined || mediaItems.length < 2) return;
+              const delta = endX - startX;
+              if (Math.abs(delta) < 50) return;
+              const forward = dir === "rtl" ? delta > 0 : delta < 0;
+              setExpandedMediaIndex((index) => index === null ? 0 : (index + (forward ? 1 : -1) + mediaItems.length) % mediaItems.length);
+            }}
+          >
             <button type="button" onClick={() => setExpandedMediaIndex(null)} className="absolute right-0 top-0 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white text-zinc-950 shadow-lg transition hover:bg-zinc-100" aria-label="Close media viewer">
               <X className="h-5 w-5" />
             </button>

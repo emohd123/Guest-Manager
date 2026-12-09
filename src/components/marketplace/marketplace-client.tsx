@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
@@ -39,6 +40,20 @@ const CATEGORY_IMAGE_IDS: Record<string, string> = {
 function categoryImage(slug: string): string {
   const id = CATEGORY_IMAGE_IDS[slug] ?? CATEGORY_IMAGE_IDS.concerts;
   return `https://images.unsplash.com/photo-${id}?w=440&h=330&fit=crop&auto=format&q=70`;
+}
+
+// Photos for the round category buttons at the top of the home page. Most reuse the
+// category photo; a few use a brighter, simpler shot that still reads at circle size.
+const CATEGORY_BUBBLE_PHOTO_IDS: Record<string, string> = {
+  all: "1459749411175-04bf5292ceea",
+  comedy: "1516280440614-37939bbacd81",
+  sports: "1574629810360-7efbbe195018",
+  nightlife: "1514525253161-7a46d19cd819",
+};
+
+function categoryBubbleImage(slug: string): string {
+  const id = CATEGORY_BUBBLE_PHOTO_IDS[slug] ?? CATEGORY_IMAGE_IDS[slug] ?? CATEGORY_IMAGE_IDS.concerts;
+  return `https://images.unsplash.com/photo-${id}?w=192&h=192&fit=crop&auto=format&q=75`;
 }
 
 // Subject-relevant backgrounds for the managed-services cards.
@@ -99,7 +114,7 @@ export function MarketplaceClient({
     }
 
     return data.events.filter((event) => {
-      const startsAt = new Date(event.startsAt);
+      const startsAt = parseDbTimestamp(event.startsAt);
       return (
         startsAt.getFullYear() === target.getFullYear() &&
         startsAt.getMonth() === target.getMonth() &&
@@ -133,14 +148,14 @@ export function MarketplaceClient({
   const soonEvents = useMemo(() => {
     const withTime = events.map((event) => ({
       event,
-      hours: (new Date(event.startsAt).getTime() - currentTime) / 3_600_000,
+      hours: (parseDbTimestamp(event.startsAt).getTime() - currentTime) / 3_600_000,
     }));
     const fast = withTime
       .filter((x) => x.hours > 0 && x.hours <= 10)
       .sort((a, b) => a.hours - b.hours);
     const rest = withTime
       .filter((x) => !(x.hours > 0 && x.hours <= 10))
-      .sort((a, b) => new Date(a.event.startsAt).getTime() - new Date(b.event.startsAt).getTime());
+      .sort((a, b) => parseDbTimestamp(a.event.startsAt).getTime() - parseDbTimestamp(b.event.startsAt).getTime());
     return [...fast, ...rest]
       .slice(0, 3)
       .map((x) => ({ event: x.event, fast: x.hours > 0 && x.hours <= 10, hours: x.hours }));
@@ -318,7 +333,7 @@ export function MarketplaceClient({
                             </span>
                           ) : (
                             <span className="absolute left-3 top-3 rounded-full bg-black/50 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-white backdrop-blur">
-                              {format(new Date(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
+                              {format(parseDbTimestamp(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
                             </span>
                           )}
                           <span className="absolute right-3 top-3 rounded-full border border-white/25 bg-black/55 px-3 py-1 text-xs font-black text-white backdrop-blur">
@@ -439,7 +454,7 @@ export function MarketplaceClient({
               active={!category}
               onClick={() => setCategory("")}
             />
-            {publicCategories.map((item) => (
+            {publicCategories.filter((item) => item.slug !== "workshops").map((item) => (
               <CategoryBubble
                 key={item.slug}
                 label={locale === "ar" ? item.labelAr : item.label}
@@ -717,7 +732,7 @@ function HeroFeature({
         ) : null}
         <div className="absolute inset-x-4 bottom-4 sm:inset-x-5 sm:bottom-5">
           <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-200 sm:text-xs sm:tracking-[0.18em]">
-            {format(new Date(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
+            {format(parseDbTimestamp(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
           </p>
           <h3 className="mt-1 line-clamp-2 text-xl font-black leading-tight text-white sm:mt-2 sm:text-3xl">{title}</h3>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-white/75 sm:gap-2 sm:text-sm">
@@ -745,9 +760,7 @@ function HeroFeature({
   );
 }
 
-const CATEGORY_ICONS = new Set(["all", "concerts", "comedy", "theatre", "sports", "nightlife", "dining", "family", "exhibitions", "workshops", "attractions", "conferences"]);
-
-/** Round 3D category icon with its label underneath, as in the iTicket app. */
+/** Round category photo with its label underneath, as in the iTicket app. */
 function CategoryBubble({
   label,
   icon,
@@ -768,19 +781,22 @@ function CategoryBubble({
     >
       <span
         className={cn(
-          "flex h-[3.75rem] w-[3.75rem] items-center justify-center rounded-full transition duration-200 group-active:scale-95 sm:h-[4.5rem] sm:w-[4.5rem]",
+          "block h-[3.75rem] w-[3.75rem] overflow-hidden rounded-full bg-slate-200 transition duration-200 group-active:scale-95 dark:bg-slate-800 sm:h-[4.5rem] sm:w-[4.5rem]",
           active
-            ? "bg-blue-600 shadow-[0_8px_20px_rgba(37,99,235,0.35)] ring-2 ring-sky-300 ring-offset-2 ring-offset-white dark:ring-offset-slate-950"
-            : "bg-[#e8eefc] group-hover:bg-[#dbe5fb] dark:bg-slate-800",
+            ? "shadow-[0_8px_20px_rgba(37,99,235,0.35)] ring-[3px] ring-blue-600 ring-offset-2 ring-offset-white dark:ring-offset-slate-950"
+            : "shadow-sm group-hover:shadow-md",
         )}
       >
-        {CATEGORY_ICONS.has(icon) ? (
-          <img src={`/assets/categories/${icon}.png`} alt="" width={128} height={128} loading="lazy" className="h-10 w-10 object-contain sm:h-12 sm:w-12" />
-        ) : (
-          <Ticket className={cn("h-6 w-6", active ? "text-white" : "text-blue-600")} />
-        )}
+        <img
+          src={categoryBubbleImage(icon)}
+          alt=""
+          width={144}
+          height={144}
+          loading="lazy"
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-110"
+        />
       </span>
-      <span className={cn("line-clamp-1 text-sm font-bold", active ? "text-slate-950 dark:text-white" : "text-slate-600 dark:text-slate-300")}>{label}</span>
+      <span className={cn("line-clamp-1 text-sm font-bold", active ? "text-blue-700 dark:text-white" : "text-slate-600 dark:text-slate-300")}>{label}</span>
     </button>
   );
 }
@@ -796,14 +812,14 @@ export function eventToModalCard(event: MarketplaceEvent, locale: LocaleCode) {
     id: event.id,
     image,
     title,
-    subtitle: `${format(new Date(event.startsAt), "EEE, MMM d · h:mm a", { locale: locale === "ar" ? arSA : undefined })}${event.venueName ? ` · ${event.venueName}` : ""}`,
+    subtitle: `${format(parseDbTimestamp(event.startsAt), "EEE, MMM d · h:mm a", { locale: locale === "ar" ? arSA : undefined })}${event.venueName ? ` · ${event.venueName}` : ""}`,
     badge: formatMoney(event.minPrice, event.currency, locale),
     content: (
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800">
             <CalendarDays className="h-3.5 w-3.5 text-blue-600" />
-            {format(new Date(event.startsAt), "EEEE, MMMM d, yyyy · h:mm a", { locale: locale === "ar" ? arSA : undefined })}
+            {format(parseDbTimestamp(event.startsAt), "EEEE, MMMM d, yyyy · h:mm a", { locale: locale === "ar" ? arSA : undefined })}
           </span>
           {event.venueName ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800">
@@ -904,7 +920,7 @@ function EventCard({
           </div>
           <div className="absolute bottom-4 left-4 right-4">
             <p className="text-xs font-black uppercase tracking-[0.18em] text-cyan-200">
-              {format(new Date(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
+              {format(parseDbTimestamp(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
             </p>
             <h3 className="mt-2 line-clamp-2 text-2xl font-black leading-[1.05] text-white">{title}</h3>
           </div>
@@ -930,7 +946,7 @@ function EventCard({
         <div className="grid gap-2 text-sm font-medium text-slate-700">
           <span className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4 shrink-0 text-blue-600" />
-            {format(new Date(event.startsAt), "EEE, MMM d - h:mm a", { locale: locale === "ar" ? arSA : undefined })}
+            {format(parseDbTimestamp(event.startsAt), "EEE, MMM d - h:mm a", { locale: locale === "ar" ? arSA : undefined })}
           </span>
           <span className="flex items-center gap-2">
             <MapPin className="h-4 w-4 shrink-0 text-blue-600" />
@@ -1021,7 +1037,7 @@ function EventQuickView({
             {description ? <p className="mt-5 text-base leading-7 text-slate-600">{description}</p> : null}
 
             <div className="mt-7 grid gap-3">
-              <DetailRow icon={CalendarDays} label={locale === "ar" ? "\u0627\u0644\u062a\u0627\u0631\u064a\u062e" : "Date"} value={format(new Date(event.startsAt), "EEE, MMM d - h:mm a", { locale: locale === "ar" ? arSA : undefined })} />
+              <DetailRow icon={CalendarDays} label={locale === "ar" ? "\u0627\u0644\u062a\u0627\u0631\u064a\u062e" : "Date"} value={format(parseDbTimestamp(event.startsAt), "EEE, MMM d - h:mm a", { locale: locale === "ar" ? arSA : undefined })} />
               <DetailRow icon={MapPin} label={locale === "ar" ? "\u0627\u0644\u0645\u0648\u0642\u0639" : "Location"} value={location} />
               <DetailRow icon={UsersRound} label={locale === "ar" ? "\u0627\u0644\u0645\u0646\u0638\u0645" : "Hosted by"} value={event.organizerName} />
               <DetailRow icon={Ticket} label={locale === "ar" ? "\u0627\u0644\u062a\u0630\u0627\u0643\u0631" : "Tickets"} value={`${formatMoney(event.minPrice, event.currency, locale)} | ${event.availableTicketCount} ${locale === "ar" ? "\u0646\u0648\u0639" : "available"}`} />
@@ -1155,7 +1171,7 @@ function CompactEventCard({
       </div>
       <div className="space-y-2 p-4">
         <h3 className="line-clamp-2 min-h-[3rem] text-base font-black leading-6 text-slate-950">{title}</h3>
-        <p className="text-xs font-bold text-slate-700">{format(new Date(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}</p>
+        <p className="text-xs font-bold text-slate-700">{format(parseDbTimestamp(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}</p>
         <p className="line-clamp-1 text-xs font-medium text-slate-700">{event.venueName || event.locationText || (locale === "ar" ? "البحرين" : "Bahrain")}</p>
       </div>
     </button>

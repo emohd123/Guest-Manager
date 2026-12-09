@@ -61,6 +61,31 @@ export function formatMoney(
   }
 }
 
+/**
+ * Like formatMoney, but for dashboard figures (revenue, totals, prices) where
+ * zero must read "BHD 0.000" rather than "Free". Amounts are in hundredths.
+ */
+export function formatAmount(
+  amountInHundredths: number | null | undefined,
+  currency = "BHD",
+  locale: LocaleCode | string = "en"
+) {
+  const amount = amountInHundredths ?? 0;
+  if (amount > 0) return formatMoney(amount, currency, locale);
+  const normalizedCurrency = (currency || "BHD").toUpperCase();
+  const fractionDigits = ["BHD", "JOD", "KWD", "OMR", "TND"].includes(normalizedCurrency) ? 3 : 2;
+  try {
+    return new Intl.NumberFormat(locale === "ar" ? "ar-BH" : "en-BH", {
+      style: "currency",
+      currency: normalizedCurrency,
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    }).format(amount / 100);
+  } catch {
+    return `${normalizedCurrency} ${(amount / 100).toFixed(fractionDigits)}`;
+  }
+}
+
 export function toStripeUnitAmount(amountInHundredths: number, currency = "BHD") {
   const normalizedCurrency = currency.toUpperCase();
   const threeDecimalCurrencies = new Set(["BHD", "JOD", "KWD", "OMR", "TND"]);

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { trpc } from "@/lib/trpc/client";
+import { formatAmount } from "@/lib/marketplace";
 import { motion } from "framer-motion";
 import {
   Ticket,
@@ -174,7 +175,7 @@ export default function TicketsPage() {
                             )}
                             <span className="text-[10px] font-black text-muted-foreground/70 dark:text-white/20 uppercase tracking-widest flex items-center gap-2">
                               <DollarSign className="h-3 w-3" />
-                              {(tt.price ?? 0) === 0 ? "FREE" : `$${((tt.price ?? 0) / 100).toFixed(2)}`}
+                              {(tt.price ?? 0) === 0 ? "FREE" : formatAmount(tt.price, (tt as { currency?: string | null }).currency ?? "BHD")}
                             </span>
                             <span className="text-[10px] font-black text-muted-foreground/70 dark:text-white/20 uppercase tracking-widest flex items-center gap-2">
                               <Hash className="h-3 w-3" />
