@@ -12,10 +12,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!data) return NextResponse.json({ error: "This guest list was not found." }, { status: 404 });
   const row = data as GuestListRow;
   const [counts, viewer] = await Promise.all([countEntries([row.id]), getGuestListViewer(request).catch(() => null)]);
-  let myEntries: Array<{ id: string; name: string; phone: string; createdAt: string }> = [];
+  let myEntries: Array<{ id: string; name: string; phone: string; gender: string | null; createdAt: string }> = [];
   if (viewer) {
-    const { data: mine } = await admin.from("guest_list_entries").select("id,name,phone,created_at").eq("guest_list_id", row.id).eq("added_by", viewer.userId).order("created_at", { ascending: true });
-    myEntries = (mine ?? []).map((entry) => ({ id: entry.id, name: entry.name, phone: entry.phone, createdAt: entry.created_at }));
+    const { data: mine } = await admin.from("guest_list_entries").select("id,name,phone,gender,created_at").eq("guest_list_id", row.id).eq("added_by", viewer.userId).order("created_at", { ascending: true });
+    myEntries = (mine ?? []).map((entry) => ({ id: entry.id, name: entry.name, phone: entry.phone, gender: entry.gender, createdAt: entry.created_at }));
   }
   return NextResponse.json({
     guestList: publicGuestList(row, counts.get(row.id) ?? 0),

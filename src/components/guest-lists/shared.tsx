@@ -14,6 +14,7 @@ export type PublicGuestList = {
   closesAt: string;
   maxGuests: number;
   maxPerPerson: number;
+  audience: "mixed" | "female";
   spotsLeft: number;
   state: "open" | "full" | "closed";
 };
@@ -39,12 +40,29 @@ export function StateBadge({ state, tr }: { state: PublicGuestList["state"]; tr:
   return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-black ${styles}`}>{label}</span>;
 }
 
+export function LadiesBadge({ tr }: { tr: Translate }) {
+  return <span className="inline-flex items-center rounded-full bg-pink-100 px-2.5 py-1 text-xs font-black text-pink-800 dark:bg-pink-400/15 dark:text-pink-200">{tr("Ladies only")}</span>;
+}
+
+/** Male / Female choice shown for each person. */
+export function GenderPicker({ value, onChange, tr, ladiesOnly }: { value: "male" | "female" | ""; onChange: (value: "male" | "female") => void; tr: Translate; ladiesOnly?: boolean }) {
+  const options = ladiesOnly ? (["female"] as const) : (["male", "female"] as const);
+  return (
+    <div className="grid grid-cols-2 gap-2" role="radiogroup">
+      {options.map((option) => {
+        const selected = value === option;
+        return <button key={option} type="button" role="radio" aria-checked={selected} onClick={() => onChange(option)} className={`h-11 rounded-xl border text-sm font-black transition ${selected ? (option === "female" ? "border-pink-400 bg-pink-50 text-pink-800 dark:bg-pink-400/15 dark:text-pink-100" : "border-cyan-400 bg-cyan-50 text-cyan-900 dark:bg-cyan-400/15 dark:text-cyan-100") : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.06]"}`}>{option === "male" ? tr("Male") : tr("Female")}</button>;
+      })}
+    </div>
+  );
+}
+
 export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestList; href: string; tr: Translate; footer?: React.ReactNode }) {
   return (
     <article className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-200/60 transition hover:-translate-y-1 hover:shadow-xl dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/20">
       <Link href={href} className="block">
         <div className="relative h-44 bg-gradient-to-br from-[#13263b] to-[#151222] bg-cover bg-center" style={list.imageUrl ? { backgroundImage: `linear-gradient(180deg, rgba(8,8,8,0.02), rgba(8,8,8,0.6)), url(${list.imageUrl})` } : undefined}>
-          <div className="absolute start-4 top-4"><StateBadge state={list.state} tr={tr} /></div>
+          <div className="absolute start-4 top-4 flex gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</div>
           {list.benefit ? <div className="absolute inset-x-0 bottom-0 p-4"><span className="inline-flex max-w-full items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-xs font-bold text-white backdrop-blur"><Gift className="h-3.5 w-3.5 shrink-0 text-cyan-200" /><span className="truncate">{list.benefit}</span></span></div> : null}
         </div>
         <div className="p-5">

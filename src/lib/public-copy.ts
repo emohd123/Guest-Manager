@@ -510,6 +510,18 @@ export const publicArabicCopy: Record<string, string> = {
   "Please add an event name.": "يرجى إضافة اسم الفعالية.",
   "Please choose when the guest list closes.": "يرجى اختيار وقت إغلاق قائمة الضيوف.",
   "The closing time must be in the future.": "يجب أن يكون وقت الإغلاق في المستقبل.",
+  "Ladies only": "للسيدات فقط",
+  "Male": "ذكر",
+  "Female": "أنثى",
+  "Who can join": "من يمكنه الانضمام",
+  "Mixed": "مختلط",
+  "Men and women can join": "يمكن للرجال والنساء الانضمام",
+  "Only women can join": "يمكن للنساء فقط الانضمام",
+  "Female list": "قائمة السيدات",
+  "Male list": "قائمة الرجال",
+  "No names on this list yet.": "لا توجد أسماء في هذه القائمة بعد.",
+  "This guest list is for ladies only.": "قائمة الضيوف هذه للسيدات فقط.",
+  "Please choose male or female for every person.": "يرجى اختيار ذكر أو أنثى لكل شخص.",
 };
 
 export function translatePublicText(text: string, locale: string): string {

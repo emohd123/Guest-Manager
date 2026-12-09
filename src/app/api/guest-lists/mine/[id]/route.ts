@@ -10,10 +10,10 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(request: NextRequest, { params }: Params) {
   const found = await loadOwnedList(request, (await params).id);
   if ("error" in found) return NextResponse.json({ error: found.error }, { status: found.status });
-  const { data, error } = await found.admin.from("guest_list_entries").select("id,name,phone,created_at,added_by").eq("guest_list_id", found.row.id).order("created_at", { ascending: true });
+  const { data, error } = await found.admin.from("guest_list_entries").select("id,name,phone,gender,created_at,added_by").eq("guest_list_id", found.row.id).order("created_at", { ascending: true });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const accounts = await accountLabels((data ?? []).map((entry) => entry.added_by));
-  const entries = (data ?? []).map((entry) => ({ id: entry.id, name: entry.name, phone: entry.phone, createdAt: entry.created_at, addedBy: accounts.get(entry.added_by) ?? "" }));
+  const entries = (data ?? []).map((entry) => ({ id: entry.id, name: entry.name, phone: entry.phone, gender: entry.gender as "male" | "female" | null, createdAt: entry.created_at, addedBy: accounts.get(entry.added_by) ?? "" }));
   return NextResponse.json({ guestList: hostGuestList(found.row, entries.length), entries });
 }
 

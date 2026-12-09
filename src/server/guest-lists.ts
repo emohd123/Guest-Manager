@@ -16,16 +16,17 @@ export type GuestListRow = {
   closes_at: string;
   max_guests: number;
   max_per_person: number;
+  audience: "mixed" | "female";
   status: "open" | "closed";
   created_at: string;
   updated_at: string;
 };
 
-export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,image_url,starts_at,closes_at,max_guests,max_per_person,status,created_at,updated_at";
+export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,image_url,starts_at,closes_at,max_guests,max_per_person,audience,status,created_at,updated_at";
 
 export type GuestListViewer = { userId: string; email: string; name: string; isAdmin: boolean; canHost: boolean };
 
-export const GUEST_LIST_FIELD_KEYS = ["title", "description", "benefit", "venue", "startsAt", "closesAt", "maxGuests", "maxPerPerson"] as const;
+export const GUEST_LIST_FIELD_KEYS = ["title", "description", "benefit", "venue", "startsAt", "closesAt", "maxGuests", "maxPerPerson", "audience"] as const;
 
 /** Signed-in user from the website cookie or the app's Bearer token, plus their guest list rights. */
 export async function getGuestListViewer(request: NextRequest): Promise<GuestListViewer | null> {
@@ -96,6 +97,7 @@ export function publicGuestList(row: GuestListRow, count: number) {
     closesAt: row.closes_at,
     maxGuests: row.max_guests,
     maxPerPerson: row.max_per_person,
+    audience: row.audience ?? "mixed",
     spotsLeft: Math.max(0, row.max_guests - count),
     state: listState(row, count),
   };
@@ -118,7 +120,7 @@ export async function uploadGuestListImage(listId: string, file: File) {
   return admin.storage.from("events").getPublicUrl(path).data.publicUrl;
 }
 
-type FieldInput = { title?: unknown; description?: unknown; benefit?: unknown; venue?: unknown; startsAt?: unknown; closesAt?: unknown; maxGuests?: unknown; maxPerPerson?: unknown };
+type FieldInput = { title?: unknown; description?: unknown; benefit?: unknown; venue?: unknown; startsAt?: unknown; closesAt?: unknown; maxGuests?: unknown; maxPerPerson?: unknown; audience?: unknown };
 
 /** Validates host form fields. `partial` allows leaving fields out when editing. */
 export function readGuestListFields(input: FieldInput, partial = false) {
@@ -150,6 +152,11 @@ export function readGuestListFields(input: FieldInput, partial = false) {
     const per = input.maxPerPerson === undefined || input.maxPerPerson === "" ? 5 : Number(input.maxPerPerson);
     if (!Number.isInteger(per) || per < 1 || per > 50) throw new Error("Names per person must be between 1 and 50.");
     out.max_per_person = per;
+  }
+  if (input.audience !== undefined || !partial) {
+    const audience = input.audience === undefined || input.audience === "" ? "mixed" : input.audience;
+    if (audience !== "mixed" && audience !== "female") throw new Error("Choose Mixed or Ladies only.");
+    out.audience = audience;
   }
   return out;
 }

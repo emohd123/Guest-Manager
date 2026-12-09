@@ -7,6 +7,7 @@ import { inputClass, primaryButton, toLocalInput, type HostGuestList, type Trans
 /** Create or edit form used by hosts. Sends multipart data so the picture can be uploaded. */
 export function GuestListForm({ tr, initial, submitLabel, onSaved }: { tr: Translate; initial?: HostGuestList; submitLabel: string; onSaved: (list: HostGuestList) => void }) {
   const [preview, setPreview] = useState<string | null>(initial?.imageUrl ?? null);
+  const [audience, setAudience] = useState<"mixed" | "female">(initial?.audience ?? "mixed");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -38,6 +39,18 @@ export function GuestListForm({ tr, initial, submitLabel, onSaved }: { tr: Trans
           <input type="file" name="image" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) setPreview(URL.createObjectURL(file)); }} />
         </label>
         {preview ? <p className={hint}>{tr("Tap the picture to change it.")}</p> : null}
+      </div>
+      <div>
+        <span className={label}>{tr("Who can join")}</span>
+        <input type="hidden" name="audience" value={audience} />
+        <div className="grid grid-cols-2 gap-2" role="radiogroup">
+          {(["mixed", "female"] as const).map((option) => (
+            <button key={option} type="button" role="radio" aria-checked={audience === option} onClick={() => setAudience(option)} className={`rounded-xl border p-3 text-start transition ${audience === option ? (option === "female" ? "border-pink-400 bg-pink-50 dark:bg-pink-400/15" : "border-cyan-400 bg-cyan-50 dark:bg-cyan-400/15") : "border-slate-200 hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/[0.06]"}`}>
+              <span className="block text-sm font-black">{option === "mixed" ? tr("Mixed") : tr("Ladies only")}</span>
+              <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{option === "mixed" ? tr("Men and women can join") : tr("Only women can join")}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div><label className={label} htmlFor="gl-title">{tr("Event name")}</label><input id="gl-title" name="title" required maxLength={160} defaultValue={initial?.title} className={inputClass} /></div>
       <div><label className={label} htmlFor="gl-benefit">{tr("Guest list benefit")}</label><input id="gl-benefit" name="benefit" maxLength={240} defaultValue={initial?.benefit} placeholder={tr("e.g. Free entry before 11pm")} className={inputClass} /></div>

@@ -6,9 +6,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, Copy, Download, ExternalLink, Lock, Pencil, Search, Share2, Trash2, Unlock, Users } from "lucide-react";
 import { GuestListForm } from "@/components/guest-lists/guest-list-form";
-import { formatWhen, inputClass, primaryButton, secondaryButton, StateBadge, type HostGuestList } from "@/components/guest-lists/shared";
+import { formatWhen, inputClass, LadiesBadge, primaryButton, secondaryButton, StateBadge, type HostGuestList } from "@/components/guest-lists/shared";
 
-type Entry = { id: string; name: string; phone: string; createdAt: string; addedBy: string };
+type Entry = { id: string; name: string; phone: string; gender: "male" | "female" | null; createdAt: string; addedBy: string };
 
 export default function ManageGuestListPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -22,6 +22,7 @@ export default function ManageGuestListPage({ params }: { params: Promise<{ id: 
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<"female" | "male">("female");
 
   const load = useCallback(async () => {
     const response = await fetch(`/api/guest-lists/mine/${id}`, { cache: "no-store" }).catch(() => null);
@@ -32,10 +33,13 @@ export default function ManageGuestListPage({ params }: { params: Promise<{ id: 
   useEffect(() => { void load(); const timer = setInterval(() => void load(), 20000); return () => clearInterval(timer); }, [load]);
 
   const shareUrl = list && typeof window !== "undefined" ? `${window.location.origin}/guest-list/${list.code}` : "";
+  const female = useMemo(() => entries.filter((entry) => entry.gender === "female"), [entries]);
+  const male = useMemo(() => entries.filter((entry) => entry.gender !== "female"), [entries]);
+  const shown = tab === "female" ? female : male;
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? entries.filter((entry) => `${entry.name} ${entry.phone} ${entry.addedBy}`.toLowerCase().includes(q)) : entries;
-  }, [entries, query]);
+    return q ? shown.filter((entry) => `${entry.name} ${entry.phone} ${entry.addedBy}`.toLowerCase().includes(q)) : shown;
+  }, [shown, query]);
 
   async function setStatus(status: "open" | "closed") {
     setBusy(true);
@@ -74,7 +78,7 @@ export default function ManageGuestListPage({ params }: { params: Promise<{ id: 
         <section className="mt-4 overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl shadow-slate-200/70 dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/25 sm:flex">
           <div className="h-48 shrink-0 bg-gradient-to-br from-[#13263b] to-[#151222] bg-cover bg-center sm:h-auto sm:w-72" style={list.imageUrl ? { backgroundImage: `url(${list.imageUrl})` } : undefined} />
           <div className="flex-1 p-6">
-            <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} />{list.benefit ? <span className="text-sm font-bold text-cyan-700 dark:text-cyan-300">{list.benefit}</span> : null}</div>
+            <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.benefit ? <span className="text-sm font-bold text-cyan-700 dark:text-cyan-300">{list.benefit}</span> : null}</div>
             <h1 className="mt-2 text-2xl font-black sm:text-3xl">{list.title}</h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{[formatWhen(list.startsAt, tr.locale), list.venue].filter(Boolean).join(" · ")}</p>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{tr("List closes")} {formatWhen(list.closesAt, tr.locale)} · {tr("Up to")} {list.maxPerPerson} {tr("names per person")}</p>
@@ -103,17 +107,21 @@ export default function ManageGuestListPage({ params }: { params: Promise<{ id: 
 
         <section className="mt-5 rounded-3xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#11131a]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5 dark:border-white/10">
-            <h2 className="text-lg font-black">{tr("Guests")} ({entries.length})</h2>
+            <div className="flex gap-2" role="tablist">
+              {(["female", "male"] as const).filter((option) => option === "female" || list.audience !== "female" || male.length > 0).map((option) => (
+                <button key={option} type="button" role="tab" aria-selected={tab === option} onClick={() => setTab(option)} className={`h-10 rounded-xl px-4 text-sm font-black transition ${tab === option ? (option === "female" ? "bg-pink-100 text-pink-800 dark:bg-pink-400/20 dark:text-pink-100" : "bg-cyan-100 text-cyan-900 dark:bg-cyan-400/20 dark:text-cyan-100") : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10"}`}>{option === "female" ? tr("Female list") : tr("Male list")} ({option === "female" ? female.length : male.length})</button>
+              ))}
+            </div>
             <div className="relative w-full sm:w-72"><Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("Search name or phone")} className={`${inputClass} h-10 ps-9`} /></div>
           </div>
-          {entries.length === 0 ? <p className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">{tr("No one has joined yet. Share the link to get started.")}</p> : (
+          {shown.length === 0 ? <p className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">{entries.length === 0 ? tr("No one has joined yet. Share the link to get started.") : tr("No names on this list yet.")}</p> : (
             <div className="overflow-x-auto">
               <table className="w-full text-start text-sm">
                 <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 dark:bg-white/[0.03] dark:text-slate-400"><tr><th className="px-5 py-3 text-start">#</th><th className="px-5 py-3 text-start">{tr("Name")}</th><th className="px-5 py-3 text-start">{tr("Phone")}</th><th className="hidden px-5 py-3 text-start md:table-cell">{tr("Added by")}</th><th className="hidden px-5 py-3 text-start sm:table-cell">{tr("Time")}</th><th /></tr></thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-white/10">
                   {filtered.map((entry) => (
                     <tr key={entry.id}>
-                      <td className="px-5 py-3 text-slate-400">{entries.indexOf(entry) + 1}</td>
+                      <td className="px-5 py-3 text-slate-400">{shown.indexOf(entry) + 1}</td>
                       <td className="px-5 py-3 font-bold">{entry.name}</td>
                       <td className="px-5 py-3" dir="ltr"><a href={`tel:${entry.phone.replace(/[^\d+]/g, "")}`} className="hover:underline">{entry.phone}</a></td>
                       <td className="hidden max-w-[16rem] truncate px-5 py-3 text-slate-500 dark:text-slate-400 md:table-cell">{entry.addedBy}</td>

@@ -4,18 +4,18 @@ import { usePublicCopy } from "@/lib/use-public-copy";
 import { FormEvent, use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, LogIn, MapPin, Plus, Settings2, Trash2, Users, X } from "lucide-react";
-import { formatWhen, inputClass, loginHref, primaryButton, secondaryButton, StateBadge, type PublicGuestList } from "@/components/guest-lists/shared";
+import { formatWhen, GenderPicker, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, StateBadge, type PublicGuestList } from "@/components/guest-lists/shared";
 
-type Entry = { id: string; name: string; phone: string; createdAt: string };
+type Entry = { id: string; name: string; phone: string; gender: "male" | "female" | null; createdAt: string };
 type Payload = { guestList: PublicGuestList; signedIn: boolean; isHost: boolean; hostListId: string | null; myEntries: Entry[] };
-type Row = { name: string; phone: string };
+type Row = { name: string; phone: string; gender: "male" | "female" | "" };
 
 export default function GuestListPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
   const tr = usePublicCopy();
   const [data, setData] = useState<Payload | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [rows, setRows] = useState<Row[]>([{ name: "", phone: "" }]);
+  const [rows, setRows] = useState<Row[]>([{ name: "", phone: "", gender: "" }]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -33,7 +33,9 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true); setError(""); setSuccess("");
-    const people = rows.filter((row) => row.name.trim() || row.phone.trim());
+    const ladiesOnly = list?.audience === "female";
+    const people = rows.filter((row) => row.name.trim() || row.phone.trim()).map((row) => ({ ...row, gender: ladiesOnly ? "female" : row.gender }));
+    if (people.some((row) => !row.gender)) { setBusy(false); setError(tr("Please choose male or female for every person.")); return; }
     const response = await fetch(`/api/guest-lists/public/${encodeURIComponent(code)}/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ people }) }).catch(() => null);
     const payload = response ? await response.json().catch(() => ({})) : {};
     setBusy(false);
@@ -42,7 +44,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
       setError(tr(payload.error ?? "Please try again."));
       return;
     }
-    setRows([{ name: "", phone: "" }]);
+    setRows([{ name: "", phone: "", gender: "" }]);
     setSuccess(people.length === 1 ? tr("You're on the guest list!") : `${people.length} ${tr("names added to the guest list!")}`);
     await load();
   }
@@ -69,7 +71,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
         <section className="mt-4 overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl shadow-slate-200/70 dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/25">
           {list.imageUrl ? <img src={list.imageUrl} alt="" className="max-h-[28rem] w-full object-cover" /> : <div className="h-40 bg-[radial-gradient(circle_at_20%_0%,rgba(34,211,238,0.25),transparent_37%),linear-gradient(135deg,#13263b,#090c14_66%,#151222)]" />}
           <div className="p-6 sm:p-8">
-            <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} /><span className="text-xs font-black uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{tr("Guest list")}</span></div>
+            <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}<span className="text-xs font-black uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{tr("Guest list")}</span></div>
             <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{list.title}</h1>
             {list.benefit ? <div className="mt-5 flex items-start gap-3 rounded-2xl bg-cyan-50 p-4 text-cyan-950 dark:bg-cyan-300/10 dark:text-cyan-50"><Gift className="mt-0.5 h-5 w-5 shrink-0 text-cyan-600 dark:text-cyan-300" /><div><p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300">{tr("Guest list benefit")}</p><p className="mt-1 text-lg font-black">{list.benefit}</p></div></div> : null}
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
@@ -91,7 +93,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
             <ul className="mt-4 divide-y divide-slate-200 dark:divide-white/10">
               {data.myEntries.map((entry) => (
                 <li key={entry.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0"><p className="truncate font-bold">{entry.name}</p><p className="text-sm text-slate-500 dark:text-slate-400" dir="ltr">{entry.phone}</p></div>
+                  <div className="min-w-0"><p className="truncate font-bold">{entry.name}{entry.gender ? <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-black ${entry.gender === "female" ? "bg-pink-100 text-pink-800 dark:bg-pink-400/15 dark:text-pink-200" : "bg-cyan-100 text-cyan-900 dark:bg-cyan-400/15 dark:text-cyan-100"}`}>{entry.gender === "female" ? tr("Female") : tr("Male")}</span> : null}</p><p className="text-sm text-slate-500 dark:text-slate-400" dir="ltr">{entry.phone}</p></div>
                   {list.state !== "closed" ? <button type="button" onClick={() => void remove(entry.id)} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-400/10" aria-label={tr("Remove")}><Trash2 className="h-4 w-4" /></button> : null}
                 </li>
               ))}
@@ -113,7 +115,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
           ) : (
             <form onSubmit={submit}>
               <h2 className="text-xl font-black">{data.myEntries.length > 0 ? tr("Add more names") : tr("Join the guest list")}</h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{tr("Add a name and phone number for each person.")} {tr("You can add up to")} {canAddMore}.</p>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{list.audience === "female" ? <span className="font-bold text-pink-700 dark:text-pink-300">{tr("This guest list is for ladies only.")} </span> : null}{tr("Add a name and phone number for each person.")} {tr("You can add up to")} {canAddMore}.</p>
               <div className="mt-5 space-y-3">
                 {rows.map((row, index) => (
                   <div key={index} className="rounded-2xl border border-slate-200 p-3 dark:border-white/10">
@@ -125,10 +127,11 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
                       <input className={inputClass} placeholder={tr("Full name")} value={row.name} autoComplete={index === 0 ? "name" : "off"} onChange={(event) => setRows((all) => all.map((item, i) => i === index ? { ...item, name: event.target.value } : item))} />
                       <input className={inputClass} placeholder={tr("Phone number")} inputMode="tel" dir="ltr" value={row.phone} autoComplete={index === 0 ? "tel" : "off"} onChange={(event) => setRows((all) => all.map((item, i) => i === index ? { ...item, phone: event.target.value } : item))} />
                     </div>
+                    {list.audience === "female" ? null : <div className="mt-2"><GenderPicker value={row.gender} tr={tr} onChange={(gender) => setRows((all) => all.map((item, i) => i === index ? { ...item, gender } : item))} /></div>}
                   </div>
                 ))}
               </div>
-              {rows.length < canAddMore ? <button type="button" onClick={() => setRows((all) => [...all, { name: "", phone: "" }])} className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-cyan-700 hover:text-cyan-900 dark:text-cyan-300"><Plus className="h-4 w-4" />{tr("Add another person")}</button> : null}
+              {rows.length < canAddMore ? <button type="button" onClick={() => setRows((all) => [...all, { name: "", phone: "", gender: "" }])} className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-cyan-700 hover:text-cyan-900 dark:text-cyan-300"><Plus className="h-4 w-4" />{tr("Add another person")}</button> : null}
               {error ? <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700 dark:bg-red-400/10 dark:text-red-200">{error}</p> : null}
               <button type="submit" disabled={busy} className={`${primaryButton} mt-5 w-full`}>{busy ? tr("Adding...") : rows.length > 1 ? `${tr("Add")} ${rows.length} ${tr("names")}` : tr("Add me to the guest list")}</button>
             </form>

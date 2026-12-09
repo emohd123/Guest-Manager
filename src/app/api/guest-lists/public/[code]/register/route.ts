@@ -16,14 +16,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!viewer) return NextResponse.json({ error: "Please sign in to join the guest list.", reason: "sign_in" }, { status: 401 });
   const body = (await request.json().catch(() => ({}))) as { people?: unknown };
   const raw = Array.isArray(body.people) ? body.people.slice(0, 50) : [];
-  const people: Array<{ name: string; phone: string; phone_key: string }> = [];
-  for (const item of raw as Array<{ name?: unknown; phone?: unknown }>) {
+  const people: Array<{ name: string; phone: string; phone_key: string; gender: string }> = [];
+  for (const item of raw as Array<{ name?: unknown; phone?: unknown; gender?: unknown }>) {
     const name = typeof item?.name === "string" ? item.name.trim().replace(/\s+/g, " ").slice(0, 120) : "";
     const phone = typeof item?.phone === "string" ? item.phone.trim().slice(0, 40) : "";
     if (!name && !phone) continue;
     if (name.length < 2) return NextResponse.json({ error: "Please enter a name for every person." }, { status: 400 });
     if (!isValidPhone(phone)) return NextResponse.json({ error: `Please enter a valid phone number for ${name}.` }, { status: 400 });
-    people.push({ name, phone, phone_key: phoneKey(phone) });
+    const gender = item?.gender === "male" || item?.gender === "female" ? item.gender : "";
+    if (!gender) return NextResponse.json({ error: `Please choose male or female for ${name}.` }, { status: 400 });
+    people.push({ name, phone, phone_key: phoneKey(phone), gender });
   }
   if (people.length === 0) return NextResponse.json({ error: "Please add at least one name and phone number." }, { status: 400 });
 
@@ -41,6 +43,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       empty: "Please add at least one name and phone number.",
       duplicate: `${result.phone ?? "This phone number"} is already on the guest list.`,
       duplicate_in_request: "The same phone number was entered twice.",
+      gender: "Please choose male or female for every person.",
+      ladies_only: "This guest list is for ladies only.",
       per_person: left > 0 ? `You can add ${left} more ${left === 1 ? "name" : "names"} to this list.` : "You have already added the most names allowed for one person.",
       full: left > 0 ? `Only ${left} ${left === 1 ? "spot is" : "spots are"} left.` : "Sorry, this guest list is full.",
     }[result.error] ?? "Please try again.";
