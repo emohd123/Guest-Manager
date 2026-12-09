@@ -50,7 +50,7 @@ test('event mobile sections keep ticket and policy links before gallery and reco
   assert.ok(source.includes('cart.length === 0 ? money(0)'));
 });
 test('the account and ticket screens share the marketplace navigation', () => {
-  const source = fs.readFileSync('mobile/src/screens/NativeMarketplaceScreen.tsx', 'utf8');
+  const source = fs.readFileSync('mobile/src/screens/NativeMarketplaceScreen.tsx', 'utf8').replace(/\r\n/g, '\n');
   assert.ok(source.includes('<MarketplaceDock s={s} rtl={rtl} active="tickets"'));
   assert.ok(source.includes('setScreen(null);\n    setTab(target);'));
   assert.ok(source.includes('function MarketplaceDock('));
