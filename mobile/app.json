@@ -2,7 +2,7 @@
   "expo": {
     "name": "iTicket",
     "slug": "events-hub",
-    "version": "0.3.12",
+    "version": "0.3.13",
     "scheme": "eventshub",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "iticket.info",
-      "versionCode": 15,
+      "versionCode": 16,
       "permissions": [
         "CAMERA",
         "POST_NOTIFICATIONS"
@@ -44,7 +44,7 @@
       "supportUrl": "https://www.iticket.info/contact",
       "privacyPolicyUrl": "https://www.iticket.info/privacy-policy",
       "termsOfServiceUrl": "https://www.iticket.info/terms-of-service",
-      "appVersion": "0.3.12",
+      "appVersion": "0.3.13",
       "eas": {
         "projectId": "7c69d004-775a-4522-afb7-570888702e61"
       }

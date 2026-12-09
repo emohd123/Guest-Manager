@@ -31,6 +31,7 @@ function harness(options = {}) {
     '../ui/typography': { Text: 'Text' }, '@expo/vector-icons/Feather': 'Icon',
     '../api/nativeCustomer': { nativeRequest: async (path, token, init) => { calls.push({ path, token, init }); if (path === '/api/payments/benefit/status') return options.paymentStatus || { enabled: false, stripeEnabled: true, mpgsEnabled: false }; if (path.endsWith('/booking-options')) { if (seating instanceof Error) throw seating; return { hasReservedSeating: seating }; } if (options.order instanceof Error) throw options.order; return options.order || { checkoutUrl: 'https://checkout.stripe.com/c/pay/test' }; } },
     '../config': { getApiBaseUrl: () => 'https://www.iticket.info' }, '../features/customerContext': { useCustomer: () => customer }, '../features/nativeMarketplace': marketplace,
+    '../ui/InAppPaymentSheet': { InAppPaymentSheet: 'PaymentSheet' },
     '../ui/native-kit': { direction: () => ({}), NativeButton: 'Button', useNativeStyles: () => ({ root: {}, content: {}, card: {}, title: {}, body: {}, heading: {}, row: {}, muted: {}, error: {}, header: { borderColor: '#eee' } }) },
   });
   const props = { event: { ...event, ...(options.event || {}) }, locale: options.locale || 'en', saved: false, onSave() {}, onSignIn: () => signedIn.push(true), onTickets() {}, onOpenPage: (url) => pageVisits.push(url), onQuantitiesChange: (value) => { quantities = value; } };
@@ -39,7 +40,8 @@ function harness(options = {}) {
   function button(title) { return elements(tree).find((node) => node.type === 'Button' && (typeof title === 'string' ? node.props.title === title : title.test(node.props.title))); }
   function strings(node) { if (typeof node === 'string' || typeof node === 'number') return String(node); if (!node || typeof node !== 'object') return ''; if (Array.isArray(node)) return node.map(strings).join(' '); return strings(node.props?.children); }
   function pressRadio(label) { const node = elements(tree).find((item) => item.type === 'Pressable' && item.props.accessibilityRole === 'radio' && strings(item).includes(label)); if (!node) throw Error(`No payment option ${label}`); node.props.onPress(); }
-  return { pressRadio, render, button, strings: () => strings(tree), calls, opened, pageVisits, signedIn, setSeating: (value) => { seating = value; }, unmount: () => cleanups.forEach((work) => work?.()) };
+  function sheetUrl() { const sheet = elements(tree).find((node) => node.type === 'PaymentSheet'); return sheet?.props.url ? [sheet.props.url] : []; }
+  return { pressRadio, render, button, strings: () => strings(tree), calls, get opened() { return [...opened, ...sheetUrl()]; }, pageVisits, signedIn, setSeating: (value) => { seating = value; }, unmount: () => cleanups.forEach((work) => work?.()) };
 }
 const flush = () => new Promise(setImmediate);
 async function settled(options) { const app = harness(options); app.render(); await flush(); app.render(); return app; }

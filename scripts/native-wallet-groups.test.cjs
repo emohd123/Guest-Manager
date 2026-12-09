@@ -75,6 +75,7 @@ test('My tickets shows event sliders; tapping an event opens only its tickets, w
     '../ui/TicketWallet': { EventSliders: 'EventSliders', EventTicketsDetail: 'EventTicketsDetail' },
     '../ui/native-kit': { direction: () => ({}), NativeButton: 'Button', NativeField: 'Field', useNativeStyles: () => ({}) },
     '../ui/AccountOverview': { AccountOverview: 'Overview' },
+    '../ui/NativeAuthForm': { NativeAuthForm: 'AuthForm' }, '../features/appAppearance': { useForcedDark() {} },
   });
   let root = output.NativeAccountScreen({ locale: 'en', wallet: true, onOpenPage() {} });
   const sliders = nodes(root).find(node => node.type === 'EventSliders');
@@ -88,7 +89,7 @@ test('My tickets shows event sliders; tapping an event opens only its tickets, w
   assert.equal(openEvent, null);
 });
 
-test('ticket card matches the website: QR payload, status and Open event link', () => {
+test('ticket card matches the website: QR payload and status', () => {
   const React = require('react');
   let enlarged = false;
   const hooks = { ...React, useState: value => typeof value === 'boolean' ? [enlarged, next => { enlarged = next; }] : [value, () => {}], useRef: value => ({ current: value }) };
@@ -100,14 +101,13 @@ test('ticket card matches the website: QR payload, status and Open event link', 
     '../features/walletGroups': exportsObject,
   });
   const ev = { id: 'one', title: 'Gala', slug: 'gala', starts_at: '2099-12-01T18:00:00Z', ends_at: '2099-12-31T00:00:00Z', companies: { slug: 'acme' }, settings: { publicPage: { venueName: 'Hall' } } };
-  const opened = [];
-  const card = ui.ClassicTicketCard({ ticket: { id: 'a', barcode: 'QR-a', status: 'valid', checked_in: false, ticket_types: { name: 'VIP', price: 25000, currency: 'BHD' }, events: ev }, event: ev, expiresAt: ev.ends_at, locale: 'en', onOpenEvent: () => opened.push(ui.walletEventUrl(ev)) });
+  const card = ui.ClassicTicketCard({ ticket: { id: 'a', barcode: 'QR-a', status: 'valid', checked_in: false, ticket_types: { name: 'VIP', price: 25000, currency: 'BHD' }, events: ev }, event: ev, expiresAt: ev.ends_at, locale: 'en' });
   const qr = nodes(card).find(node => node.type === 'QR');
   assert.deepEqual(JSON.parse(qr.props.value), { v: 1, ticket: 'QR-a', expiresAt: ev.ends_at });
   const text = nodes(card).filter(n => n.type === 'Text').map(n => [n.props.children].flat().join('')).join('|');
   assert.match(text, /Available ticket/); assert.match(text, /Gala/); assert.match(text, /Hall/); assert.match(text, /VIP/);
-  nodes(card).filter(n => n.type === 'Pressable').at(-3).props.onPress();
-  assert.deepEqual(opened, ['/e/acme/gala']);
-  const used = ui.ClassicTicketCard({ ticket: { id: 'b', barcode: 'QR-b', status: 'valid', checked_in: true, events: ev }, event: ev, expiresAt: ev.ends_at, locale: 'en', onOpenEvent() {} });
+  assert.equal(ui.walletEventUrl(ev), '/e/acme/gala');
+  assert.ok(!nodes(card).some(n => n.type === 'Text' && [n.props.children].flat().join('') === 'Open event'));
+  const used = ui.ClassicTicketCard({ ticket: { id: 'b', barcode: 'QR-b', status: 'valid', checked_in: true, events: ev }, event: ev, expiresAt: ev.ends_at, locale: 'en' });
   assert.match(nodes(used).filter(n => n.type === 'Text').map(n => [n.props.children].flat().join('')).join('|'), /Used ticket/);
 });
