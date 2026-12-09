@@ -22,6 +22,32 @@ export type EventTicketGroup = {
   tickets: AnyRecord[];
 };
 
+const APP_FLAG_KEY = "iticket-in-app";
+
+/**
+ * True inside the iTicket Android app. The app's WebView tags its user agent
+ * with "iTicketApp/<version>" and exposes window.ReactNativeWebView; older
+ * builds only open the site with ?mobile_app=1 in a plain Android WebView.
+ * The sliders are app-only; the website keeps the list and stacked cards.
+ */
+export function useIsInApp() {
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => {
+    const ua = window.navigator.userAgent;
+    const params = new URLSearchParams(window.location.search);
+    let flagged = false;
+    try {
+      if (params.get("mobile_app") === "1") window.sessionStorage.setItem(APP_FLAG_KEY, "1");
+      flagged = window.sessionStorage.getItem(APP_FLAG_KEY) === "1";
+    } catch {
+      // Storage can be blocked; fall back to the user agent checks.
+    }
+    const bridge = Boolean((window as unknown as { ReactNativeWebView?: unknown }).ReactNativeWebView);
+    setInApp(flagged || bridge || /iTicketApp\//.test(ua) || /; wv\)/.test(ua));
+  }, []);
+  return inApp;
+}
+
 const EVENT_TIME_ZONE = "Asia/Bahrain";
 
 function firstRecord(value: unknown): AnyRecord | null {
@@ -117,6 +143,7 @@ function ticketCount(count: number, tr: Translate) {
 
 export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
   const tr = usePublicCopy();
+  const inApp = useIsInApp();
   const { upcoming, past } = groupTicketsByEvent(tickets);
 
   return (
@@ -124,9 +151,15 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
       <section aria-labelledby="upcoming-events-heading">
         <SectionHeading id="upcoming-events-heading" title={tr("Upcoming events")} count={upcoming.length} />
         {upcoming.length ? (
-          <Slider label={tr("Upcoming events")} itemClassName="w-[78%] max-w-[20rem]">
-            {upcoming.map((group) => <EventSlideCard key={group.key} group={group} />)}
-          </Slider>
+          inApp ? (
+            <Slider label={tr("Upcoming events")} itemClassName="w-[78%] max-w-[20rem]">
+              {upcoming.map((group) => <EventSlideCard key={group.key} group={group} />)}
+            </Slider>
+          ) : (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {upcoming.map((group) => <EventSummaryCard key={group.key} group={group} />)}
+            </div>
+          )
         ) : (
           <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
             <Ticket className="mx-auto h-8 w-8 text-slate-400" />
@@ -141,9 +174,15 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
       {past.length ? (
         <section aria-labelledby="past-events-heading">
           <SectionHeading id="past-events-heading" title={tr("Past events")} count={past.length} />
-          <Slider label={tr("Past events")} itemClassName="w-[78%] max-w-[20rem]">
-            {past.map((group) => <EventSlideCard key={group.key} group={group} />)}
-          </Slider>
+          {inApp ? (
+            <Slider label={tr("Past events")} itemClassName="w-[78%] max-w-[20rem]">
+              {past.map((group) => <EventSlideCard key={group.key} group={group} />)}
+            </Slider>
+          ) : (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {past.map((group) => <EventSummaryCard key={group.key} group={group} />)}
+            </div>
+          )}
         </section>
       ) : null}
     </div>
@@ -332,6 +371,7 @@ export function EventSummaryCard({ group }: { group: EventTicketGroup }) {
 /** Everything for one event: a short heading, then each ticket as a full ticket card. */
 export function EventTicketsDetail({ group }: { group: EventTicketGroup }) {
   const tr = usePublicCopy();
+  const inApp = useIsInApp();
   const { event, tickets } = group;
   const title = event?.title ?? tr("Event");
   const expiresAt = group.endsAt || group.startsAt;
@@ -341,14 +381,14 @@ export function EventTicketsDetail({ group }: { group: EventTicketGroup }) {
       <p className="text-xs font-black uppercase tracking-[.24em] text-cyan-600">{tr("My tickets")}</p>
       <h1 className="mt-1 text-3xl font-black leading-tight tracking-tight text-slate-950 dark:text-white">{title}</h1>
       <p className="mt-1 text-sm font-bold text-slate-500 dark:text-slate-400">{ticketCount(tickets.length, tr)}</p>
-      {tickets.length > 1 ? (
+      {inApp && tickets.length > 1 ? (
         <Slider label={tr("Tickets")} itemClassName="w-[88%] max-w-md" showCounter>
           {tickets.map((ticket) => (
             <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
           ))}
         </Slider>
       ) : (
-        <div className="mt-5">
+        <div className="mt-5 space-y-5">
           {tickets.map((ticket) => (
             <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
           ))}
