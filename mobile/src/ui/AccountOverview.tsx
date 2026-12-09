@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import Constants from "expo-constants";
 import { Text } from "./typography";
@@ -50,6 +50,27 @@ export function AccountOverview(props: Props) {
       props.onRefresh();
     } catch (error) { setProfileMessage(error instanceof Error ? error.message : tr("Unable to save details.", "تعذر حفظ البيانات.")); }
     finally { setSavingProfile(false); }
+  }
+  const [deleting, setDeleting] = useState(false);
+  async function deleteAccount() {
+    setDeleting(true);
+    try {
+      await nativeRequest("/api/mobile/v1/visitor/delete-account", await props.token(), { method: "POST" });
+      Alert.alert(tr("Account deleted", "تم حذف الحساب"), tr("Your iTicket account has been deleted.", "تم حذف حسابك في iTicket."));
+      props.onSignOut();
+    } catch (error) {
+      Alert.alert(tr("Could not delete account", "تعذر حذف الحساب"), error instanceof Error ? error.message : tr("Please try again.", "حاول مرة أخرى."));
+    } finally { setDeleting(false); }
+  }
+  function confirmDeleteAccount() {
+    Alert.alert(
+      tr("Delete account?", "حذف الحساب؟"),
+      tr("This permanently deletes your iTicket account, profile and saved settings. Order records are kept for accounting. This cannot be undone.", "سيتم حذف حسابك في iTicket وملفك الشخصي وإعداداتك نهائيًا. نحتفظ بسجلات الطلبات لأغراض المحاسبة. لا يمكن التراجع عن ذلك."),
+      [
+        { text: tr("Cancel", "إلغاء"), style: "cancel" },
+        { text: tr("Delete", "حذف"), style: "destructive", onPress: () => void deleteAccount() },
+      ],
+    );
   }
   return (
     <ScrollView
@@ -278,6 +299,17 @@ export function AccountOverview(props: Props) {
             }}
           >
             {tr("Log out", "تسجيل الخروج")}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          testID="delete-account"
+          disabled={deleting}
+          onPress={confirmDeleteAccount}
+          style={{ minHeight: 44, alignItems: "center", justifyContent: "center", opacity: deleting ? 0.5 : 1 }}
+        >
+          <Text style={{ color: appearance.dark ? "#FB7185" : "#BE123C", fontWeight: "600", fontSize: 14 }}>
+            {deleting ? tr("Deleting account...", "جارٍ حذف الحساب...") : tr("Delete account", "حذف الحساب")}
           </Text>
         </Pressable>
         <Text style={[s.muted, { textAlign: "center" }]}>
