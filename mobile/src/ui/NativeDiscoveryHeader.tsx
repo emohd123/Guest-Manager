@@ -9,17 +9,24 @@ import { homeCategorySections } from "../features/discoveryFilters";
 import { eventPrice, eventTitle, nativeEventDate, type AppLocale } from "../features/nativeMarketplace";
 import type { DiscoverEvent } from "../types";
 
-const categoryCells: Record<string, number> = {
-  "": 0, concerts: 1, comedy: 2, theatre: 3, sports: 4, nightlife: 5,
-  dining: 6, family: 7, exhibitions: 8, workshops: 9, attractions: 10,
+// Same Unsplash photos as the website's home category circles
+// (CATEGORY_BUBBLE_PHOTO_IDS / CATEGORY_IMAGE_IDS in marketplace-client.tsx).
+const categoryPhotoIds: Record<string, string> = {
+  "": "1459749411175-04bf5292ceea",
+  concerts: "1470229722913-7c0e2dbbafd3",
+  comedy: "1516280440614-37939bbacd81",
+  theatre: "1503095396549-807759245b35",
+  sports: "1574629810360-7efbbe195018",
+  nightlife: "1514525253161-7a46d19cd819",
+  dining: "1517248135467-4c7edcad34c4",
+  family: "1502086223501-7ea6ecd79368",
+  exhibitions: "1531058020387-3be344556be6",
+  attractions: "1513889961551-628c1e5e2ee9",
 };
 
-function CategoryArtwork({ value }: { value: string; selected: boolean }) {
-  const cell = categoryCells[value] ?? 10;
-  // One locally bundled atlas: 4 columns x 3 rows, clipped without tinting.
-  return <View testID="realistic-category-artwork" style={{ width: 40, height: 40, overflow: "hidden" }}>
-    <Image accessible={false} source={require("../../assets/category-realistic-atlas-v1.png")} resizeMode="stretch" style={{ position: "absolute", width: 160, height: 120, left: -(cell % 4) * 40, top: -Math.floor(cell / 4) * 40 }} />
-  </View>;
+function categoryPhoto(value: string) {
+  const id = categoryPhotoIds[value] ?? categoryPhotoIds.concerts;
+  return `https://images.unsplash.com/photo-${id}?w=192&h=192&fit=crop&auto=format&q=75`;
 }
 
 export function NativeDiscoveryHeader({ events, locale, category, day, onCategory, onDay, onOpen }: { events: DiscoverEvent[]; locale: AppLocale; category: string; day: string; onCategory: (value: string) => void; onDay: (value: string) => void; onOpen: (event: DiscoverEvent) => void }) {
@@ -29,7 +36,7 @@ export function NativeDiscoveryHeader({ events, locale, category, day, onCategor
   const [index, setIndex] = useState(0);
   const touching = useRef(false);
   const categoryRail = useRef<ScrollView>(null);
-  const categories = [{ key: "", title: ar ? "الكل" : "All" }, ...homeCategorySections(events, locale)];
+  const categories = [{ key: "", title: ar ? "الكل" : "All" }, ...homeCategorySections(events, locale).filter((item) => item.key !== "workshops")];
   const [calendar, setCalendar] = useState(false);
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   // Horizontal gestures belong to the banner; vertical gestures still scroll
@@ -66,7 +73,7 @@ export function NativeDiscoveryHeader({ events, locale, category, day, onCategor
     </View>
     <ScrollView key={locale} ref={categoryRail} horizontal onContentSizeChange={() => { if (ar) categoryRail.current?.scrollToEnd({ animated: false }); }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: ar ? "row-reverse" : "row", padding: 12, gap: 8 }}>
       {categories.map(({ key: value, title }) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === category }} onPress={() => onCategory(value)} style={{ width: 76, alignItems: "center", gap: 7, paddingVertical: 8 }}>
-        <LinearGradient colors={category === value ? ["#235CF5", "#2563EB"] : dark ? ["#344352", "#344352"] : ["#E5EDF7", "#E5EDF7"]} style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: category === value ? "#67E8F9" : "transparent" }}><View testID="category-icon" style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}><CategoryArtwork value={value} selected={category === value} /></View></LinearGradient>
+        <View style={{ width: 58, height: 58, borderRadius: 29, padding: 2, borderWidth: 3, borderColor: category === value ? "#2563EB" : "transparent" }}><View testID="category-icon" style={{ flex: 1, borderRadius: 999, overflow: "hidden", backgroundColor: dark ? "#344352" : "#E2E8F0" }}><Image accessible={false} source={{ uri: categoryPhoto(value) }} resizeMode="cover" style={{ width: "100%", height: "100%" }} /></View></View>
         <Text numberOfLines={2} style={[s.body, { fontSize: 10, fontWeight: "700", lineHeight: 16, textAlign: "center" }]}>{title}</Text>
       </Pressable>)}
     </ScrollView>
