@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Children, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { CalendarDays, ChevronRight, Download, MapPin, QrCode, Ticket, X } from "lucide-react";
@@ -124,9 +124,9 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
       <section aria-labelledby="upcoming-events-heading">
         <SectionHeading id="upcoming-events-heading" title={tr("Upcoming events")} count={upcoming.length} />
         {upcoming.length ? (
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {upcoming.map((group) => <EventSummaryCard key={group.key} group={group} />)}
-          </div>
+          <Slider label={tr("Upcoming events")} itemClassName="w-[78%] max-w-[20rem]">
+            {upcoming.map((group) => <EventSlideCard key={group.key} group={group} />)}
+          </Slider>
         ) : (
           <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
             <Ticket className="mx-auto h-8 w-8 text-slate-400" />
@@ -141,12 +141,100 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
       {past.length ? (
         <section aria-labelledby="past-events-heading">
           <SectionHeading id="past-events-heading" title={tr("Past events")} count={past.length} />
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {past.map((group) => <EventSummaryCard key={group.key} group={group} />)}
-          </div>
+          <Slider label={tr("Past events")} itemClassName="w-[78%] max-w-[20rem]">
+            {past.map((group) => <EventSlideCard key={group.key} group={group} />)}
+          </Slider>
         </section>
       ) : null}
     </div>
+  );
+}
+
+/** Horizontal, swipeable row with snap points, dots and an optional "1 / 3" counter. */
+function Slider({ children, label, itemClassName, showCounter = false }: { children: React.ReactNode; label: string; itemClassName: string; showCounter?: boolean }) {
+  const items = Children.toArray(children);
+  const railRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+
+  const onScroll = () => {
+    const rail = railRef.current;
+    const first = rail?.firstElementChild as HTMLElement | null;
+    if (!rail || !first) return;
+    const step = first.offsetWidth + 16;
+    setActive(Math.min(items.length - 1, Math.max(0, Math.round(Math.abs(rail.scrollLeft) / step))));
+  };
+
+  const goTo = (index: number) => {
+    const child = railRef.current?.children[index] as HTMLElement | undefined;
+    child?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+  };
+
+  return (
+    <div className="mt-4">
+      {showCounter && items.length > 1 ? (
+        <p className="mb-2 text-end text-sm font-bold text-slate-500 dark:text-slate-400"><span dir="ltr">{active + 1} / {items.length}</span></p>
+      ) : null}
+      <div
+        ref={railRef}
+        onScroll={onScroll}
+        aria-label={label}
+        className="-mx-4 flex snap-x snap-mandatory items-start gap-4 overflow-x-auto scroll-px-4 px-4 pb-3 [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 [&::-webkit-scrollbar]:hidden"
+      >
+        {items.map((item, index) => (
+          <div key={index} className={`shrink-0 snap-start ${itemClassName}`}>{item}</div>
+        ))}
+      </div>
+      {items.length > 1 ? (
+        <div className="mt-2 flex justify-center gap-2">
+          {items.map((_, index) => (
+            <button
+              key={index}
+              type="button"
+              aria-label={`${index + 1} / ${items.length}`}
+              aria-current={index === active}
+              onClick={() => goTo(index)}
+              className={`h-2 rounded-full transition-all ${index === active ? "w-6 bg-slate-950 dark:bg-white" : "w-2 bg-slate-300 dark:bg-slate-700"}`}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Big image card for the My Tickets slider. Tapping it opens that event's tickets. */
+function EventSlideCard({ group }: { group: EventTicketGroup }) {
+  const tr = usePublicCopy();
+  const { event, tickets, isPast } = group;
+  const title = event?.title ?? tr("Event");
+  const info = eventDetails(group, tr.locale);
+
+  return (
+    <Link href={tr.href(eventTicketsHref(group))} className="group block">
+      <div className="relative overflow-hidden rounded-3xl shadow-md shadow-slate-300/50 dark:shadow-none">
+        <EventImage image={info.image} title={title} isPast={isPast} className="aspect-square w-full transition duration-300 group-hover:scale-[1.02]" />
+        <span className={`absolute start-3 top-3 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-black italic text-white shadow ${isPast ? "bg-slate-700" : "bg-gradient-to-r from-cyan-500 to-blue-600"}`}>
+          <Ticket className="h-4 w-4 not-italic" />
+          {ticketCount(tickets.length, tr)}
+        </span>
+        {info.day ? (
+          <span className="absolute end-3 top-3 flex h-14 w-14 flex-col items-center justify-center rounded-2xl bg-white/95 text-slate-950 shadow">
+            <span className="text-xl font-black leading-none">{info.day}</span>
+            <span className="mt-0.5 text-[11px] font-black uppercase text-cyan-700">{info.month}</span>
+          </span>
+        ) : null}
+      </div>
+      <h3 className="mt-3 line-clamp-2 text-xl font-black leading-snug text-slate-950 dark:text-white">{title}</h3>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+        {info.shortDate}
+        {info.timeLabel ? <span dir="ltr"> · {info.timeLabel}</span> : null}
+      </p>
+      <p className="mt-0.5 truncate text-sm text-slate-500 dark:text-slate-400">{info.venue || tr("Bahrain")}</p>
+      <p className={`mt-2 inline-flex items-center gap-1 text-sm font-black ${isPast ? "text-slate-500" : "text-cyan-700 dark:text-cyan-300"}`}>
+        {tr("View tickets")}
+        <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+      </p>
+    </Link>
   );
 }
 
@@ -253,11 +341,19 @@ export function EventTicketsDetail({ group }: { group: EventTicketGroup }) {
       <p className="text-xs font-black uppercase tracking-[.24em] text-cyan-600">{tr("My tickets")}</p>
       <h1 className="mt-1 text-3xl font-black leading-tight tracking-tight text-slate-950 dark:text-white">{title}</h1>
       <p className="mt-1 text-sm font-bold text-slate-500 dark:text-slate-400">{ticketCount(tickets.length, tr)}</p>
-      <div className="mt-6 space-y-5">
-        {tickets.map((ticket) => (
-          <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
-        ))}
-      </div>
+      {tickets.length > 1 ? (
+        <Slider label={tr("Tickets")} itemClassName="w-[88%] max-w-md" showCounter>
+          {tickets.map((ticket) => (
+            <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
+          ))}
+        </Slider>
+      ) : (
+        <div className="mt-5">
+          {tickets.map((ticket) => (
+            <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
