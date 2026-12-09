@@ -1,4 +1,5 @@
 export const publicArabicCopy: Record<string, string> = {
+  "Venue TBA": "سيتم تحديد المكان",
   "This event has ended": "انتهت الفعالية",
   "Your tickets are ready": "تذاكرك جاهزة",
   "It's today! See you there": "الفعالية اليوم! نراك هناك",
