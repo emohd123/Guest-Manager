@@ -31,8 +31,8 @@ export default function TicketsPage() {
   }, [tickets]);
 
   return (
-    <main dir={tr.locale === "ar" ? "rtl" : "ltr"} className="min-h-screen bg-slate-50 px-4 pb-28 pt-24 text-slate-900 dark:bg-slate-950 dark:text-white sm:px-6 sm:pt-28">
-      <div className="mx-auto max-w-3xl">
+    <main dir={tr.locale === "ar" ? "rtl" : "ltr"} className="min-h-screen bg-slate-50 px-4 pb-28 pt-24 text-slate-900 dark:bg-slate-950 dark:text-white sm:px-6 sm:pt-28 lg:px-8">
+      <div className="mx-auto max-w-7xl">
         <Link href={tr.href("/account")} className="inline-flex items-center gap-2 text-sm font-black text-cyan-700 dark:text-cyan-300">
           <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
           {tr("Back to account")}
