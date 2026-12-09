@@ -179,7 +179,7 @@ function money(amount: number, currency: string, ar: boolean) {
 }
 
 /** The original iTicket ticket card: dark header with the event, white body with details and QR. */
-export function ClassicTicketCard({ ticket, event, expiresAt, locale, onOpenEvent }: { ticket: WalletTicket; event: WalletEvent | null; expiresAt: string | null; locale: AppLocale; onOpenEvent: () => void }) {
+export function ClassicTicketCard({ ticket, event, expiresAt, locale }: { ticket: WalletTicket; event: WalletEvent | null; expiresAt: string | null; locale: AppLocale }) {
   const p = usePalette();
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => ar ? arabic : en;
@@ -239,11 +239,6 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale, onOpenEven
         {validUntil ? field(tr("Valid until", "صالحة حتى"), validUntil, true) : null}
       </View>
     </View>
-    <View style={{ borderTopWidth: 1, borderColor: p.border, padding: 16 }}>
-      <Pressable accessibilityRole="button" onPress={onOpenEvent} style={({ pressed }) => ({ height: 44, borderRadius: 999, backgroundColor: p.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.85 : 1 })}>
-        <Text style={{ color: p.dark ? "#020617" : "white", fontWeight: "900", fontSize: 14 }}>{tr("Open event", "فتح الفعالية")}</Text>
-      </Pressable>
-    </View>
     <Modal visible={enlarged} transparent animationType="fade" onRequestClose={() => setEnlarged(false)}>
       <Pressable accessibilityLabel={tr("Close", "إغلاق")} onPress={() => setEnlarged(false)} style={{ flex: 1, backgroundColor: "rgba(2,6,23,0.8)", alignItems: "center", justifyContent: "center", padding: 16 }}>
         <View style={{ width: "100%", maxWidth: 380, borderRadius: 24, backgroundColor: "white", padding: 24, alignItems: "center" }}>
@@ -259,14 +254,14 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale, onOpenEven
 }
 
 /** Everything for one event: a short heading, then its tickets in a ticket slider. */
-export function EventTicketsDetail({ group, locale, offline, onBack, onOpenPage }: { group: WalletEventGroup; locale: AppLocale; offline: boolean; onBack: () => void; onOpenPage: (path: string) => void }) {
+export function EventTicketsDetail({ group, locale, offline, onBack }: { group: WalletEventGroup; locale: AppLocale; offline: boolean; onBack: () => void; onOpenPage: (path: string) => void }) {
   const p = usePalette();
   const ar = locale === "ar";
   const { width } = useWindowDimensions();
   const { event, tickets } = group;
   const expiresAt = event?.ends_at || event?.starts_at || null;
   const align = ar ? "right" as const : "left" as const;
-  const card = (ticket: WalletTicket) => <ClassicTicketCard ticket={ticket} event={first(ticket.events) ?? event} expiresAt={expiresAt} locale={locale} onOpenEvent={() => onOpenPage(walletEventUrl(event))} />;
+  const card = (ticket: WalletTicket) => <ClassicTicketCard ticket={ticket} event={first(ticket.events) ?? event} expiresAt={expiresAt} locale={locale} />;
   return <ScrollView style={{ flex: 1, backgroundColor: p.dark ? "#000000" : "#F8FAFC" }} contentContainerStyle={{ padding: 16, paddingBottom: 96, gap: 16 }}>
     <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 6, minHeight: 44, alignSelf: ar ? "flex-end" : "flex-start" }}>
       <Feather name={ar ? "arrow-right" : "arrow-left"} size={18} color={p.cyan} />

@@ -108,8 +108,8 @@ android {
         manifestPlaceholders = [oauthScheme: 'eventshub']
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 14
-        versionName "0.3.11"
+        versionCode 15
+        versionName "0.3.12"
         // Optional smaller sideload build; the Play release keeps all ABIs.
         if (findProperty('iticketPhoneAbi')) {
             def phoneAbi = findProperty('iticketPhoneAbi').toString()

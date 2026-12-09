@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, ScrollView, View } from "react-native";
 import { Text } from "../ui/typography";
-import { BrandWordmark } from "../ui/BrandWordmark";
 import { customerSummary, NativeApiError, type AccountSummary, type WalletTicket } from "../api/nativeCustomer";
 import { useCustomer } from "../features/customerContext";
 import type { AppLocale } from "../features/nativeMarketplace";
 import { groupWalletTickets, splitWalletGroups } from "../features/walletGroups";
 import { readWallet, storeWallet } from "../storage/nativeWallet";
 import { EventSliders, EventTicketsDetail } from "../ui/TicketWallet";
-import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
+import { direction, NativeButton, useNativeStyles } from "../ui/native-kit";
 import { AccountOverview } from "../ui/AccountOverview";
+import { NativeAuthForm } from "../ui/NativeAuthForm";
+import { useForcedDark } from "../features/appAppearance";
 
 export function NativeAccountScreen({ locale, wallet, onStaff, onOpenPage, onLocale }: { locale: AppLocale; wallet?: boolean; onStaff: () => void; onOpenPage: (path: string) => void; onLocale?: () => void }) {
   const s = useNativeStyles();
@@ -20,6 +21,7 @@ export function NativeAccountScreen({ locale, wallet, onStaff, onOpenPage, onLoc
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [offline, setOffline] = useState(false);
@@ -57,11 +59,12 @@ export function NativeAccountScreen({ locale, wallet, onStaff, onOpenPage, onLoc
   }, [userId, token, signOut]);
   useEffect(() => { activeUser.current = userId; void load(); return () => { activeUser.current = undefined; }; }, [load, userId]);
   async function login() {
-    if (!email.trim() || !password || (signup && !name.trim())) { setError(tr("Complete all fields.", "يرجى ملء جميع الحقول")); return; }
+    if (!email.trim() || !password || (signup && (!name.trim() || !confirmPassword))) { setError(tr("Complete all fields.", "يرجى ملء جميع الحقول")); return; }
+    if (signup && password !== confirmPassword) { setError(tr("The two passwords do not match.", "كلمتا المرور غير متطابقتين")); return; }
     setBusy(true); setError("");
     try {
       const result = await customer.login(email, password, signup ? name.trim() : undefined);
-      setPassword("");
+      setPassword(""); setConfirmPassword("");
       if (result === "verify-email") { setSignup(false); setError(tr("Check your email to confirm your account, then sign in.", "تحقق من بريدك الإلكتروني لتأكيد الحساب، ثم سجل الدخول")); }
     }
     catch (cause) { setError(cause instanceof Error ? cause.message : tr("Sign in failed.", "تعذر تسجيل الدخول")); }
@@ -74,27 +77,26 @@ export function NativeAccountScreen({ locale, wallet, onStaff, onOpenPage, onLoc
     catch (cause) { setError(cause instanceof Error ? cause.message : tr("Sign in failed.", "تعذر تسجيل الدخول")); }
     finally { setBusy(false); }
   }
+  // Sign in / create account always uses the dark look, like the rest of the screen around it.
+  useForcedDark(customer.ready && !customer.session);
   if (!customer.ready) return <ActivityIndicator accessibilityLabel={tr("Loading", "جار التحميل")} />;
   const { upcoming, past } = splitWalletGroups(groupWalletTickets(tickets));
   const selected = customer.session ? [...upcoming, ...past].find((group) => group.key === openEvent) : undefined;
   if (selected) return <EventTicketsDetail group={selected} locale={locale} offline={offline} onBack={() => setOpenEvent(null)} onOpenPage={onOpenPage} />;
   if (customer.session && !wallet) return <AccountOverview locale={locale} name={data?.profile.name || customer.session.name} email={customer.session.email} tickets={tickets.length} data={data} busy={busy} error={error} offline={offline} token={token} onRefresh={() => void load()} onTickets={() => onOpenPage("/account/tickets")} onStaff={onStaff} onOpenPage={onOpenPage} onLocale={onLocale} onSignOut={() => void signOut().catch(cause => setError(String(cause)))} />;
+  if (!customer.session) return <NativeAuthForm
+    locale={locale} signup={signup} busy={busy} error={error}
+    name={name} email={email} password={password} confirmPassword={confirmPassword}
+    onName={setName} onEmail={setEmail} onPassword={setPassword} onConfirmPassword={setConfirmPassword}
+    onSubmit={() => void login()}
+    onSocial={(provider) => void loginSocial(provider)}
+    onToggleMode={() => { setSignup(!signup); setError(""); setConfirmPassword(""); }}
+    onForgot={() => onOpenPage(email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : "/forgot-password")}
+  />;
   return <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     {customer.session ? <Text style={[s.title, direction(locale)]}>{wallet ? tr("My tickets", "تذاكري") : tr("My account", "حسابي")}</Text> : null}
     {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
-    {!customer.session ? <View style={[s.card, { marginTop: 32, padding: 28, borderRadius: 32, gap: 16 }]}>
-      <View style={{ alignItems: "center", paddingVertical: 8 }}><BrandWordmark /></View>
-      <Text style={[s.title, { textAlign: "center" }]}>{signup ? tr("Create an account", "إنشاء حساب") : tr("Open your tickets", "افتح تذاكرك")}</Text>
-      <Text style={[s.body, { textAlign: "center", marginBottom: 12 }]}>{tr("Use the same email you used at checkout to see your orders, QR tickets, favorites, and event updates.", "استخدم البريد الإلكتروني نفسه الذي استخدمته عند الدفع لعرض طلباتك وتذاكر QR والمفضلة وتحديثات الفعاليات.")}</Text>
-      {signup ? <NativeField label={tr("Full name", "الاسم الكامل")} locale={locale} value={name} onChangeText={setName} autoComplete="name" /> : null}
-      <NativeField label={tr("Email", "البريد الإلكتروني")} locale={locale} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-      <NativeField label={tr("Password", "كلمة المرور")} locale={locale} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete={signup ? "new-password" : "current-password"} />
-      <NativeButton title={signup ? tr("Create account", "إنشاء حساب") : tr("Sign in", "تسجيل الدخول")} onPress={() => void login()} busy={busy} />
-      <NativeButton secondary title={tr("Continue with Google", "المتابعة باستخدام Google")} disabled={busy} onPress={() => void loginSocial("google")} />
-      <NativeButton secondary title={tr("Continue with Facebook", "المتابعة باستخدام Facebook")} disabled={busy} onPress={() => void loginSocial("facebook")} />
-      <NativeButton secondary title={signup ? tr("Already have an account? Sign in", "لديك حساب؟ سجل الدخول") : tr("New here? Create an account", "مستخدم جديد؟ أنشئ حساباً")} onPress={() => { setSignup(!signup); setError(""); }} />
-      <NativeButton secondary title={tr("Password help", "المساعدة في كلمة المرور")} onPress={() => onOpenPage("/forgot-password")} />
-    </View> : <>
+    {!customer.session ? null : <>
       {!wallet ? <View style={s.card}><Text style={s.heading}>{data?.profile.name || customer.session.name}</Text><Text style={s.body}>{customer.session.email}</Text><NativeButton secondary title={tr("Staff scanner", "ماسح تذاكر الموظفين")} onPress={onStaff} /><NativeButton secondary title={tr("Sign out", "تسجيل الخروج")} onPress={() => void signOut().catch((cause) => setError(String(cause)))} /></View> : null}
       <NativeButton secondary busy={busy} title={tr("Refresh", "تحديث")} onPress={() => void load()} />
       {offline ? <Text style={s.error}>{tr("Offline copy. Entry is always verified by the event scanner; ticket status may have changed.", "نسخة محفوظة دون اتصال. يتحقق الماسح من صلاحية الدخول وقد تكون حالة التذكرة تغيرت")}</Text> : null}
