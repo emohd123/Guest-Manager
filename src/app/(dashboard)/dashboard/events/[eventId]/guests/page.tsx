@@ -321,6 +321,19 @@ export default function EventGuestsPage({
     {
       accessorKey: "firstName",
       header: "Guest Name",
+      // The toolbar search filters this column; match the full name, email,
+      // phone and ticket code, not just the first name.
+      filterFn: (row, _columnId, filterValue) => {
+        const query = String(filterValue ?? "").trim().toLowerCase();
+        if (!query) return true;
+        const guest = row.original as Guest & { ticket?: { barcode?: string | null } | null };
+        return [
+          `${guest.firstName ?? ""} ${guest.lastName ?? ""}`,
+          guest.email,
+          guest.phone,
+          guest.ticket?.barcode,
+        ].some((value) => (value ?? "").toLowerCase().includes(query));
+      },
       cell: ({ row }) => (
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center font-black italic text-xs text-white/40">

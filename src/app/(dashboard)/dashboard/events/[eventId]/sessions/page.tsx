@@ -2,6 +2,7 @@
 
 import { use, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc/client";
+import { parseDbTimestamp } from "@/lib/timezones";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,7 @@ import { toast } from "sonner";
 
 function toLocalInput(date?: string | null) {
   if (!date) return "";
-  const value = new Date(date);
+  const value = parseDbTimestamp(date);
   const pad = (input: number) => `${input}`.padStart(2, "0");
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
 }
@@ -89,7 +90,7 @@ export default function SessionsPage({ params }: { params: Promise<{ eventId: st
         header: "Time",
         cell: ({ row }: any) => (
           <div className="text-xs">
-            <div>{row.original.startsAt ? new Date(row.original.startsAt).toLocaleString() : "TBD"}</div>
+            <div>{row.original.startsAt ? parseDbTimestamp(row.original.startsAt).toLocaleString() : "TBD"}</div>
             <div className="text-muted-foreground">{row.original.location || "Location TBD"}</div>
           </div>
         ),

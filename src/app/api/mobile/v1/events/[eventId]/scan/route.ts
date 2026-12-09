@@ -73,6 +73,15 @@ export async function POST(
     if (error instanceof Error && error.message === "CHECKIN_APP_V2_DISABLED") {
       return jsonError("Mobile v2 is disabled", 404, "feature_disabled");
     }
+    // A missing/expired/revoked scanner token is an auth problem, not a server
+    // failure: return 401 so the native scanner clears its session and asks
+    // staff to pair again instead of reporting "check the connection".
+    if (
+      error instanceof Error &&
+      (error.message === "Missing bearer token" || error.message === "Invalid authentication token")
+    ) {
+      return jsonError("Scanner session expired. Pair the scanner again.", 401, "unauthorized");
+    }
     const message = error instanceof Error ? error.message : "Unable to process scan";
     console.error("Ticket scan API failed", { requestId, message, stack: error instanceof Error ? error.stack : undefined });
     return jsonError(`Unable to process scan. Reference: ${requestId}`, 500, "scan_failed");

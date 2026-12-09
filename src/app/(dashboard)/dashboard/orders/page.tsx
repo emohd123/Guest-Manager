@@ -39,6 +39,33 @@ export default function OrdersPage() {
     offset: 0,
   });
 
+  // "Export Data" previously had no click handler. Export the orders currently
+  // listed (same search/status filter) as CSV. Totals are stored in hundredths.
+  const exportOrdersCsv = () => {
+    const orders = data?.orders ?? [];
+    if (!orders.length) return;
+    const escape = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const rows = [
+      ["Order Number", "Customer", "Email", "Status", "Total", "Currency", "Created At"],
+      ...orders.map((order) => [
+        order.orderNumber,
+        order.name,
+        order.email,
+        order.status,
+        ((order.total ?? 0) / 100).toFixed(2),
+        order.currency ?? "BHD",
+        order.createdAt ? String(order.createdAt) : "",
+      ]),
+    ];
+    const csv = rows.map((row) => row.map(escape).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `orders-${format(new Date(), "yyyy-MM-dd")}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const totalRevenue = (statsData?.revenue ?? 0) / 100;
   const avgOrderValue = statsData?.totalOrders
     ? totalRevenue / statsData.totalOrders
@@ -84,7 +111,11 @@ export default function OrdersPage() {
             Real-time transaction tracking
           </p>
         </div>
-        <Button className="theme-ghost-surface h-14 px-8 rounded-2xl font-black text-base transition-all hover:-translate-y-1 flex gap-3">
+        <Button
+          onClick={exportOrdersCsv}
+          disabled={!data?.orders?.length}
+          className="theme-ghost-surface h-14 px-8 rounded-2xl font-black text-base transition-all hover:-translate-y-1 flex gap-3"
+        >
           <Download className="h-6 w-6" />
           Export Data
         </Button>

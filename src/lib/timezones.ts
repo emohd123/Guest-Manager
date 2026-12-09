@@ -36,3 +36,19 @@ export const TIMEZONE_OPTIONS = [
     label: "(UTC+00:00) Coordinated Universal Time",
   },
 ] as const;
+
+/**
+ * Supabase returns `timestamp without time zone` columns as strings with no
+ * offset (e.g. "2026-12-30T16:00:00"). The app stores those values in UTC, but
+ * `new Date(value)` parses an offset-less string as the viewer's LOCAL time,
+ * which shifts every displayed time (and every re-saved time) by the viewer's
+ * UTC offset. Always parse database timestamps through this helper.
+ */
+export function parseDbTimestamp(value: string | Date | null | undefined): Date {
+  if (value instanceof Date) return value;
+  if (!value) return new Date(NaN);
+  const trimmed = value.trim();
+  const hasOffset = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(trimmed);
+  const isDateTime = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(trimmed);
+  return new Date(isDateTime && !hasOffset ? `${trimmed.replace(" ", "T")}Z` : trimmed);
+}
