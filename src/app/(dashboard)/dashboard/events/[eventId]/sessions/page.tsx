@@ -308,7 +308,7 @@ function SessionQuestions({ eventId, sessions }: { eventId: string; sessions: Ar
       <CardContent className="space-y-3">
         {isLoading ? <div className="text-sm text-muted-foreground">Loading questions…</div> : questions.length === 0 ? <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">No attendee questions yet.</div> : questions.map((question) => {
           const session = sessions.find((item) => item.id === question.sessionId);
-          return <article key={question.id} className="rounded-xl border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{question.attendeeName}</p><Badge variant="outline">{session?.title ?? "Session"}</Badge></div><p className="mt-2 text-sm">{question.body}</p><p className="mt-3 text-xs text-muted-foreground">{new Date(question.createdAt).toLocaleString()}</p></article>;
+          return <article key={question.id} className="rounded-xl border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{question.attendeeName}</p><Badge variant="outline">{session?.title ?? "Session"}</Badge></div><p className="mt-2 text-sm">{question.body}</p><p className="mt-3 text-xs text-muted-foreground">{parseDbTimestamp(question.createdAt).toLocaleString()}</p></article>;
         })}
       </CardContent>
     </Card>

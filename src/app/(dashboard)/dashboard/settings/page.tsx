@@ -22,7 +22,7 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
-import { TIMEZONE_OPTIONS } from "@/lib/timezones";
+import { TIMEZONE_OPTIONS, parseDbTimestamp } from "@/lib/timezones";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -720,7 +720,7 @@ function AuditLogSettings() {
             </div>
             <div className="text-muted-foreground">{log.event_title ?? (log.entity_type ? `${log.entity_type}${log.entity_id ? ` · ${log.entity_id}` : ""}` : "Dashboard action")}</div>
             <div className="truncate text-xs text-muted-foreground" title={JSON.stringify(log.metadata)}>{JSON.stringify(log.metadata)}</div>
-            <time className="text-right text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString()}</time>
+            <time className="text-right text-xs text-muted-foreground">{parseDbTimestamp(log.created_at).toLocaleString()}</time>
           </div>
         ))}
       </div>

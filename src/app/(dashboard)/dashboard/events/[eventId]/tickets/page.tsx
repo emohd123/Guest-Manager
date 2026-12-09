@@ -2,6 +2,7 @@
 
 import { use } from "react";
 import { trpc } from "@/lib/trpc/client";
+import { formatAmount } from "@/lib/marketplace";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -72,7 +73,7 @@ export default function TicketsPage({ params }: { params: Promise<{ eventId: str
           {row.original.price === 0 || row.original.price === null ? (
             "Free"
           ) : (
-            `$${((row.original.price ?? 0) / 100).toFixed(2)}`
+            formatAmount(row.original.price, (row.original as { currency?: string | null }).currency ?? "BHD")
           )}
         </span>
       ),

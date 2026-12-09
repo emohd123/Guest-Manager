@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
 import {
@@ -272,7 +273,7 @@ export function SpeakerPortalClient() {
                       {data.sessions.find(
                         (session) => session.id === question.sessionId,
                       )?.title ?? tr("Your session")}{" "}
-                      · {new Date(question.createdAt).toLocaleString(tr.locale === "ar" ? "ar-BH" : "en-BH")}
+                      · {parseDbTimestamp(question.createdAt).toLocaleString(tr.locale === "ar" ? "ar-BH" : "en-BH")}
                     </p>
                     <button
                       disabled={updatingQuestion === question.id}
@@ -308,7 +309,7 @@ export function SpeakerPortalClient() {
                   <p className="font-black">{session.title}</p>
                   <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                     {session.startsAt
-                      ? new Date(session.startsAt).toLocaleString()
+                      ? parseDbTimestamp(session.startsAt).toLocaleString()
                       : tr("Time to be confirmed")}
                     {session.location ? ` · ${session.location}` : ""}
                   </p>

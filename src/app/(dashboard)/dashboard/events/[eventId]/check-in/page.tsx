@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { format, formatDistanceToNow } from "date-fns";
@@ -133,7 +134,7 @@ export default function ArrivalsPage({
             <AnimatePresence mode="popLayout">
               {rows.map((row, i) => {
                 const attendee = row.attendeeName || `${row.guestFirstName ?? ""} ${row.guestLastName ?? ""}`.trim() || "Unknown Guest";
-                const when = new Date(row.scannedAt);
+                const when = parseDbTimestamp(row.scannedAt);
                 return (
                   <motion.div 
                     layout

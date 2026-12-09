@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import {
   DollarSign,
   Download,
@@ -21,7 +22,7 @@ import {
 } from "@/components/ui/select";
 
 import { cn } from "@/lib/utils";
-import { formatMoney } from "@/lib/marketplace";
+import { formatAmount, formatMoney } from "@/lib/marketplace";
 import { trpc } from "@/lib/trpc/client";
 import { format } from "date-fns";
 import { motion } from "framer-motion";
@@ -52,7 +53,7 @@ export default function OrdersPage() {
         order.name,
         order.email,
         order.status,
-        ((order.total ?? 0) / 100).toFixed(2),
+        ((order.total ?? 0) / 100).toFixed(3),
         order.currency ?? "BHD",
         order.createdAt ? String(order.createdAt) : "",
       ]),
@@ -66,39 +67,37 @@ export default function OrdersPage() {
     URL.revokeObjectURL(url);
   };
 
-  const totalRevenue = (statsData?.revenue ?? 0) / 100;
+  // Order totals are stored in hundredths and charged in BHD.
+  const totalRevenue = statsData?.revenue ?? 0;
   const avgOrderValue = statsData?.totalOrders
-    ? totalRevenue / statsData.totalOrders
+    ? Math.round(totalRevenue / statsData.totalOrders)
     : 0;
 
+  // Figures are all-time totals of completed orders (no fake trend badges).
   const orderStats = [
     {
       label: "Gross Revenue",
-      value: `$${totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
+      value: formatAmount(totalRevenue, "BHD"),
       icon: DollarSign,
-      trend: "+12.5%",
-      sub: "Last 30 days"
+      sub: "Completed orders, all time"
     },
     {
       label: "Total Orders",
       value: (statsData?.totalOrders ?? 0).toString(),
       icon: ShoppingCart,
-      trend: "+5.2%",
-      sub: "Active orders"
+      sub: "Completed orders"
     },
     {
       label: "Tickets Sold",
       value: (statsData?.ticketsSold ?? 0).toString(),
       icon: Package,
-      trend: "+8.1%",
       sub: "Units sold"
     },
     {
       label: "Avg Order",
-      value: `$${avgOrderValue.toFixed(2)}`,
+      value: formatAmount(avgOrderValue, "BHD"),
       icon: TrendingUp,
-      trend: "-2.4%",
-      sub: "Per customer"
+      sub: "Per completed order"
     },
   ];
 
@@ -136,9 +135,6 @@ export default function OrdersPage() {
                 <div className="p-3 rounded-2xl bg-primary/10 text-primary group-hover:scale-110 transition-transform duration-500">
                   <stat.icon className="h-6 w-6" />
                 </div>
-                <Badge className="rounded-full border-none bg-green-500/20 px-2 py-0.5 font-black text-[10px] text-green-400">
-                  {stat.trend}
-                </Badge>
               </div>
               <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-white/30">{stat.label}</p>
               <h2 className="mb-4 text-3xl font-black text-foreground dark:text-white italic tracking-tight">{stat.value}</h2>
@@ -239,7 +235,7 @@ export default function OrdersPage() {
                         </Badge>
                       </td>
                       <td className="py-3 px-8 text-muted-foreground dark:text-white/40 font-bold uppercase tracking-tighter text-[10px]">
-                        {format(new Date(order.createdAt), "MMM d, HH:mm")}
+                        {format(parseDbTimestamp(order.createdAt), "MMM d, HH:mm")}
                       </td>
                     </tr>
                   ))}

@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import Link from "next/link";
 import { format } from "date-fns";
 import { trpc } from "@/lib/trpc/client";
@@ -165,7 +166,7 @@ export default function ReportsPage() {
                           </Badge>
                         </td>
                         <td className="py-6 px-8 font-bold text-muted-foreground dark:text-white/40 italic">
-                          {format(new Date(event.startsAt), "MMM d, yyyy")}
+                          {format(parseDbTimestamp(event.startsAt), "MMM d, yyyy")}
                         </td>
                         <td className="py-6 px-8">
                           <div className="flex items-center gap-2">

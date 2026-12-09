@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { use, useState, useEffect, useRef, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -795,7 +796,7 @@ export default function DesignSetupPage({
                 onChange={setTicketDesign}
                 eventName={event?.title}
                 venue={undefined}
-                startDate={event?.startsAt ? new Date(event.startsAt).toISOString() : undefined}
+                startDate={event?.startsAt ? parseDbTimestamp(event.startsAt).toISOString() : undefined}
                 visitorCode={(event as { visitorCode?: string })?.visitorCode}
                 appDownloadUrl={process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL ?? "http://localhost:8081"}
               />
@@ -814,7 +815,7 @@ export default function DesignSetupPage({
                 eventName={event?.title}
                 ticketDesign={ticketDesign}
                 venue={undefined}
-                startDate={event?.startsAt ? new Date(event.startsAt).toISOString() : undefined}
+                startDate={event?.startsAt ? parseDbTimestamp(event.startsAt).toISOString() : undefined}
               />
             </motion.div>
           </TabsContent>}

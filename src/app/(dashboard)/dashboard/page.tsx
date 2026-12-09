@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import Link from "next/link";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -375,7 +376,7 @@ export default function DashboardPage() {
                             {event.title}
                           </p>
                           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground/70 dark:text-white/20">
-                            {format(new Date(event.startsAt), "MMM d, yyyy · HH:mm")}
+                            {format(parseDbTimestamp(event.startsAt), "MMM d, yyyy · HH:mm")}
                           </p>
                         </div>
                       </div>
