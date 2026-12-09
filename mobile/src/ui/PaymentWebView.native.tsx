@@ -1,12 +1,8 @@
 import React from "react";
-import { WebView } from "react-native-webview";
+import { WebView, type WebViewProps } from "react-native-webview";
 
-type Props = {
-  source: {uri: string};
-  style?: object;
-  onNavigationStateChange?: (state: {url: string}) => void;
-};
+export type PaymentWebViewProps = WebViewProps;
 
-export function PaymentWebView(props: Props) {
+export function PaymentWebView(props: PaymentWebViewProps) {
   return <WebView {...props} />;
 }

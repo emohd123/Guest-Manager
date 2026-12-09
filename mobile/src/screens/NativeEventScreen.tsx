@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { Image, Linking, Modal, Pressable, ScrollView, Share, View } from "react-native";
 import { Text } from "../ui/typography";
 import Feather from "@expo/vector-icons/Feather";
-import * as WebBrowser from "expo-web-browser";
 import { nativeRequest } from "../api/nativeCustomer";
 import { getApiBaseUrl } from "../config";
 import { useCustomer } from "../features/customerContext";
 import { appPageUrl, checkoutAmounts, eventTitle, nativeEventDate, type AppLocale } from "../features/nativeMarketplace";
 import type { DiscoverEvent } from "../types";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
+import { InAppPaymentSheet, type InAppPaymentOutcome } from "../ui/InAppPaymentSheet";
 
 type PaymentMethod = "card" | "benefit" | "mpgs";
 function plainText(value: string) { return value.replace(/<br\s*\/?\s*>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&"); }
@@ -45,6 +45,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("benefit");
   const [paymentStatus, setPaymentStatus] = useState<{ benefit: boolean; mpgs: boolean; stripe: boolean; loaded: boolean }>({ benefit: false, mpgs: false, stripe: false, loaded: false });
   const [paymentOpened, setPaymentOpened] = useState(false);
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     // Same source the website checkout uses to decide which payment options to offer.
@@ -123,13 +124,24 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
         if (url.protocol !== "https:" || !(trustedPaymentHosts.has(url.hostname) || isSiteCardPage)) throw new Error("Invalid payment destination.");
         // Hosted checkout keeps card data out of the app. A browser return is
         // never treated as payment confirmation; wallet uses server-issued tickets.
+        // BENEFIT and Visa / Mastercard open inside the app (InAppPaymentSheet).
         if (url.hostname === "checkout.stripe.com") await Linking.openURL(url.href);
-        else await WebBrowser.openBrowserAsync(url.href);
+        else setPaymentUrl(url.href);
         setPaymentOpened(true);
       } else if (response.success) { checkoutComplete.current = true; setComplete(true); setQuantities({}); }
       else throw new Error(tr("Unable to start checkout.", "تعذر بدء الدفع"));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Checkout unavailable."); }
     finally { checkoutInFlight.current = false; setBusy(false); }
+  }
+  function onPaymentFinished(outcome: InAppPaymentOutcome | null) {
+    setPaymentUrl(null);
+    setPaymentOpened(false);
+    if (!outcome) { setError(tr("Payment cancelled. Your tickets were not booked.", "تم إلغاء الدفع. لم يتم حجز تذاكرك.")); return; }
+    if (outcome.status === "paid" || outcome.status === "review") {
+      checkoutComplete.current = true; setComplete(true); setQuantities({}); setError("");
+      return;
+    }
+    setError(outcome.message || tr("Payment was not completed. Please try again.", "لم يكتمل الدفع. يرجى المحاولة مرة أخرى."));
   }
   return <ScrollView style={s.root} contentContainerStyle={s.content}>
     {event.coverImageUrl ? <Image source={{ uri: event.coverImageUrl }} style={{ width: "100%", aspectRatio: 2, borderRadius: 14 }} resizeMode="cover" /> : null}
@@ -173,6 +185,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     {event.lineup?.length ? <><Text style={s.heading}>{tr("Lineup", "الفنانون")}</Text>{event.lineup.map((person) => <View key={person.id} style={[s.card, { flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 16 }]}>{person.imageUrl ? <Image source={{ uri: person.imageUrl }} style={{ width: 72, height: 72, borderRadius: 20 }} resizeMode="contain" /> : null}<View style={{ flex: 1 }}><Text style={[s.muted, { color: "#7C3AED", fontWeight: "900" }]}>{person.role}</Text><Text style={s.heading}>{person.name}</Text><Text numberOfLines={2} style={s.body}>{person.bio}</Text></View></View>)}</> : null}
     {relatedEvents.length && onSelectRelated ? <View style={{ gap: 14, borderTopWidth: 1, borderColor: s.header.borderColor, paddingTop: 24 }}><Text style={{ color: "#0891B2", fontWeight: "900", fontSize: 11 }}>{tr("MORE TO EXPLORE", "اكتشف المزيد")}</Text><Text style={s.heading}>{tr("More from this organiser", "المزيد من هذا المنظم")}</Text>{relatedEvents.map((related) => <Pressable key={related.id} accessibilityRole="button" onPress={() => onSelectRelated(related)} style={[s.card, { padding: 0, overflow: "hidden" }]}>{related.coverImageUrl ? <Image source={{ uri: related.coverImageUrl }} style={{ width: "100%", aspectRatio: 1.6 }} /> : null}<View style={{ padding: 16, gap: 6 }}><Text style={{ color: "#0891B2", fontSize: 12 }}>{nativeEventDate(related.startsAt, locale, related.timezone)}</Text><Text style={s.heading}>{eventTitle(related, locale)}</Text></View></Pressable>)}</View> : null}
     <Modal visible={reviewing} animationType="slide" onRequestClose={() => { if (!busy) setReviewing(false); }}>
+      <InAppPaymentSheet url={paymentUrl} siteHost={new URL(getApiBaseUrl()).hostname} locale={locale} onFinish={onPaymentFinished} />
       <ScrollView style={s.root} contentContainerStyle={[s.content, { paddingTop: 16, paddingBottom: 32, gap: 16 }]} keyboardShouldPersistTaps="handled">
         <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}>
           <NativeButton secondary disabled={busy} title={tr("Back to tickets", "العودة إلى التذاكر")} onPress={() => setReviewing(false)} />

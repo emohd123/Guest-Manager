@@ -1,12 +1,13 @@
 import React from "react";
 
-type Props = {
+export type PaymentWebViewProps = {
   source: {uri: string};
   style?: object;
   onNavigationStateChange?: (state: {url: string}) => void;
+  [key: string]: unknown;
 };
 
-export function PaymentWebView({source, style}: Props) {
+export function PaymentWebView({source, style}: PaymentWebViewProps) {
   return React.createElement("iframe", {
     src: source.uri,
     title: "Secure payment",
