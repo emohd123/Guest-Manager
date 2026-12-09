@@ -5,6 +5,7 @@ import { usePublicCopy } from "@/lib/use-public-copy";
 import { use, useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc/client";
 import { format } from "date-fns";
+import { parseDbTimestamp } from "@/lib/timezones";
 import { arSA } from "date-fns/locale";
 import {
   Calendar,
@@ -167,7 +168,9 @@ function getPublicPageSettings(
   const publicPage = settings.publicPage ?? {};
   return {
     enabled: publicPage.enabled !== false,
-    isPaidEvent: publicPage.isPaidEvent ?? hasPaidTickets,
+    // Checkout always charges the ticket type price, so a paid ticket must never
+    // be shown as "Free" just because the design page's FREE EVENT toggle was left on.
+    isPaidEvent: hasPaidTickets || publicPage.isPaidEvent === true,
     heroLabel: localizedValue(
       publicPage.heroLabel,
       locale,
@@ -424,11 +427,11 @@ export default function PublicEventPage({
 
   const handleAddToCalendar = () => {
     const toCalendarDate = (value: string) =>
-      new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+      parseDbTimestamp(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
     const escapeIcs = (value: string) =>
       value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
     const start = toCalendarDate(event.startsAt);
-    const fallbackEnd = new Date(new Date(event.startsAt).getTime() + 2 * 60 * 60 * 1000).toISOString();
+    const fallbackEnd = new Date(parseDbTimestamp(event.startsAt).getTime() + 2 * 60 * 60 * 1000).toISOString();
     const end = toCalendarDate(event.endsAt ?? fallbackEnd);
     const ics = [
       "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//iTicket//Event//EN", "BEGIN:VEVENT",
@@ -478,8 +481,8 @@ export default function PublicEventPage({
   const priceFrom = publicPage.isPaidEvent
     ? formatMoney(lowestPrice, currency, locale)
     : t.freeEvent;
-  const eventDate = format(new Date(event.startsAt), "MMMM d, yyyy", { locale: locale === "ar" ? arSA : undefined });
-  const eventTime = format(new Date(event.startsAt), "h:mm a", { locale: locale === "ar" ? arSA : undefined });
+  const eventDate = format(parseDbTimestamp(event.startsAt), "MMMM d, yyyy", { locale: locale === "ar" ? arSA : undefined });
+  const eventTime = format(parseDbTimestamp(event.startsAt), "h:mm a", { locale: locale === "ar" ? arSA : undefined });
   const venueLabel =
     publicPage.venueName || publicPage.locationText || t.locationFallback;
   const publicMedia = settings.publicPage as
@@ -794,7 +797,7 @@ export default function PublicEventPage({
                         <span className="text-xs font-black uppercase tracking-widest text-zinc-500">
                           {session.startsAt
                             ? format(
-                                new Date(session.startsAt),
+                                parseDbTimestamp(session.startsAt),
                                 "MMM d, h:mm a", { locale: locale === "ar" ? arSA : undefined },
                               )
                             : (locale === "ar" ? "يحدد الوقت لاحقاً" : "Time TBD")}
@@ -821,7 +824,7 @@ export default function PublicEventPage({
                   {organiserEvents?.map((related) => (
                     <Link key={related.id} href={`/e/${companySlug}/${related.slug}`} className="group overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-lg">
                       <div className="aspect-[4/3] bg-zinc-100">{related.coverImageUrl ? <img src={related.coverImageUrl} alt="" className="h-full w-full object-cover transition group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-slate-900 text-white"><Ticket className="h-6 w-6" /></div>}</div>
-                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(new Date(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
+                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(parseDbTimestamp(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
                     </Link>
                   ))}
                 </div>
@@ -838,7 +841,7 @@ export default function PublicEventPage({
                   {categoryEvents.map((related) => (
                     <Link key={related.id} href={`/e/${related.companySlug ?? companySlug}/${related.slug}`} className="group overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-lg">
                       <div className="aspect-[4/3] bg-zinc-100">{related.coverImageUrl ? <img src={related.coverImageUrl} alt="" className="h-full w-full object-cover transition group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-slate-900 text-white"><Ticket className="h-6 w-6" /></div>}</div>
-                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(new Date(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
+                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(parseDbTimestamp(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
                     </Link>
                   ))}
                 </div>

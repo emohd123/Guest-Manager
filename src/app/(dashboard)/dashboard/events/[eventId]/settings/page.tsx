@@ -47,13 +47,13 @@ import {
   Building2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { TIMEZONE_OPTIONS } from "@/lib/timezones";
+import { TIMEZONE_OPTIONS, parseDbTimestamp } from "@/lib/timezones";
 import { eventCategories } from "@/lib/marketplace";
 import { BilingualEventFields } from "@/components/dashboard/bilingual-event-fields";
 import { bilingualEventDetailsSchema, readBilingualEventDetails, type EventDetailKey } from "@/lib/event-details";
 
 function formatDateTimeLocal(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = parseDbTimestamp(dateStr);
   const pad = (n: number) => n.toString().padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

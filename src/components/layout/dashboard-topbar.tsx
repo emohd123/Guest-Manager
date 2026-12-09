@@ -28,7 +28,9 @@ export function DashboardTopbar({
 }: DashboardTopbarProps) {
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean);
-  const eventId = segments[0] === "dashboard" && segments[1] === "events" ? segments[2] : undefined;
+  // Only real event ids (UUIDs) — not static routes like /dashboard/events/new.
+  const eventSegment = segments[0] === "dashboard" && segments[1] === "events" ? segments[2] : undefined;
+  const eventId = eventSegment && /^[0-9a-f-]{36}$/i.test(eventSegment) ? eventSegment : undefined;
   const isEventOverview = Boolean(eventId && segments.length === 3);
   const mounted = useSyncExternalStore(
     () => () => {},

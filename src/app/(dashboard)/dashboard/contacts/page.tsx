@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
@@ -187,7 +188,7 @@ export default function ContactsPage() {
       cell: ({ row }) => (
         <div className="flex flex-col">
           <span className="text-sm font-bold text-foreground">
-            {format(new Date(row.original.createdAt), "MMM d, yyyy")}
+            {format(parseDbTimestamp(row.original.createdAt), "MMM d, yyyy")}
           </span>
           <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/70">Created</span>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
 import { useEffect, useMemo, useState } from "react";
@@ -150,7 +151,7 @@ export function ConferencePortalClient({
       ...new Set(
         sessions.map((item) =>
           item.startsAt
-            ? new Date(item.startsAt).toDateString()
+            ? parseDbTimestamp(item.startsAt).toDateString()
             : "Full programme",
         ),
       ),
@@ -383,7 +384,7 @@ export function ConferencePortalClient({
                       .filter(
                         (item) =>
                           (item.startsAt
-                            ? new Date(item.startsAt).toDateString()
+                            ? parseDbTimestamp(item.startsAt).toDateString()
                             : tr("Full programme")) === day,
                       )
                       .map((session) => (

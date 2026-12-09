@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { useCallback, useMemo, useState } from "react";
 import { ArrowLeft, CalendarDays, Camera, Loader2, QrCode } from "lucide-react";
 import Link from "next/link";
@@ -122,7 +123,7 @@ export default function CompanyScannerPage() {
         </div>
         <div className="mt-10 rounded-3xl border border-white/10 bg-white/[0.06] p-6 sm:p-8">
           <div className="flex items-start gap-4"><span className="rounded-2xl bg-cyan-300/15 p-3 text-cyan-200"><Camera className="h-7 w-7" /></span><div><h1 className="text-3xl font-black">Scan event tickets</h1><p className="mt-2 text-sm leading-6 text-white/65">Choose an event assigned to this company, then scan tickets at the door. Other companies’ events are never shown.</p></div></div>
-          {events.length === 0 ? <p className="mt-8 rounded-2xl bg-white/5 p-5 text-sm text-white/70">No assigned events are available for scanning.</p> : <div className="mt-8 grid gap-3">{events.map((event) => <button key={event.id} type="button" onClick={() => openScanner(event.id)} className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-left transition hover:border-cyan-300/60 hover:bg-cyan-300/10"><span><span className="block font-bold">{event.title}</span><span className="mt-1 flex items-center gap-2 text-xs text-white/60"><CalendarDays className="h-3.5 w-3.5" />{new Date(event.startsAt).toLocaleString()}</span></span><QrCode className="h-5 w-5 text-cyan-200" /></button>)}</div>}
+          {events.length === 0 ? <p className="mt-8 rounded-2xl bg-white/5 p-5 text-sm text-white/70">No assigned events are available for scanning.</p> : <div className="mt-8 grid gap-3">{events.map((event) => <button key={event.id} type="button" onClick={() => openScanner(event.id)} className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-left transition hover:border-cyan-300/60 hover:bg-cyan-300/10"><span><span className="block font-bold">{event.title}</span><span className="mt-1 flex items-center gap-2 text-xs text-white/60"><CalendarDays className="h-3.5 w-3.5" />{parseDbTimestamp(event.startsAt).toLocaleString()}</span></span><QrCode className="h-5 w-5 text-cyan-200" /></button>)}</div>}
         </div>
       </div>
       {selectedEvent ? <QRScannerModal open={scannerOpen} onClose={() => { setScannerOpen(false); setEventId(null); }} onScan={handleScan} /> : null}

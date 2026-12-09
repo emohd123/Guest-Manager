@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
@@ -139,9 +140,9 @@ export default function EventsPage() {
       header: "Schedule",
       cell: ({ row }) => (
         <div className="flex flex-col">
-          <span className="text-sm font-bold text-foreground">{format(new Date(row.original.startsAt), "EEE, MMM d, yyyy")}</span>
+          <span className="text-sm font-bold text-foreground">{format(parseDbTimestamp(row.original.startsAt), "EEE, MMM d, yyyy")}</span>
           <span className="text-xs font-medium text-muted-foreground">
-            {format(new Date(row.original.startsAt), "h:mm a")}
+            {format(parseDbTimestamp(row.original.startsAt), "h:mm a")}
           </span>
         </div>
       ),

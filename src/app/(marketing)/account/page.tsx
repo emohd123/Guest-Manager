@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
 import { useEffect, useMemo, useState } from "react";
@@ -364,7 +365,7 @@ export function TicketRow({ ticket }: { ticket: Record<string, any> }) {
           {event?.starts_at ? (
             <p className="mt-2 flex items-center gap-2 text-sm text-slate-600">
               <CalendarDays className="h-4 w-4" />
-              {format(new Date(event.starts_at), "EEE, MMM d - h:mm a")}
+              {format(parseDbTimestamp(event.starts_at), "EEE, MMM d - h:mm a")}
             </p>
           ) : null}
           <div className="mt-4 grid grid-cols-2 gap-3 text-sm">

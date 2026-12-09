@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { useState, use } from "react";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,7 @@ export default function ImportsPage({ params }: { params: Promise<{ eventId: str
       cell: ({ row }: any) => (
         <div className="flex items-center gap-2 text-muted-foreground">
           <Calendar className="h-3 w-3" />
-          <span className="text-sm">{format(new Date(row.original.createdAt), "MMM d, h:mm a")}</span>
+          <span className="text-sm">{format(parseDbTimestamp(row.original.createdAt), "MMM d, h:mm a")}</span>
         </div>
       )
     },
