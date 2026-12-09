@@ -3,6 +3,8 @@ import * as ExpoCrypto from "expo-crypto";
 import { createClient } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
+import { Platform } from "react-native";
+import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from "@react-native-google-signin/google-signin";
 import { secureGet, secureSet, secureDelete } from "../storage/secureStorage";
 import type { VisitorSession } from "../types";
 
@@ -27,17 +29,75 @@ function ensureSecurePkce() {
   };
   Object.defineProperty(globalThis, "crypto", { configurable: true, value: secureCrypto });
 }
-export async function socialLogin(provider: "google" | "facebook"): Promise<VisitorSession> {
-  ensureSecurePkce();
-  const extra = Constants.expoConfig?.extra as { appVariant?: string; supabaseUrl?: string; supabasePublishableKey?: string } | undefined;
+// The Google OAuth web client configured on the Supabase project's Google provider.
+// Native sign-in requests an ID token for this audience, which Supabase verifies.
+const DEFAULT_GOOGLE_WEB_CLIENT_ID = "117605366538-p70j6d82lauual41q6fj23g3u0vt76d5.apps.googleusercontent.com";
+type SignInExtra = { appVariant?: string; supabaseUrl?: string; supabasePublishableKey?: string; googleWebClientId?: string };
+
+function supabaseConfig() {
+  const extra = Constants.expoConfig?.extra as SignInExtra | undefined;
   if (!extra?.supabaseUrl || !extra.supabasePublishableKey) throw new Error("Sign-in is not configured in this app build.");
   const endpoint = new URL(extra.supabaseUrl);
   const allowedHosts = ["zworeyksseoicmpthycv.supabase.co", "qrjnbfvmjryzwlujiekt.supabase.co"];
   if (endpoint.protocol !== "https:" || !allowedHosts.includes(endpoint.hostname) || endpoint.port || endpoint.username || endpoint.password || endpoint.pathname !== "/" || endpoint.search || endpoint.hash) throw new Error("Invalid sign-in configuration.");
   if (!extra.supabasePublishableKey.startsWith("sb_publishable_")) throw new Error("Invalid sign-in configuration.");
+  return { extra, url: extra.supabaseUrl, key: extra.supabasePublishableKey };
+}
+function toVisitorSession(session: { access_token: string; refresh_token: string; expires_at?: number }, user: { id: string; email?: string; user_metadata?: Record<string, any> }): VisitorSession {
+  const email = user.email as string;
+  return { token: session.access_token, refreshToken: session.refresh_token, expiresAt: session.expires_at, userId: user.id, email, name: user.user_metadata?.name || user.user_metadata?.full_name || email.split("@")[0] };
+}
+
+/**
+ * Android's own Google account sheet, which names the app ("to continue to iTicket")
+ * instead of the Supabase address. Returns null when native sign-in is unavailable
+ * (no Play services, or the app's signing key is not registered with Google yet),
+ * so the caller can fall back to the browser flow.
+ */
+async function nativeGoogleLogin(): Promise<VisitorSession | "cancelled" | null> {
+  if (Platform.OS !== "android") return null;
+  const { extra, url, key } = supabaseConfig();
+  try {
+    GoogleSignin.configure({ webClientId: extra.googleWebClientId || DEFAULT_GOOGLE_WEB_CLIENT_ID, offlineAccess: false });
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: false });
+    const response = await GoogleSignin.signIn();
+    if (!isSuccessResponse(response)) return "cancelled";
+    const idToken = response.data.idToken;
+    if (!idToken) return null;
+    const client = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
+    const { data, error } = await client.auth.signInWithIdToken({ provider: "google", token: idToken });
+    if (error || !data.session || !data.user?.email) throw new Error(error?.message || "Unable to complete sign-in.");
+    return toVisitorSession(data.session, data.user);
+  } catch (cause) {
+    if (isErrorWithCode(cause)) {
+      if (cause.code === statusCodes.SIGN_IN_CANCELLED) return "cancelled";
+      if (cause.code === statusCodes.IN_PROGRESS) throw new Error("Sign-in is already in progress.");
+      // PLAY_SERVICES_NOT_AVAILABLE, DEVELOPER_ERROR (key not registered) and similar: use the browser.
+      return null;
+    }
+    // Supabase rejected the token: report it rather than silently switching flows.
+    throw cause instanceof Error ? cause : new Error("Unable to complete sign-in.");
+  } finally {
+    // The app keeps its own session; don't leave Google remembering a default account.
+    await GoogleSignin.signOut().catch(() => undefined);
+  }
+}
+
+export async function socialLogin(provider: "google" | "facebook"): Promise<VisitorSession> {
+  if (provider === "google") {
+    const native = await nativeGoogleLogin();
+    if (native === "cancelled") throw new Error("Sign-in was cancelled.");
+    if (native) return native;
+  }
+  return browserLogin(provider);
+}
+
+async function browserLogin(provider: "google" | "facebook"): Promise<VisitorSession> {
+  ensureSecurePkce();
+  const { extra } = supabaseConfig();
   const scheme = extra.appVariant === "nativeTest" ? "iticket-test" : "eventshub";
   const redirect = `${scheme}://auth`;
-  const client = createClient(extra.supabaseUrl, extra.supabasePublishableKey, { auth: { flowType: "pkce", detectSessionInUrl: false, autoRefreshToken: false, persistSession: true, storageKey: "iticket-oauth", storage: { getItem: secureGet, setItem: secureSet, removeItem: secureDelete } } });
+  const client = createClient(extra.supabaseUrl as string, extra.supabasePublishableKey as string, { auth: { flowType: "pkce", detectSessionInUrl: false, autoRefreshToken: false, persistSession: true, storageKey: "iticket-oauth", storage: { getItem: secureGet, setItem: secureSet, removeItem: secureDelete } } });
   const started = await client.auth.signInWithOAuth({ provider, options: { redirectTo: redirect, skipBrowserRedirect: true } });
   if (started.error || !started.data.url) throw new Error(started.error?.message || "Unable to start sign-in.");
   const result = await WebBrowser.openAuthSessionAsync(started.data.url, redirect);
@@ -50,5 +110,5 @@ export async function socialLogin(provider: "google" | "facebook"): Promise<Visi
   if (error || !data.session || !data.user?.email) throw new Error(error?.message || "Unable to complete sign-in.");
   // The app keeps its own securely stored session; avoid a second persistent copy.
   await secureDelete("iticket-oauth");
-  return { token: data.session.access_token, refreshToken: data.session.refresh_token, expiresAt: data.session.expires_at, userId: data.user.id, email: data.user.email, name: data.user.user_metadata?.name || data.user.user_metadata?.full_name || data.user.email.split("@")[0] };
+  return toVisitorSession(data.session, data.user);
 }

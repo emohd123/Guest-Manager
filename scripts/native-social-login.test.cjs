@@ -4,11 +4,12 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-async function signIn({ provider = 'google', callbackUrl, config = { url: 'https://zworeyksseoicmpthycv.supabase.co', publishableKey: 'sb_publishable_test' }, resultType = 'success' } = {}) {
-  const calls = { oauth: [], exchange: [], deleted: [], stored: [] };
+async function signIn({ provider = 'google', callbackUrl, config = { url: 'https://zworeyksseoicmpthycv.supabase.co', publishableKey: 'sb_publishable_test' }, resultType = 'success', platform = 'ios', google = {} } = {}) {
+  const calls = { oauth: [], exchange: [], deleted: [], stored: [], idTokens: [], googleConfig: [] };
   const output = {};
   const client = { auth: {
     signInWithOAuth: async options => { calls.oauth.push(options); return { data: { url: 'https://auth.example/authorize' }, error: null }; },
+    signInWithIdToken: async options => { calls.idTokens.push(options); return google.idTokenError ? { data: {}, error: { message: google.idTokenError } } : { data: { session: { access_token: 'native-access', refresh_token: 'native-refresh', expires_at: 456 }, user: { id: 'u2', email: 'g@example.com', user_metadata: { name: 'Google User' } } }, error: null }; },
     exchangeCodeForSession: async code => { calls.exchange.push(code); return { data: { session: { access_token: 'access', refresh_token: 'refresh', expires_at: 123 }, user: { id: 'u1', email: 'user@example.com', user_metadata: { full_name: 'Test User' } } }, error: null }; },
   } };
   const modules = {
@@ -17,6 +18,18 @@ async function signIn({ provider = 'google', callbackUrl, config = { url: 'https
     '@supabase/supabase-js': { createClient: (...args) => { calls.clientArgs = args; return client; } },
     'expo-constants': { __esModule: true, default: { expoConfig: { extra: { appVariant: 'nativeTest', supabaseUrl: config.url, supabasePublishableKey: config.publishableKey } } } },
     'expo-web-browser': { maybeCompleteAuthSession() {}, openAuthSessionAsync: async (_url, redirect) => ({ type: resultType, url: callbackUrl || `${redirect}?code=auth-code` }) },
+    'react-native': { Platform: { OS: platform } },
+    '@react-native-google-signin/google-signin': {
+      statusCodes: { SIGN_IN_CANCELLED: '12501', IN_PROGRESS: 'ASYNC_OP_IN_PROGRESS', PLAY_SERVICES_NOT_AVAILABLE: 'PLAY_SERVICES_NOT_AVAILABLE' },
+      isErrorWithCode: error => Boolean(error && typeof error.code === 'string'),
+      isSuccessResponse: response => response.type === 'success',
+      GoogleSignin: {
+        configure: options => calls.googleConfig.push(options),
+        hasPlayServices: async () => { if (google.noPlayServices) throw Object.assign(new Error('no play'), { code: 'PLAY_SERVICES_NOT_AVAILABLE' }); return true; },
+        signIn: async () => { if (google.errorCode) throw Object.assign(new Error('google'), { code: google.errorCode }); return google.cancelled ? { type: 'cancelled', data: null } : { type: 'success', data: { idToken: 'google-id-token' } }; },
+        signOut: async () => {},
+      },
+    },
     '../storage/secureStorage': { secureGet: async () => null, secureSet: async (key, value) => calls.stored.push([key, value]), secureDelete: async key => calls.deleted.push(key) },
   };
   const source = fs.readFileSync('mobile/src/features/socialLogin.ts', 'utf8');
@@ -65,3 +78,29 @@ test('social sign-in rejects unexpected callback origins and cancellation', asyn
 test('social sign-in rejects callbacks without an authorization code', async () => {
   await assert.rejects(() => signIn({ callbackUrl: 'iticket-test://auth?error=access_denied' }), /not completed/);
 });
+
+test('Android Google sign-in uses the native Google sheet and Supabase ID-token sign-in', async () => {
+  const { result, calls } = await signIn({ provider: 'google', platform: 'android' });
+  assert.equal(calls.googleConfig[0].webClientId, '117605366538-p70j6d82lauual41q6fj23g3u0vt76d5.apps.googleusercontent.com');
+  assert.equal(JSON.stringify(calls.idTokens), JSON.stringify([{ provider: 'google', token: 'google-id-token' }]));
+  assert.equal(calls.oauth.length, 0);
+  assert.equal(result.token, 'native-access'); assert.equal(result.email, 'g@example.com'); assert.equal(result.name, 'Google User');
+});
+test('cancelling the native Google sheet does not open the browser', async () => {
+  await assert.rejects(signIn({ provider: 'google', platform: 'android', google: { cancelled: true } }), /cancelled/);
+  await assert.rejects(signIn({ provider: 'google', platform: 'android', google: { errorCode: '12501' } }), /cancelled/);
+});
+test('unregistered app key (DEVELOPER_ERROR) or missing Play services falls back to the browser flow', async () => {
+  for (const google of [{ errorCode: 'DEVELOPER_ERROR' }, { noPlayServices: true }]) {
+    const { result, calls } = await signIn({ provider: 'google', platform: 'android', google });
+    assert.equal(calls.oauth.length, 1); assert.equal(calls.idTokens.length, 0); assert.equal(result.token, 'access');
+  }
+});
+test('a token Supabase rejects is reported, not silently retried in the browser', async () => {
+  await assert.rejects(signIn({ provider: 'google', platform: 'android', google: { idTokenError: 'Unacceptable audience' } }), /Unacceptable audience/);
+});
+test('Facebook keeps the browser flow on Android', async () => {
+  const { calls } = await signIn({ provider: 'facebook', platform: 'android' });
+  assert.equal(calls.oauth.length, 1); assert.equal(calls.googleConfig.length, 0);
+});
+
