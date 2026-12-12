@@ -67,9 +67,7 @@
       ]
     ],
     "owner": "iticket-transfer",
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.0.1",
     "updates": {
       "url": "https://u.expo.dev/7c69d004-775a-4522-afb7-570888702e61",
       "checkAutomatically": "ON_LOAD",
