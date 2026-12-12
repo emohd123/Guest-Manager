@@ -41,6 +41,12 @@
       "android": {
         "buildType": "app-bundle"
       }
+    },
+    "ios-store": {
+      "extends": "production",
+      "ios": {
+        "credentialsSource": "local"
+      }
     }
   },
   "submit": {
