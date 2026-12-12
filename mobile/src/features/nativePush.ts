@@ -64,3 +64,36 @@ export function useNativePushNavigation(onOpen: (url: string) => void) {
     return () => { active = false; listener.remove(); };
   }, []);
 }
+
+export type PushPreferences = { enabled: boolean; newEvents: boolean };
+export async function readPushPreferences(): Promise<PushPreferences> {
+  try {
+    const value = JSON.parse((await secureGet(PREFS)) || "null");
+    return { enabled: value?.enabled === true, newEvents: value?.newEvents === true };
+  } catch {
+    return { enabled: false, newEvents: false };
+  }
+}
+
+const ASKED = "iticket.push.asked.v1";
+/** True once the app has shown its own "turn on notifications?" question on this phone. */
+export async function pushQuestionAsked() {
+  return (await secureGet(ASKED)) === "1";
+}
+export async function markPushQuestionAsked() {
+  await secureSet(ASKED, "1");
+}
+
+/**
+ * Re-registers this phone quietly when notifications are already on, so the
+ * server keeps a fresh token (sends skip phones not seen for 90 days) and links
+ * the phone to the signed-in account. Never shows a permission dialog.
+ */
+export async function refreshNativePush(accountToken?: string) {
+  if (!isPushConfigured()) return;
+  const prefs = await readPushPreferences();
+  if (!prefs.enabled) return;
+  const permission = await Notifications.getPermissionsAsync();
+  if (permission.status !== "granted") return;
+  await connectNativePush(accountToken, undefined, prefs.newEvents);
+}

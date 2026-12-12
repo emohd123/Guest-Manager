@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import Constants from "expo-constants";
@@ -7,6 +7,8 @@ import { NativeButton, NativeField, direction, useNativeStyles } from "./native-
 import { nativeRequest } from "../api/nativeCustomer";
 import { hasOrganizerAccess } from "../features/organizerAccess";
 import { useAppAppearance } from "../features/appAppearance";
+import { connectNativePush, disconnectNativePush, readPushPreferences } from "../features/nativePush";
+import { isPushConfigured } from "../config";
 import type { AccountSummary } from "../api/nativeCustomer";
 import type { AppLocale } from "../features/nativeMarketplace";
 
@@ -178,6 +180,7 @@ export function AccountOverview(props: Props) {
           value={appearance.dark ? tr("Dark", "داكن") : tr("Light", "فاتح")}
           onPress={appearance.toggle}
         />
+        <NotificationRows locale={props.locale} token={props.token} />
         <AccountRow
           locale={props.locale}
           icon="map-pin"
@@ -391,5 +394,56 @@ function AccountRow({
     </Pressable>
   ) : (
     <View style={style}>{content}</View>
+  );
+}
+
+/** On/off switches for push notifications on this phone. */
+function NotificationRows({ locale, token }: { locale: AppLocale; token: () => Promise<string> }) {
+  const s = useNativeStyles();
+  const ar = locale === "ar";
+  const tr = (en: string, arabic: string) => (ar ? arabic : en);
+  const [enabled, setEnabled] = useState(false);
+  const [newEvents, setNewEvents] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    void readPushPreferences().then((prefs) => { if (active) { setEnabled(prefs.enabled); setNewEvents(prefs.newEvents); } }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  if (!isPushConfigured()) return null;
+  async function save(nextEnabled: boolean, nextNewEvents: boolean) {
+    if (busy) return;
+    setBusy(true); setMessage("");
+    try {
+      if (nextEnabled) await connectNativePush(await token().catch(() => undefined), undefined, nextNewEvents);
+      else await disconnectNativePush();
+      setEnabled(nextEnabled); setNewEvents(nextNewEvents);
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : tr("Please try again.", "يرجى المحاولة مرة أخرى."));
+    } finally { setBusy(false); }
+  }
+  const on = tr("On", "مفعّل");
+  const off = tr("Off", "متوقف");
+  return (
+    <>
+      <AccountRow
+        locale={locale}
+        icon={enabled ? "bell" : "bell-off"}
+        label={busy ? tr("Updating…", "جار التحديث…") : tr("Notifications", "الإشعارات")}
+        value={enabled ? on : off}
+        onPress={busy ? undefined : () => void save(!enabled, enabled ? newEvents : true)}
+      />
+      {enabled ? (
+        <AccountRow
+          locale={locale}
+          icon="star"
+          label={tr("New event alerts", "تنبيهات الفعاليات الجديدة")}
+          value={newEvents ? on : off}
+          onPress={busy ? undefined : () => void save(true, !newEvents)}
+        />
+      ) : null}
+      {message ? <Text accessibilityRole="alert" style={[s.error, direction(locale)]}>{message}</Text> : null}
+    </>
   );
 }

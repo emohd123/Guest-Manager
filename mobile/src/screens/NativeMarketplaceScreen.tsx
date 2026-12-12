@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, Image, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, FlatList, Image, Pressable, StyleSheet, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { NativePolicyScreen } from "./NativePolicyScreen";
 import { NativeOrganizerScreen } from "./NativeOrganizerScreen";
@@ -21,7 +21,8 @@ import { NativeConferenceScreen } from "./NativeConferenceScreen";
 import { NativeStaffScreen } from "./NativeStaffScreen";
 import { NativeEventScreen } from "./NativeEventScreen";
 import { useCustomer } from "../features/customerContext";
-import { useNativePushNavigation } from "../features/nativePush";
+import { connectNativePush, markPushQuestionAsked, pushQuestionAsked, readPushPreferences, refreshNativePush, useNativePushNavigation } from "../features/nativePush";
+import { isPushConfigured } from "../config";
 import { useAppAppearance } from "../features/appAppearance";
 
 const SAVED_KEY = "iticket_public_favourites_v1";
@@ -56,6 +57,36 @@ export function NativeMarketplaceScreen() {
   const mounted = useRef(true);
   const requestId = useRef(0);
   const c = copy[locale];
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  // Keep this phone's notification registration fresh and linked to the signed-in account.
+  const pushUserId = customer.session?.userId;
+  useEffect(() => {
+    void (async () => {
+      try { await refreshNativePush(pushUserId ? await customer.token() : undefined); } catch { /* Retried on next open. */ }
+    })();
+  }, [pushUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ask once per phone, a few seconds after the app opens, whether to turn notifications on.
+  useEffect(() => {
+    if (!isPushConfigured()) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void (async () => {
+        if (!active || await pushQuestionAsked() || (await readPushPreferences()).enabled) return;
+        await markPushQuestionAsked();
+        const ar = localeRef.current === "ar";
+        Alert.alert(
+          ar ? "تفعيل الإشعارات؟" : "Turn on notifications?",
+          ar ? "احصل على تنبيهات بالفعاليات الجديدة وأي تغييرات على تذاكرك." : "Get alerts about new events and any changes to your tickets.",
+          [
+            { text: ar ? "ليس الآن" : "Not now", style: "cancel" },
+            { text: ar ? "تفعيل" : "Turn on", onPress: () => { void (async () => { try { await connectNativePush(customer.session ? await customer.token() : undefined, undefined, true); } catch { /* Can be turned on later in Account > Settings. */ } })(); } },
+          ],
+        );
+      })().catch(() => undefined);
+    }, 4000);
+    return () => { active = false; clearTimeout(timer); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useNativePushNavigation((url) => {
     const target = new URL(url);
     if (target.pathname.startsWith("/private-event/")) setScreen("conference");
