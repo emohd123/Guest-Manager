@@ -4,22 +4,57 @@
 import { parseDbTimestamp } from "@/lib/timezones";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart } from "lucide-react";
+import { Download, Loader2, ShoppingCart } from "lucide-react";
+import { toast } from "sonner";
 
-import { use } from "react";
+import { use, useState } from "react";
 import { format } from "date-fns";
 import { trpc } from "@/lib/trpc/client";
 import { formatAmount } from "@/lib/marketplace";
+
+const PAYMENT_LABELS: Record<string, string> = {
+  benefit: "BENEFIT debit",
+  mpgs: "Visa / Mastercard",
+  card: "Card",
+  free: "Free",
+};
 
 export default function OrdersPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params);
 
   const { data, isLoading } = trpc.orders.list.useQuery({
     eventId,
-    limit: 50,
+    limit: 200,
   });
 
   const orders = data?.orders ?? [];
+  const utils = trpc.useUtils();
+  const [downloading, setDownloading] = useState(false);
+
+  // Orders can't be created by hand here yet, so the header offers a download instead.
+  async function downloadOrders() {
+    setDownloading(true);
+    try {
+      const payload = await utils.reports.exportOrdersCsv.fetch({ eventId });
+      const blob = new Blob(["\uFEFF", payload.csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = payload.filename;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Download failed");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  const downloadButton = (
+    <Button variant="outline" className="gap-2" onClick={() => void downloadOrders()} disabled={downloading}>
+      {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download orders
+    </Button>
+  );
 
   const columns = [
     {
@@ -41,6 +76,11 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
       cell: ({ row }: any) => <span>{formatAmount(row.original.total, row.original.currency ?? "BHD")}</span>
     },
     {
+      accessorKey: "paymentMethod",
+      header: "Paid with",
+      cell: ({ row }: any) => <span>{PAYMENT_LABELS[row.original.paymentMethod as string] ?? (row.original.total > 0 ? row.original.paymentMethod ?? "Other" : "Free")}</span>
+    },
+    {
       accessorKey: "status",
       header: "Status",
       cell: ({ row }: any) => <span className="capitalize">{row.original.status}</span>
@@ -53,11 +93,8 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold">Orders</h1>
-            <p className="text-muted-foreground">Manage ticket purchases and manual orders.</p>
+            <p className="text-muted-foreground">Ticket purchases for this event.</p>
           </div>
-          <Button className="gap-2">
-            <Plus className="h-4 w-4" /> New Order
-          </Button>
         </div>
 
         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-12 text-center">
@@ -66,9 +103,8 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
           </div>
           <h3 className="mt-4 text-lg font-semibold">No orders yet</h3>
           <p className="mt-2 text-sm text-muted-foreground max-w-sm">
-            When attendees purchase tickets online or you manually create orders, they will appear here.
+            When attendees buy tickets online, their orders will appear here.
           </p>
-          <Button className="mt-6">Create Manual Order</Button>
         </div>
       </div>
     );
@@ -80,12 +116,11 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
         <div>
           <h1 className="text-2xl font-bold">Orders</h1>
           <p className="text-muted-foreground">
-            {orders.length} order{orders.length !== 1 ? "s" : ""}
+            {(data?.total ?? orders.length)} order{(data?.total ?? orders.length) !== 1 ? "s" : ""}
+            {(data?.total ?? 0) > orders.length ? ` · showing the latest ${orders.length}, download for all` : ""}
           </p>
         </div>
-        <Button className="gap-2">
-          <Plus className="h-4 w-4" /> New Order
-        </Button>
+        {downloadButton}
       </div>
 
       <DataTable

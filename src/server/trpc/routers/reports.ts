@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { router, protectedProcedure } from "../index";
+import { buildXlsx } from "@/server/xlsx";
+import { bahrainTime, eventReportSheets, loadEventReport, moneyValue } from "@/server/reports/event-report";
 
 type GuestRow = {
   id: string;
@@ -47,7 +49,9 @@ type DeviceRow = {
 };
 
 function csvEscape(value: unknown) {
-  const text = String(value ?? "");
+  let text = String(value ?? "");
+  // Stop spreadsheet apps from running buyer-typed text as a formula.
+  if (/^[=+@\t\r]/.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 }
 
@@ -260,6 +264,62 @@ export const reportsRouter = router({
         filename: `attendee-roster-${input.eventId}.csv`,
         contentType: "text/csv",
         csv: toCsv(["Guest Name", "Current State", "Allocation", "Confirmation"], rows),
+      };
+    }),
+
+  /** Headline numbers and breakdowns for the event report page. */
+  eventSummary: protectedProcedure
+    .input(z.object({ eventId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const report = await loadEventReport(ctx.supabase, ctx.companyId!, input.eventId);
+      return {
+        event: report.event,
+        summary: report.summary,
+        byTicketType: report.byTicketType,
+        byPaymentMethod: report.byPaymentMethod,
+        salesByDay: report.salesByDay,
+      };
+    }),
+
+  /** One Excel file with every sheet: summary, ticket types, payments, daily sales, orders, tickets, guests and check-ins. */
+  exportFullReport: protectedProcedure
+    .input(z.object({ eventId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const report = await loadEventReport(ctx.supabase, ctx.companyId!, input.eventId);
+      const safeTitle = report.event.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || "event";
+      return {
+        filename: `${safeTitle}-full-report.xlsx`,
+        contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        base64: buildXlsx(eventReportSheets(report)).toString("base64"),
+      };
+    }),
+
+  exportOrdersCsv: protectedProcedure
+    .input(z.object({ eventId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const report = await loadEventReport(ctx.supabase, ctx.companyId!, input.eventId);
+      const m = (value: number) => moneyValue(value, report.summary.currency);
+      return {
+        filename: `orders-${input.eventId}.csv`,
+        contentType: "text/csv",
+        csv: toCsv(
+          ["Order #", "Ordered (Bahrain)", "Paid (Bahrain)", "Status", "Buyer", "Email", "Tickets", "Qty", "Subtotal", "Discount", "Fees", "Total", "Currency", "Payment method", "Payment reference"],
+          report.orders.map((row) => [row.orderNumber, bahrainTime(row.createdAt), bahrainTime(row.completedAt), row.status, row.buyer, row.email, row.tickets, row.quantity, m(row.subtotal), m(row.discount), m(row.fees), m(row.total), row.currency, row.paymentMethod, row.paymentReference]),
+        ),
+      };
+    }),
+
+  exportTicketsCsv: protectedProcedure
+    .input(z.object({ eventId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const report = await loadEventReport(ctx.supabase, ctx.companyId!, input.eventId);
+      return {
+        filename: `tickets-${input.eventId}.csv`,
+        contentType: "text/csv",
+        csv: toCsv(
+          ["Ticket code", "Ticket type", "Attendee", "Email", "Order #", "Status", "Checked in", "Checked in at", "Issued at"],
+          report.tickets.map((row) => [row.barcode, row.ticketType, row.attendee, row.email, row.orderNumber, row.status, row.checkedIn ? "Yes" : "No", bahrainTime(row.checkedInAt), bahrainTime(row.issuedAt)]),
+        ),
       };
     }),
 });

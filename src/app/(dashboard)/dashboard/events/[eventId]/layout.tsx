@@ -27,6 +27,7 @@ export default function EventDashboardLayout({
       `/dashboard/events/${eventId}/guests`,
       `/dashboard/events/${eventId}/check-in`,
       `/dashboard/events/${eventId}/reports`,
+      `/dashboard/events/${eventId}/orders`,
     ];
     if (!allowed.some((route) => pathname === route || pathname.startsWith(route + "/"))) {
       router.replace(`/dashboard/events/${eventId}`);
