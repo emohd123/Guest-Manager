@@ -4,9 +4,9 @@ import { clearCustomer, loadCustomer, storeCustomer } from "../storage/customerS
 import { clearWallet } from "../storage/nativeWallet";
 import type { VisitorSession } from "../types";
 import { disconnectNativePush } from "./nativePush";
-import { socialLogin } from "./socialLogin";
+import { socialLogin, type SocialProvider } from "./socialLogin";
 
-type Customer = { session: VisitorSession | null; ready: boolean; login: (email: string, password: string, name?: string) => Promise<"signed-in" | "verify-email">; loginSocial: (provider: "google" | "facebook") => Promise<void>; signOut: () => Promise<void>; token: () => Promise<string> };
+type Customer = { session: VisitorSession | null; ready: boolean; login: (email: string, password: string, name?: string) => Promise<"signed-in" | "verify-email">; loginSocial: (provider: SocialProvider) => Promise<void>; signOut: () => Promise<void>; token: () => Promise<string> };
 const Context = createContext<Customer | null>(null);
 export function CustomerProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<VisitorSession | null>(null);
@@ -51,7 +51,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
     setSession(next);
     return "signed-in" as const;
   }
-  async function loginSocial(provider: "google" | "facebook") {
+  async function loginSocial(provider: SocialProvider) {
     const stamp = generation.current;
     const next = await socialLogin(provider);
     if (stamp !== generation.current) throw new Error("Session changed.");

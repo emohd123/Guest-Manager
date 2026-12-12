@@ -3,6 +3,7 @@ import { ActivityIndicator, BackHandler, ScrollView, View } from "react-native";
 import { Text } from "../ui/typography";
 import { customerSummary, NativeApiError, type AccountSummary, type WalletTicket } from "../api/nativeCustomer";
 import { useCustomer } from "../features/customerContext";
+import type { SocialProvider } from "../features/socialLogin";
 import type { AppLocale } from "../features/nativeMarketplace";
 import { groupWalletTickets, splitWalletGroups } from "../features/walletGroups";
 import { readWallet, storeWallet } from "../storage/nativeWallet";
@@ -70,7 +71,7 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
     catch (cause) { setError(cause instanceof Error ? cause.message : tr("Sign in failed.", "تعذر تسجيل الدخول")); }
     finally { setBusy(false); }
   }
-  async function loginSocial(provider: "google" | "facebook") {
+  async function loginSocial(provider: SocialProvider) {
     if (busy) return;
     setBusy(true); setError("");
     try { await customer.loginSocial(provider); }
