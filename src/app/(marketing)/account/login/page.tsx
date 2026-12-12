@@ -136,6 +136,16 @@ function BuyerLoginPageContent() {
       return;
     }
 
+    if (provider === "google") {
+      // Google sign-in through iTicket's own address, so Google's screen names
+      // iticket.info instead of the Supabase project address.
+      const start = new URL("/auth/google/start", window.location.origin);
+      start.searchParams.set("redirectTo", postLoginRedirect);
+      start.searchParams.set("locale", tr.locale);
+      window.location.assign(start.toString());
+      return;
+    }
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
