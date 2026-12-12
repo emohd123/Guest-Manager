@@ -27,6 +27,7 @@ const footerLinks = {
     { name: "Terms of Service", href: "/terms-of-service" },
     { name: "Refund Policy", href: "/refund-policy" },
     { name: "Cookie Policy", href: "/privacy-policy#cookies" },
+    { name: "Delete Account", href: "/delete-account" },
   ],
 };
 
@@ -37,7 +38,7 @@ export function MarketingFooter() {
     "Browse Events": "تصفح الفعاليات", "My Tickets": "تذاكري", "Buyer Login": "تسجيل دخول العملاء", "Our Services": "خدماتنا",
     "Corporate Events": "فعاليات الشركات", Exhibitions: "المعارض", "Ticketing Services": "خدمات التذاكر", Staffing: "توفير طواقم العمل",
     "About iTicket": "عن iTicket", "OneStone Network": "شبكة ون ستون", "Contact Us": "تواصل معنا",
-    "Privacy Policy": "سياسة الخصوصية", "Terms of Service": "الشروط والأحكام", "Refund Policy": "سياسة الاسترداد", "Cookie Policy": "سياسة ملفات تعريف الارتباط",
+    "Privacy Policy": "سياسة الخصوصية", "Terms of Service": "الشروط والأحكام", "Refund Policy": "سياسة الاسترداد", "Cookie Policy": "سياسة ملفات تعريف الارتباط", "Delete Account": "حذف الحساب",
   };
   const href = (path: string) => {
     if (!path.startsWith("/")) return path;
