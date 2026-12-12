@@ -31,6 +31,9 @@ export const metadata: Metadata = {
     shortcut: "/icon.svg",
     apple: "/icon.svg",
   },
+  verification: {
+    google: "u6OCoR8DLZUevl4H2kSCW7NM4NAMegH14tza8slHfto",
+  },
 };
 
 /** Light UI + a light browser chrome colour, so mobile browsers don't
