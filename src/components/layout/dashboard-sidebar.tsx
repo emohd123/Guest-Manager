@@ -25,6 +25,7 @@ import {
   Megaphone,
   Paintbrush,
   Tag,
+  Bell,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -65,6 +66,11 @@ const navigation = [
     label: "Reports",
     href: "/dashboard/reports",
     icon: BarChart3,
+  },
+  {
+    label: "App notifications",
+    href: "/dashboard/notifications",
+    icon: Bell,
   },
 ];
 
