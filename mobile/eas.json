@@ -60,7 +60,9 @@
       "android": {
         "track": "production"
       },
-      "ios": {}
+      "ios": {
+        "ascAppId": "6846468591"
+      }
     }
   }
 }
