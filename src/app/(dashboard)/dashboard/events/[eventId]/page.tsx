@@ -5,7 +5,7 @@ import Link from "next/link";
 import { trpc } from "@/lib/trpc/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ExternalLink, ExternalLinkIcon, Plus, Zap, Users, Ticket, Activity, TrendingUp } from "lucide-react";
+import { ExternalLink, ExternalLinkIcon, FileSpreadsheet, Plus, Zap, Users, Ticket, Activity, TrendingUp } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -117,6 +117,15 @@ export default function EventOverviewPage({
                   : "Public Page Disabled"} <ExternalLink className="h-4 w-4" />
             </Button>
           )}
+          <Button
+            asChild
+            variant={readOnly ? "default" : "outline"}
+            className={cn("h-14 px-6 rounded-2xl font-black uppercase tracking-widest text-[10px] flex gap-3", readOnly ? "bg-primary text-white" : "theme-ghost-surface")}
+          >
+            <Link href={`/dashboard/events/${event.id}/reports`}>
+              <FileSpreadsheet className="h-4 w-4" /> Report &amp; downloads
+            </Link>
+          </Button>
           {!readOnly && (
           <Button
             asChild

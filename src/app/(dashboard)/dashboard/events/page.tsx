@@ -1,5 +1,7 @@
 "use client";
 
+import { formatAmount } from "@/lib/marketplace";
+
 import { parseDbTimestamp } from "@/lib/timezones";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MoreHorizontal, Eye, Edit, Trash2, Copy, CalendarDays, Archive } from "lucide-react";
+import { Plus, MoreHorizontal, Eye, Edit, Trash2, Copy, CalendarDays, Archive, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
@@ -57,6 +59,7 @@ export default function EventsPage() {
   const [statusFilter, setStatusFilter] = useState<EventStatus | "all">("all");
   const { data: access } = trpc.settings.getAccess.useQuery();
   const readOnly = access?.readOnly === true;
+  const { data: clientStats } = trpc.events.stats.useQuery(undefined, { enabled: readOnly });
 
   const { data, isLoading, refetch } = trpc.events.list.useQuery(
     statusFilter !== "all"
@@ -232,8 +235,21 @@ export default function EventsPage() {
     },
   ];
 
-  const visibleColumns = readOnly
-    ? columns.filter((column) => column.id !== "select" && column.id !== "actions")
+  const visibleColumns: ColumnDef<Event>[] = readOnly
+    ? [
+        ...columns.filter((column) => column.id !== "select" && column.id !== "actions"),
+        {
+          id: "report",
+          header: "",
+          cell: ({ row }) => (
+            <Link href={`/dashboard/events/${row.original.id}/reports`}>
+              <Button variant="outline" size="sm" className="gap-2 rounded-xl font-bold">
+                <BarChart3 className="h-4 w-4" /> Report
+              </Button>
+            </Link>
+          ),
+        },
+      ]
     : columns;
 
   // Conferences are managed from the dedicated Private Conferences workspace.
@@ -250,10 +266,11 @@ export default function EventsPage() {
           <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-primary/10 mb-6 group">
             <CalendarDays className="h-12 w-12 text-primary group-hover:scale-110 transition-transform duration-500" />
           </div>
-          <h1 className="mb-4 text-3xl font-black italic tracking-tight text-foreground">Create Magic</h1>
+          <h1 className="mb-4 text-3xl font-black italic tracking-tight text-foreground">{readOnly ? "No events yet" : "Create Magic"}</h1>
           <p className="mb-10 text-lg leading-relaxed text-muted-foreground">
-            Get started by creating your first event. You can set up check-ins,
-            guest lists, and vibrant ticketing experiences.
+            {readOnly
+              ? "When iTicket links an event to your company, it will show up here with its sales, guests and reports."
+              : "Get started by creating your first event. You can set up check-ins, guest lists, and vibrant ticketing experiences."}
           </p>
           {!readOnly && (
             <Link href="/dashboard/events/new">
@@ -285,6 +302,25 @@ export default function EventsPage() {
         </Link>
         )}
       </div>
+
+      {readOnly && clientStats && "revenue" in clientStats ? (
+        <div className="grid gap-4 px-2 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { label: "Your events", value: clientStats.total.toLocaleString() },
+            { label: "Tickets sold", value: clientStats.ticketsSold.toLocaleString() },
+            { label: "Total revenue", value: formatAmount(clientStats.revenue, clientStats.currency) },
+            { label: "Guests checked in", value: `${clientStats.totalCheckIns.toLocaleString()} of ${clientStats.totalGuests.toLocaleString()}` },
+          ].map((tile) => (
+            <div key={tile.label} className="theme-panel p-5">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{tile.label}</p>
+              <p className="mt-2 text-2xl font-black text-foreground">{tile.value}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {readOnly ? (
+        <p className="px-2 text-sm text-muted-foreground">Open an event to see its full report, orders and guest list, and to download everything as Excel.</p>
+      ) : null}
 
       <DataTable
         columns={visibleColumns}

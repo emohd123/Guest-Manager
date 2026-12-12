@@ -117,6 +117,9 @@ export default function EventGuestsPage({
     eventId,
   });
   const { data: event } = trpc.events.get.useQuery({ id: eventId });
+  const { data: access } = trpc.settings.getAccess.useQuery();
+  // Client accounts can look and download, but not add, edit or check in guests.
+  const readOnly = access?.readOnly === true;
 
   const deleteGuest = trpc.guests.delete.useMutation({
     onSuccess: () => {
@@ -579,6 +582,7 @@ export default function EventGuestsPage({
           >
             <Download className="h-4 w-4" /> Export CSV
           </Button>
+          {!readOnly && (<>
           <Button
             variant="outline"
             className="h-12 px-6 rounded-2xl bg-white/5 border-white/10 text-white group hover:border-primary/50 transition-all font-black italic uppercase tracking-widest text-[10px] flex gap-3"
@@ -596,6 +600,7 @@ export default function EventGuestsPage({
           >
             <Plus className="h-5 w-5" /> Add Guest
           </Button>
+          </>)}
         </div>
       </div>
 
@@ -689,7 +694,7 @@ export default function EventGuestsPage({
         transition={{ delay: 0.2 }}
       >
         <DataTable
-          columns={columns}
+          columns={readOnly ? columns.filter((column) => column.id !== "select" && column.id !== "quick_actions") : columns}
           data={guests}
           searchKey="firstName"
           searchPlaceholder="Search guest list..."
@@ -699,7 +704,7 @@ export default function EventGuestsPage({
           onExport={handleExportCSV}
           toolbar={
             <div className="flex flex-wrap gap-3 items-center">
-              {Object.keys(rowSelection).length > 0 && (
+              {!readOnly && Object.keys(rowSelection).length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -750,14 +755,14 @@ export default function EventGuestsPage({
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              <Button
+              {!readOnly && <Button
                 type="button"
                 variant="outline"
                 onClick={selectAllVisible}
                 className="h-12 rounded-2xl border-white/10 bg-white/5 px-4 text-[10px] font-black uppercase tracking-widest text-white hover:bg-white/10"
               >
                 Select all visible
-              </Button>
+              </Button>}
               {Object.keys(rowSelection).length > 0 ? (
                 <Button
                   type="button"
