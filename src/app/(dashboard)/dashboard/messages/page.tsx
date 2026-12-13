@@ -93,7 +93,7 @@ export default function MessagesPage() {
       <div className="flex flex-col md:flex-row items-baseline justify-between gap-4 mb-8">
         <motion.div initial={{ x: -20, opacity: 0 }} animate={{ x: 0, opacity: 1 }}>
           <h1 className="text-4xl font-black text-white italic tracking-tighter uppercase leading-none">Messages</h1>
-          <p className="text-white/40 font-bold uppercase tracking-[0.2em] text-[10px] mt-2 italic flex items-center gap-2">
+          <p className="text-muted-foreground dark:text-white/40 font-bold uppercase tracking-[0.2em] text-[10px] mt-2 italic flex items-center gap-2">
              <Activity className="h-3 w-3 text-primary animate-pulse" />
              {unreadCount > 0 ? `${unreadCount} UNREAD MESSAGES` : "NO UNREAD MESSAGES"}
           </p>
@@ -105,23 +105,23 @@ export default function MessagesPage() {
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-sm rounded-[40px] bg-white/5 border border-white/10 flex flex-col overflow-hidden backdrop-blur-xl"
+          className="w-full max-w-sm rounded-[40px] bg-muted/40 dark:bg-white/5 border border-border dark:border-white/10 flex flex-col overflow-hidden backdrop-blur-xl"
         >
-          <div className="p-6 border-b border-white/5 bg-white/2 flex items-center justify-between">
-             <span className="text-[10px] font-black uppercase tracking-widest text-white/30 italic">Incoming Frequency</span>
-             <Search className="h-4 w-4 text-white/20 hover:text-white cursor-pointer transition-colors" />
+          <div className="p-6 border-b border-border dark:border-white/5 bg-muted/40 dark:bg-white/2 flex items-center justify-between">
+             <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-white/30 italic">Incoming Frequency</span>
+             <Search className="h-4 w-4 text-muted-foreground dark:text-white/20 hover:text-white cursor-pointer transition-colors" />
           </div>
 
           <div className="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-1">
             {loading ? (
               <div className="p-20 text-center space-y-4">
                  <Activity className="h-6 w-6 text-primary mx-auto animate-spin" />
-                 <p className="text-[9px] font-black text-white/10 uppercase tracking-widest">Scanning...</p>
+                 <p className="text-[9px] font-black text-muted-foreground dark:text-white/10 uppercase tracking-widest">Scanning...</p>
               </div>
             ) : messages.length === 0 ? (
               <div className="p-20 text-center space-y-4">
-                 <Target className="h-8 w-8 text-white/5 mx-auto" />
-                 <p className="text-[9px] font-black text-white/10 uppercase tracking-widest">No Messages</p>
+                 <Target className="h-8 w-8 text-muted-foreground dark:text-white/5 mx-auto" />
+                 <p className="text-[9px] font-black text-muted-foreground dark:text-white/10 uppercase tracking-widest">No Messages</p>
               </div>
             ) : (
               messages.map((msg) => (
@@ -132,7 +132,7 @@ export default function MessagesPage() {
                     "w-full text-left p-6 rounded-[24px] transition-all relative group flex flex-col gap-3 border border-transparent",
                     selected?.id === msg.id 
                       ? "bg-primary/10 border-primary/20" 
-                      : "hover:bg-white/5 hover:border-white/5"
+                      : "hover:bg-muted dark:hover:bg-white/5 hover:border-border dark:hover:border-white/5"
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -148,12 +148,12 @@ export default function MessagesPage() {
                           {msg.guestName || msg.guestEmail}
                         </p>
                       </div>
-                      <p className="text-[9px] font-bold text-white/20 uppercase tracking-[0.15em] mt-1 italic">{msg.guestEmail}</p>
+                      <p className="text-[9px] font-bold text-muted-foreground dark:text-white/20 uppercase tracking-[0.15em] mt-1 italic">{msg.guestEmail}</p>
                     </div>
-                    <span className="text-[10px] font-black text-white/10 tracking-tighter uppercase italic">{formatDate(msg.createdAt)}</span>
+                    <span className="text-[10px] font-black text-muted-foreground dark:text-white/10 tracking-tighter uppercase italic">{formatDate(msg.createdAt)}</span>
                   </div>
                   
-                  <p className="text-[10px] font-bold text-white/40 leading-relaxed uppercase tracking-widest line-clamp-2">
+                  <p className="text-[10px] font-bold text-muted-foreground dark:text-white/40 leading-relaxed uppercase tracking-widest line-clamp-2">
                      {msg.subject && <span className="text-primary/60">{msg.subject}: </span>}
                      {msg.body}
                   </p>
@@ -165,7 +165,7 @@ export default function MessagesPage() {
                         <Badge className="bg-primary/10 text-primary border-none rounded-full px-3 py-0.5 font-black text-[8px] uppercase tracking-widest italic">PENDING</Badge>
                      )}
                      {msg.eventName && (
-                        <span className="text-[8px] font-black text-white/10 uppercase tracking-widest flex items-center gap-1">
+                        <span className="text-[8px] font-black text-muted-foreground dark:text-white/10 uppercase tracking-widest flex items-center gap-1">
                            <Hash className="h-2 w-2" /> {msg.eventName}
                         </span>
                      )}
@@ -177,7 +177,7 @@ export default function MessagesPage() {
         </motion.div>
 
         {/* Signal Detail (Right) */}
-        <div className="flex-1 flex flex-col min-h-0 bg-white/3 border border-white/5 rounded-[40px] overflow-hidden backdrop-blur-sm">
+        <div className="flex-1 flex flex-col min-h-0 bg-muted/40 dark:bg-white/3 border border-border dark:border-white/5 rounded-[40px] overflow-hidden backdrop-blur-sm">
           <AnimatePresence mode="wait">
             {selected ? (
               <motion.div 
@@ -188,7 +188,7 @@ export default function MessagesPage() {
                 className="flex flex-col h-full"
               >
                 {/* User Detail Header */}
-                <div className="p-10 border-b border-white/5 bg-white/2 flex items-center justify-between">
+                <div className="p-10 border-b border-border dark:border-white/5 bg-muted/40 dark:bg-white/2 flex items-center justify-between">
                   <div className="flex items-center gap-6">
                     <div className="h-16 w-16 rounded-[28px] bg-primary/10 border border-primary/20 flex items-center justify-center font-black italic text-xl text-primary shadow-2xl shadow-primary/10">
                        {(selected.guestName || selected.guestEmail).charAt(0).toUpperCase()}
@@ -196,11 +196,11 @@ export default function MessagesPage() {
                     <div className="space-y-1">
                       <h2 className="text-3xl font-black text-white italic tracking-tighter uppercase leading-none">{selected.guestName || "ANON_UNIT"}</h2>
                       <div className="flex items-center gap-4">
-                        <span className="text-[10px] font-bold text-white/20 uppercase tracking-widest italic flex items-center gap-2">
+                        <span className="text-[10px] font-bold text-muted-foreground dark:text-white/20 uppercase tracking-widest italic flex items-center gap-2">
                            <Mail className="h-3 w-3" /> {selected.guestEmail}
                         </span>
                         {selected.eventName && (
-                          <span className="text-[10px] font-bold text-white/20 uppercase tracking-widest italic flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-muted-foreground dark:text-white/20 uppercase tracking-widest italic flex items-center gap-2">
                              <Target className="h-3 w-3" /> {selected.eventName}
                           </span>
                         )}
@@ -208,22 +208,22 @@ export default function MessagesPage() {
                     </div>
                   </div>
                   <div className="text-right">
-                     <p className="text-[10px] font-black text-white/40 uppercase tracking-widest mb-1 italic">Interception Time</p>
+                     <p className="text-[10px] font-black text-muted-foreground dark:text-white/40 uppercase tracking-widest mb-1 italic">Interception Time</p>
                      <p className="text-lg font-black text-white italic tracking-tight">{formatDate(selected.createdAt)}</p>
                   </div>
                 </div>
 
                 {/* Body Area */}
                 <div className="flex-1 overflow-y-auto custom-scrollbar p-10 space-y-8">
-                   <div className="p-10 rounded-[40px] bg-white/5 border border-white/10 relative group">
-                      <p className="text-[10px] font-black text-white/20 uppercase tracking-[0.3em] mb-6 italic flex items-center gap-2">
+                   <div className="p-10 rounded-[40px] bg-muted/40 dark:bg-white/5 border border-border dark:border-white/10 relative group">
+                      <p className="text-[10px] font-black text-muted-foreground dark:text-white/20 uppercase tracking-[0.3em] mb-6 italic flex items-center gap-2">
                          <Zap className="h-3 w-3 text-primary animate-pulse" />
                          Message
                       </p>
                       {selected.subject && (
                         <h3 className="text-xl font-black text-white italic tracking-tighter uppercase mb-4 leading-none">{selected.subject}</h3>
                       )}
-                      <p className="text-sm font-bold text-white/60 tracking-widest leading-relaxed uppercase">
+                      <p className="text-sm font-bold text-muted-foreground dark:text-white/60 tracking-widest leading-relaxed uppercase">
                          {selected.body}
                       </p>
                       <div className="absolute top-6 right-6 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -248,10 +248,10 @@ export default function MessagesPage() {
                 </div>
 
                 {/* Reply Interface */}
-                <div className="p-10 bg-white/2 border-t border-white/5">
+                <div className="p-10 bg-muted/40 dark:bg-white/2 border-t border-border dark:border-white/5">
                    <div className="relative group">
                       <div className="absolute -inset-0.5 bg-linear-to-r from-primary/20 to-transparent rounded-[32px] blur-xs group-focus-within:opacity-100 opacity-0 transition-opacity" />
-                      <div className="relative bg-slate-950/50 rounded-[32px] border border-white/10 p-2 flex gap-4 items-end">
+                      <div className="relative bg-slate-950/50 rounded-[32px] border border-border dark:border-white/10 p-2 flex gap-4 items-end">
                         <textarea
                           className="flex-1 bg-transparent border-none focus:ring-0 text-[10px] font-black text-white italic uppercase tracking-[0.2em] placeholder:text-white/10 min-h-[140px] p-8 custom-scrollbar resize-none"
                           placeholder="Write your reply..."
@@ -275,12 +275,12 @@ export default function MessagesPage() {
               </motion.div>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center space-y-8 p-20">
-                <div className="h-24 w-24 rounded-[40px] bg-white/2 border border-white/5 flex items-center justify-center text-white/5">
+                <div className="h-24 w-24 rounded-[40px] bg-muted/40 dark:bg-white/2 border border-border dark:border-white/5 flex items-center justify-center text-muted-foreground dark:text-white/5">
                    <MessageSquare className="h-12 w-12" />
                 </div>
                 <div className="text-center space-y-2">
-                   <h3 className="text-2xl font-black text-white/10 italic uppercase tracking-tighter">No Message Selected</h3>
-                   <p className="text-[10px] font-bold text-white/5 uppercase tracking-[0.3em] italic">Choose a message from the inbox to read or reply</p>
+                   <h3 className="text-2xl font-black text-muted-foreground dark:text-white/10 italic uppercase tracking-tighter">No Message Selected</h3>
+                   <p className="text-[10px] font-bold text-muted-foreground dark:text-white/5 uppercase tracking-[0.3em] italic">Choose a message from the inbox to read or reply</p>
                 </div>
               </div>
             )}

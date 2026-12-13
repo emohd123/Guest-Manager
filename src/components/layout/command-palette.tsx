@@ -18,7 +18,6 @@ import {
   CheckCircle,
   Settings,
   BarChart3,
-  Mail,
   ShoppingCart,
   Plus,
   Search,
@@ -103,10 +102,6 @@ export function CommandPalette() {
           <CommandItem onSelect={() => navigate("/dashboard/orders")}>
             <ShoppingCart className="mr-2 h-4 w-4" />
             Orders
-          </CommandItem>
-          <CommandItem onSelect={() => navigate("/dashboard/communications")}>
-            <Mail className="mr-2 h-4 w-4" />
-            Communications
           </CommandItem>
           <CommandItem onSelect={() => navigate("/dashboard/reports")}>
             <BarChart3 className="mr-2 h-4 w-4" />
