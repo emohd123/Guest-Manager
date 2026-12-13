@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { FlatList, Image, Modal, Pressable, ScrollView, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, Linking, Modal, Platform, Pressable, ScrollView, Share, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { File, Paths } from "expo-file-system";
 import Feather from "@expo/vector-icons/Feather";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -9,6 +10,7 @@ import { useAppAppearance } from "../features/appAppearance";
 import type { AppLocale } from "../features/nativeMarketplace";
 import { walletGroupEnded, walletTicketLabel, type WalletEventGroup } from "../features/walletGroups";
 import type { WalletEvent, WalletTicket } from "../api/nativeCustomer";
+import { getApiBaseUrl } from "../config";
 
 // Native version of the website's My Tickets (src/components/account/event-ticket-groups.tsx):
 // an event slider, then each event's tickets as the classic iTicket ticket card in a ticket slider.
@@ -178,12 +180,28 @@ function money(amount: number, currency: string, ar: boolean) {
   catch { return `${currency} ${(amount / 100).toFixed(3)}`; }
 }
 
+/** Downloads the ticket PDF (same file as the website's "Download PDF") and opens the share sheet,
+ *  where the person can Save to Files, print or send it. Falls back to opening the PDF in the browser. */
+async function downloadTicketPdf(ticket: WalletTicket, ar: boolean) {
+  const url = `${getApiBaseUrl()}/api/tickets/${encodeURIComponent(ticket.id)}/pdf`;
+  if (Platform.OS !== "ios") { await Linking.openURL(url); return; }
+  try {
+    const file = await File.downloadFileAsync(url, new File(Paths.cache, `iTicket-${ticket.barcode || ticket.id}.pdf`), { idempotent: true });
+    await Share.share({ url: file.uri });
+  } catch {
+    try { await Linking.openURL(url); }
+    catch { Alert.alert(ar ? "تعذر تنزيل التذكرة" : "Could not download the ticket", ar ? "تحقق من الاتصال وحاول مرة أخرى" : "Check your connection and try again."); }
+  }
+}
+
 /** The original iTicket ticket card: dark header with the event, white body with details and QR. */
 export function ClassicTicketCard({ ticket, event, expiresAt, locale }: { ticket: WalletTicket; event: WalletEvent | null; expiresAt: string | null; locale: AppLocale }) {
   const p = usePalette();
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => ar ? arabic : en;
   const [enlarged, setEnlarged] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const download = async () => { if (downloading) return; setDownloading(true); try { await downloadTicketPdf(ticket, ar); } finally { setDownloading(false); } };
   const page = event?.settings?.publicPage ?? {};
   const metadata = ticket.metadata ?? {};
   const type = first(ticket.ticket_types);
@@ -238,6 +256,10 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale }: { ticket
         {seat ? field(tr("Seat", "المقعد"), seat, true) : null}
         {validUntil ? field(tr("Valid until", "صالحة حتى"), validUntil, true) : null}
       </View>
+      {state !== "voided" ? <Pressable accessibilityRole="button" accessibilityLabel={tr("Download ticket", "تنزيل التذكرة")} onPress={() => void download()} disabled={downloading} style={({ pressed }) => ({ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: p.border, backgroundColor: pressed ? p.pill : "transparent", flexDirection: row, alignItems: "center", justifyContent: "center", gap: 8, opacity: downloading ? 0.6 : 1 })}>
+        {downloading ? <ActivityIndicator color={p.cyan} /> : <Feather name="download" size={18} color={p.cyan} />}
+        <Text style={{ fontSize: 15, fontWeight: "900", color: p.cyan }}>{downloading ? tr("Preparing ticket…", "جارٍ تجهيز التذكرة…") : tr("Download ticket (PDF)", "تنزيل التذكرة (PDF)")}</Text>
+      </Pressable> : null}
     </View>
     <Modal visible={enlarged} transparent animationType="fade" onRequestClose={() => setEnlarged(false)}>
       <Pressable accessibilityLabel={tr("Close", "إغلاق")} onPress={() => setEnlarged(false)} style={{ flex: 1, backgroundColor: "rgba(2,6,23,0.8)", alignItems: "center", justifyContent: "center", padding: 16 }}>
