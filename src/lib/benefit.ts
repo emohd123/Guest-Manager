@@ -263,3 +263,126 @@ export function describeBenefitFailure(result: string, authRespCode?: string) {
   if (authRespCode && DECLINE_MESSAGES[authRespCode]) return DECLINE_MESSAGES[authRespCode];
   return "The payment was not completed.";
 }
+
+/* ------------------------------------------------------------------ */
+/* Refunds ("BENEFIT Payment Gateway - Refund - Integration Guide v1.0") */
+/* ------------------------------------------------------------------ */
+
+/** Refund/inquiry API endpoint (tranportal.htm) next to the hosted payment endpoint. */
+function tranportalEndpoint(config: BenefitConfig) {
+  if (process.env.BENEFIT_GATEWAY_TRANPORTAL_ENDPOINT?.trim()) {
+    return process.env.BENEFIT_GATEWAY_TRANPORTAL_ENDPOINT.trim();
+  }
+  if (/hosted\.htm$/i.test(config.endpoint)) return config.endpoint.replace(/hosted\.htm$/i, "tranportal.htm");
+  return config.environment === "live"
+    ? "https://www.benefit-gateway.bh/payment/API/tranportal.htm"
+    : "https://test.benefit-gateway.bh/payment/API/tranportal.htm";
+}
+
+export type BenefitRefundInput = {
+  amountInHundredths: number;
+  /** Original purchase Payment ID (preferred) */
+  paymentId?: string;
+  /** Original purchase Track ID (fallback) */
+  trackId?: string;
+};
+
+export type BenefitRefundResult =
+  | { ok: true; refundTransId: string; ref: string; amount: string; date: string; raw: Record<string, unknown> }
+  | { ok: false; code: string; message: string; notEnabled?: boolean };
+
+const REFUND_REJECTIONS: Record<string, string> = {
+  R0: "The bank could not find the original payment.",
+  R1: "The refund is more than the amount that was paid.",
+  R2: "BENEFIT only allows refunds within 14 days of the payment. Please refund this buyer another way (for example a bank transfer).",
+  R3: "The bank could not match the refund to the card that paid.",
+};
+
+const REFUND_ERRORS: Record<string, string> = {
+  IPAY0100263: "The bank could not find the original payment.",
+  IPAY0300024: "The refund is more than the amount that was paid (it may already have been refunded).",
+  IPAY0300001: "Refunds are not switched on for your BENEFIT account yet. Ask your bank to enable Refund on your BENEFIT terminal.",
+};
+
+export function describeBenefitRefundFailure(code: string, fallback?: string) {
+  return REFUND_REJECTIONS[code] ?? REFUND_ERRORS[code] ?? fallback ?? "The bank did not accept the refund.";
+}
+
+export async function refundBenefitPayment(input: BenefitRefundInput): Promise<BenefitRefundResult> {
+  const config = getBenefitConfig();
+  if (!config) {
+    return { ok: false, code: "NOT_CONFIGURED", message: "BENEFIT payments are not set up on this website, so the refund cannot be sent." };
+  }
+  const method = input.paymentId ? "PaymentID" : input.trackId ? "TrackID" : null;
+  if (!method) {
+    return { ok: false, code: "NO_REFERENCE", message: "This order has no BENEFIT payment reference, so the bank cannot refund it." };
+  }
+
+  const plain = JSON.stringify([
+    {
+      amt: toBenefitAmount(input.amountInHundredths),
+      action: "2",
+      password: config.tranportalPassword,
+      id: config.tranportalId,
+      udf5: method,
+      transId: method === "PaymentID" ? input.paymentId : input.trackId,
+    },
+  ]);
+  const body = JSON.stringify([{ id: config.tranportalId, trandata: benefitEncrypt(plain, config.resourceKey) }]);
+
+  let text = "";
+  let httpStatus = 0;
+  try {
+    const response = await fetch(tranportalEndpoint(config), {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body,
+      cache: "no-store",
+    });
+    httpStatus = response.status;
+    text = await response.text();
+  } catch (error) {
+    console.error("[benefit] Refund request failed:", error);
+    return { ok: false, code: "NETWORK", message: "The BENEFIT gateway could not be reached. Please try again in a few minutes." };
+  }
+
+  let first: { status?: string | number; trandata?: string; error?: string; errorText?: string; tranid?: string } | undefined;
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    first = (Array.isArray(parsed) ? parsed[0] : parsed) as typeof first;
+  } catch {
+    console.error("[benefit] Unexpected refund response:", httpStatus, text.slice(0, 300));
+    return { ok: false, code: "BAD_RESPONSE", message: "The BENEFIT gateway gave an unexpected answer. Please check the merchant portal before trying again." };
+  }
+
+  let data: Record<string, unknown> = {};
+  if (first?.trandata) {
+    try {
+      const decoded = JSON.parse(benefitDecrypt(first.trandata, config.resourceKey)) as unknown;
+      data = ((Array.isArray(decoded) ? decoded[0] : decoded) ?? {}) as Record<string, unknown>;
+    } catch (error) {
+      console.error("[benefit] Could not decrypt refund response:", error);
+    }
+  }
+
+  const result = String(data.result ?? "").toUpperCase();
+  if (String(first?.status) === "1" && result === "CAPTURED") {
+    return {
+      ok: true,
+      refundTransId: String(data.transId ?? first?.tranid ?? ""),
+      ref: String(data.ref ?? ""),
+      amount: String(data.amt ?? toBenefitAmount(input.amountInHundredths)),
+      date: String(data.date ?? ""),
+      raw: data,
+    };
+  }
+
+  const rejection = String(data.authRespCode ?? "").toUpperCase();
+  const code = REFUND_REJECTIONS[rejection] ? rejection : String(first?.error ?? (result || "REFUND_FAILED"));
+  const message =
+    result === "DENIED BY RISK"
+      ? "The bank's security checks blocked this refund (too many transactions on this card in a few minutes). Please try again later."
+      : describeBenefitRefundFailure(code, first?.errorText ? `The bank did not accept the refund (${first.errorText.replace(/^!ERROR!-/, "")}).` : undefined);
+  console.error("[benefit] Refund rejected:", { httpStatus, status: first?.status, error: first?.error, errorText: first?.errorText, result, authRespCode: data.authRespCode });
+  return { ok: false, code, message, notEnabled: code === "IPAY0300001" || /not supported|not allowed|not permitted/i.test(first?.errorText ?? "") };
+}

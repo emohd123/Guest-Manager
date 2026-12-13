@@ -85,17 +85,27 @@ export function OrderDetailsDialog({
     { enabled: Boolean(order?.eventId) }
   );
 
+  const [refundError, setRefundError] = useState<string | null>(null);
   const updateStatus = trpc.orders.updateStatus.useMutation({
-    onSuccess: (_data, variables) => {
-      toast.success(
-        variables.status === "refunded"
-          ? "Order marked as refunded. Its tickets no longer work."
-          : "Order cancelled. Its tickets no longer work."
-      );
+    onSuccess: () => {
+      toast.success("Order cancelled. Its tickets no longer work.");
       setConfirm(null);
       void utils.orders.invalidate();
     },
     onError: (error) => toast.error(error.message),
+  });
+  const refund = trpc.orders.refund.useMutation({
+    onSuccess: (result) => {
+      toast.success(
+        result.bankRefunded
+          ? "Refund sent. The money is on its way back to the buyer's card."
+          : "Order marked as refunded. Its tickets no longer work."
+      );
+      setConfirm(null);
+      setRefundError(null);
+      void utils.orders.invalidate();
+    },
+    onError: (error) => setRefundError(error.message),
   });
   const sendTicket = trpc.guests.sendTicketEmail.useMutation();
 
@@ -121,13 +131,22 @@ export function OrderDetailsDialog({
   };
 
   const currency = order?.currency ?? "BHD";
+  const paidOnline = order?.paymentMethod === "benefit" || order?.paymentMethod === "mpgs";
+  const bankName = order?.paymentMethod === "benefit" ? "BENEFIT" : "eazyPay (Visa / Mastercard)";
+  const paidAt = order ? parseDbTimestamp(order.completedAt ?? order.createdAt).getTime() : 0;
+  // eslint-disable-next-line react-hooks/purity
+  const olderThan14Days = order?.paymentMethod === "benefit" && Date.now() - paidAt > 14 * 24 * 60 * 60 * 1000;
+  const refundInfo = (order?.metadata as { refund?: { at?: string; bank?: { gateway?: string } | null } } | null)?.refund;
   const canChange = order?.status === "completed" || order?.status === "pending";
 
   return (
     <Dialog
       open={Boolean(orderId)}
       onOpenChange={(open) => {
-        if (!open) setConfirm(null);
+        if (!open) {
+          setConfirm(null);
+          setRefundError(null);
+        }
         onOpenChange(open);
       }}
     >
@@ -208,24 +227,64 @@ export function OrderDetailsDialog({
               </div>
             ) : null}
 
-            {confirm ? (
+            {order.status === "refunded" && refundInfo?.at ? (
+              <p className="rounded-2xl bg-muted/50 p-3 text-muted-foreground">
+                Refunded on {format(parseDbTimestamp(refundInfo.at), "d MMM yyyy, h:mm a")}
+                {refundInfo.bank ? " through the bank." : " (recorded here only, no money sent by the website)."}
+              </p>
+            ) : null}
+
+            {confirm === "refunded" ? (
               <div className="space-y-3 rounded-2xl border border-red-500/30 bg-red-500/5 p-4">
                 <p className="font-semibold">
-                  {confirm === "refunded" ? "Mark this order as refunded?" : "Cancel this order?"}
+                  {paidOnline ? `Refund ${formatAmount(order.total ?? 0, currency)} to the buyer?` : "Mark this order as refunded?"}
                 </p>
                 <p className="text-muted-foreground">
+                  {paidOnline
+                    ? `The money goes back to the card they paid with, through ${bankName}. It usually shows on their card within a few working days.`
+                    : "This order was not paid online, so no money is sent. It is only recorded here."}{" "}
                   Its tickets will stop working at the door.
-                  {confirm === "refunded"
-                    ? " This only records the refund here. Send the money back to the buyer from your bank's merchant portal."
-                    : " No money is sent back automatically."}
+                </p>
+                {olderThan14Days ? (
+                  <p className="font-semibold text-amber-700 dark:text-amber-400">
+                    This payment is older than 14 days. BENEFIT may refuse the refund.
+                  </p>
+                ) : null}
+                {refundError ? (
+                  <p role="alert" className="rounded-xl bg-red-500/10 p-3 font-semibold text-red-700 dark:text-red-400">
+                    Refund not done: {refundError}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="destructive"
+                    disabled={refund.isPending}
+                    onClick={() => {
+                      setRefundError(null);
+                      refund.mutate({ id: order.id });
+                    }}
+                  >
+                    {refund.isPending ? "Sending to the bank…" : paidOnline ? (refundError ? "Try again" : "Yes, refund the money") : "Yes, mark refunded"}
+                  </Button>
+                  <Button variant="ghost" disabled={refund.isPending} onClick={() => { setConfirm(null); setRefundError(null); }}>
+                    Keep order
+                  </Button>
+                </div>
+              </div>
+            ) : confirm === "cancelled" ? (
+              <div className="space-y-3 rounded-2xl border border-red-500/30 bg-red-500/5 p-4">
+                <p className="font-semibold">Cancel this order?</p>
+                <p className="text-muted-foreground">
+                  Its tickets will stop working at the door. No money is sent back.
+                  {paidOnline && order.status === "completed" ? " To give the money back, use Refund instead." : ""}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button
                     variant="destructive"
                     disabled={updateStatus.isPending}
-                    onClick={() => updateStatus.mutate({ id: order.id, status: confirm })}
+                    onClick={() => updateStatus.mutate({ id: order.id, status: "cancelled" })}
                   >
-                    {updateStatus.isPending ? "Saving…" : confirm === "refunded" ? "Yes, mark refunded" : "Yes, cancel order"}
+                    {updateStatus.isPending ? "Saving…" : "Yes, cancel order"}
                   </Button>
                   <Button variant="ghost" onClick={() => setConfirm(null)}>
                     Keep order
@@ -244,7 +303,7 @@ export function OrderDetailsDialog({
                   <>
                     {order.status === "completed" ? (
                       <Button variant="outline" onClick={() => setConfirm("refunded")}>
-                        <RotateCcw className="mr-2 h-4 w-4" /> Mark refunded
+                        <RotateCcw className="mr-2 h-4 w-4" /> {paidOnline ? "Refund money" : "Mark refunded"}
                       </Button>
                     ) : null}
                     <Button variant="outline" className="text-red-600" onClick={() => setConfirm("cancelled")}>

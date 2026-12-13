@@ -4,6 +4,9 @@ import { orders, orderItems, ticketTypes, guests, tickets, events } from "@/serv
 import { and, eq, sql } from "drizzle-orm";
 import { sendTicketEmail } from "@/server/actions/email";
 import crypto from "crypto";
+import { TRPCError } from "@trpc/server";
+import { refundBenefitPayment } from "@/lib/benefit";
+import { refundMpgsOrder } from "@/lib/mpgs";
 
 type OrderRow = {
   id: string;
@@ -328,6 +331,97 @@ export const ordersRouter = router({
       }
 
       return mapOrder(data as OrderRow);
+    }),
+
+  // Full refund. For BENEFIT and Visa/Mastercard (eazyPay) orders the money is
+  // sent back through the bank first; only when the bank approves is the
+  // order marked refunded and its tickets voided. Other orders (free, added
+  // by the organizer) are only marked refunded.
+  refund: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const { data: row, error } = await ctx.supabase
+        .from("orders")
+        .select("*")
+        .eq("id", input.id)
+        .eq("company_id", ctx.companyId)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      const order = row as OrderRow;
+      if (order.status !== "completed") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only paid orders can be refunded." });
+      }
+
+      const metadata = ((order.metadata ?? {}) as Record<string, unknown>) || {};
+      if (metadata.refund && (metadata.refund as { status?: string }).status === "refunded") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This order was already refunded." });
+      }
+      const amount = order.total ?? 0;
+      const currency = order.currency ?? "BHD";
+      let bankRefund: Record<string, unknown> | null = null;
+
+      if (amount > 0 && order.payment_method === "benefit") {
+        const benefit = (metadata.benefit ?? {}) as { paymentId?: string; trackId?: string };
+        const result = await refundBenefitPayment({
+          amountInHundredths: amount,
+          paymentId: benefit.paymentId || undefined,
+          trackId: benefit.trackId || undefined,
+        });
+        if (!result.ok) {
+          await ctx.supabase
+            .from("orders")
+            .update({ metadata: { ...metadata, lastRefundError: { at: new Date().toISOString(), code: result.code, message: result.message } } })
+            .eq("id", order.id)
+            .eq("company_id", ctx.companyId);
+          throw new TRPCError({ code: "BAD_REQUEST", message: result.message });
+        }
+        bankRefund = { gateway: "benefit", transId: result.refundTransId, ref: result.ref, amount: result.amount, date: result.date };
+      } else if (amount > 0 && order.payment_method === "mpgs") {
+        const mpgs = (metadata.mpgs ?? {}) as { orderId?: string; currency?: string };
+        const result = await refundMpgsOrder({
+          orderId: mpgs.orderId ?? "",
+          amountInHundredths: amount,
+          currency: mpgs.currency || currency,
+        });
+        if (!result.ok) {
+          await ctx.supabase
+            .from("orders")
+            .update({ metadata: { ...metadata, lastRefundError: { at: new Date().toISOString(), code: result.code, message: result.message } } })
+            .eq("id", order.id)
+            .eq("company_id", ctx.companyId);
+          throw new TRPCError({ code: "BAD_REQUEST", message: result.message });
+        }
+        bankRefund = { gateway: "mpgs", transactionId: result.transactionId, amount: result.amount };
+      }
+
+      const now = new Date().toISOString();
+      const nextMetadata = {
+        ...metadata,
+        lastRefundError: undefined,
+        refund: { status: "refunded", at: now, amount, currency, byUserId: ctx.userId ?? null, bank: bankRefund },
+      };
+      const { data: updated, error: updateError } = await ctx.supabase
+        .from("orders")
+        .update({ status: "refunded", metadata: nextMetadata, updated_at: now })
+        .eq("id", order.id)
+        .eq("company_id", ctx.companyId)
+        .select("*")
+        .single();
+      if (updateError) {
+        // The money already went back; make sure this is visible in the logs.
+        console.error("[orders.refund] Bank refund done but order update failed:", { orderId: order.id, bankRefund, error: updateError.message });
+        throw new Error(`The money was refunded by the bank, but the order could not be updated: ${updateError.message}`);
+      }
+
+      await ctx.supabase
+        .from("tickets")
+        .update({ status: "voided", updated_at: now })
+        .eq("order_id", order.id)
+        .eq("company_id", ctx.companyId)
+        .eq("status", "valid");
+
+      return { order: mapOrder(updated as OrderRow), bankRefunded: Boolean(bankRefund) };
     }),
 
   // Sales numbers for the dashboard home page: totals, today, last 7 days

@@ -240,3 +240,55 @@ const GATEWAY_CODE_MESSAGES: Record<string, string> = {
 export function describeMpgsFailure(gatewayCode: string) {
   return GATEWAY_CODE_MESSAGES[gatewayCode] ?? "The payment was not completed.";
 }
+
+/* ------------------------------------------------------------------ */
+/* Refunds (REFUND operation on a captured order)                       */
+/* ------------------------------------------------------------------ */
+
+export type MpgsRefundResult =
+  | { ok: true; transactionId: string; gatewayCode: string; amount: string }
+  | { ok: false; code: string; message: string; notEnabled?: boolean };
+
+export async function refundMpgsOrder(input: { orderId: string; amountInHundredths: number; currency: string }): Promise<MpgsRefundResult> {
+  const config = getMpgsConfig();
+  if (!config) return { ok: false, code: "NOT_CONFIGURED", message: "Card payments are not set up on this website, so the refund cannot be sent." };
+  if (!isValidMpgsOrderId(input.orderId)) return { ok: false, code: "NO_REFERENCE", message: "This order has no card payment reference, so the bank cannot refund it." };
+
+  const transactionId = `RF${Date.now()}${crypto.randomInt(0, 1000).toString().padStart(3, "0")}`;
+  let reply: Awaited<ReturnType<typeof callGateway>>;
+  try {
+    reply = await callGateway(config, `/order/${encodeURIComponent(input.orderId)}/transaction/${transactionId}`, {
+      method: "PUT",
+      body: {
+        apiOperation: "REFUND",
+        transaction: { amount: toMpgsAmount(input.amountInHundredths), currency: input.currency.toUpperCase() },
+      },
+    });
+  } catch (error) {
+    console.error("[mpgs] Refund request failed:", error);
+    return { ok: false, code: "NETWORK", message: "The card payment gateway could not be reached. Please try again in a few minutes." };
+  }
+
+  const response = (reply.json.response ?? {}) as Record<string, unknown>;
+  const gatewayCode = str(response.gatewayCode).toUpperCase();
+  const result = str(reply.json.result).toUpperCase();
+  if (result === "SUCCESS" && gatewayCode === "APPROVED") {
+    return { ok: true, transactionId, gatewayCode, amount: toMpgsAmount(input.amountInHundredths) };
+  }
+
+  const error = (reply.json.error ?? {}) as MpgsError;
+  const explanation = error.explanation ?? "";
+  console.error("[mpgs] Refund rejected:", { httpStatus: reply.httpStatus, result, gatewayCode, cause: error.cause, explanation, field: error.field });
+  const notEnabled = /not permitted|not allowed|not enabled|privilege|not supported/i.test(explanation) || reply.httpStatus === 403;
+  let message: string;
+  if (notEnabled) {
+    message = "Refunds are not switched on for your Visa/Mastercard account yet. Ask eazyPay to enable refunds for your merchant and API user.";
+  } else if (/exceed|greater than|refundable/i.test(explanation)) {
+    message = "The refund is more than the amount that was paid (it may already have been refunded).";
+  } else if (gatewayCode) {
+    message = `The bank did not accept the refund (${describeMpgsFailure(gatewayCode).replace(/\.$/, "")}).`;
+  } else {
+    message = explanation ? `The bank did not accept the refund (${explanation}).` : "The bank did not accept the refund.";
+  }
+  return { ok: false, code: gatewayCode || error.cause || "REFUND_FAILED", message, notEnabled };
+}
