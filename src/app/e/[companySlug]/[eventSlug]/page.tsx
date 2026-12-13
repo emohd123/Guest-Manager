@@ -292,10 +292,6 @@ export default function PublicEventPage({
     { eventId: event?.id as string },
     { enabled: !!event?.id },
   );
-  const { data: organiserEvents } = trpc.events.relatedByCompany.useQuery(
-    { companySlug, excludeEventId: event?.id ?? "00000000-0000-0000-0000-000000000000", limit: 3 },
-    { enabled: !!event?.id },
-  );
   const { data: categoryEvents } = trpc.events.relatedByCategory.useQuery(
     { categoryId: event?.categoryId ?? "00000000-0000-0000-0000-000000000000", excludeEventId: event?.id ?? "00000000-0000-0000-0000-000000000000", limit: 3 },
     { enabled: !!event?.id && !!event?.categoryId },
@@ -919,23 +915,6 @@ export default function PublicEventPage({
               </section>
             ) : null}
 
-            {organiserEvents?.length ? (
-              <section id="organiser" className="order-[90] scroll-mt-24 border-t border-zinc-200 pt-7">
-                <div className="mb-4 flex items-center justify-between gap-4">
-                  <div><p className="text-xs font-black uppercase tracking-[.18em] text-cyan-600">{locale === "ar" ? "اكتشف المزيد" : "More to explore"}</p><h2 className="mt-1 text-xl font-black tracking-tight sm:text-2xl">{locale === "ar" ? "المزيد من هذا المنظم" : "More from this organiser"}</h2></div>
-                  <Link href={`/?locale=${locale}`} className="text-sm font-black text-cyan-700 hover:underline">{locale === "ar" ? "عرض جميع الفعاليات" : "View all events"}</Link>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  {organiserEvents?.map((related) => (
-                    <Link key={related.id} href={`/e/${companySlug}/${related.slug}`} className="group overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-lg">
-                      <div className="aspect-[4/3] bg-zinc-100">{related.coverImageUrl ? <img src={related.coverImageUrl} alt="" className="h-full w-full object-cover transition group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-slate-900 text-white"><Ticket className="h-6 w-6" /></div>}</div>
-                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(parseDbTimestamp(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
-                    </Link>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-
             {categoryEvents?.length ? (
               <section className="order-[70] border-t border-zinc-200 pt-7">
                 <div className="mb-4">
@@ -1048,7 +1027,7 @@ export default function PublicEventPage({
               </div>
             </section>}
 
-            <details id="terms" className="order-[35] group mb-5 scroll-mt-24 overflow-hidden rounded-xl border border-cyan-300/30 bg-[#0b151d] text-white">
+            <details id="terms" className="order-[92] group mb-5 scroll-mt-24 overflow-hidden rounded-xl border border-cyan-300/30 bg-[#0b151d] text-white">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 font-black marker:content-none">
                 <span className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-cyan-300" />{locale === "ar" ? "الشروط والأحكام" : "Terms & Conditions"}</span>
                 <ChevronRight className="h-4 w-4 text-cyan-300 transition-transform group-open:rotate-90" />
@@ -1058,7 +1037,7 @@ export default function PublicEventPage({
               </ul>
             </details>
 
-            <details id="refund-policy" className="order-[36] group mb-5 scroll-mt-24 overflow-hidden rounded-xl border border-cyan-300/30 bg-[#0b151d] text-white">
+            <details id="refund-policy" className="order-[93] group mb-5 scroll-mt-24 overflow-hidden rounded-xl border border-cyan-300/30 bg-[#0b151d] text-white">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 font-black marker:content-none">
                 <span className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-cyan-300" />{locale === "ar" ? "سياسة الاسترداد" : "Refund Policy"}</span>
                 <ChevronRight className="h-4 w-4 text-cyan-300 transition-transform group-open:rotate-90" />
@@ -1081,7 +1060,7 @@ export default function PublicEventPage({
 
             <section
               id="tickets"
-              className="order-[30] scroll-mt-6 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm"
+              className="order-[95] scroll-mt-6 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm"
             >
               <div className="mb-5">
                 <p className="text-xs font-black uppercase tracking-[0.18em] text-violet-600">
