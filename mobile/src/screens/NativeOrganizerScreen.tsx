@@ -6,9 +6,11 @@ import { hasOrganizerAccess } from "../features/organizerAccess";
 import { nativeEventDate, type AppLocale } from "../features/nativeMarketplace";
 import { Text } from "../ui/typography";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
+import { OrganizerEventLine, OrganizerEventReport, OrganizerTotals, type OrganizerEventStats } from "./organizer/OrganizerReport";
 type Overview = {
   company: string;
   eventCount: number;
+  totals?: OrganizerEventStats;
   events: {
     id: string;
     title: string;
@@ -20,6 +22,7 @@ type Overview = {
     short_description?: string | null;
     settings?: { publicPage?: { venueName?: string; locationText?: string }; localized?: { title?: { ar?: string }; description?: { ar?: string } } } | null;
     cover_image_url?: string;
+    stats?: OrganizerEventStats;
   }[];
 };
 export function NativeOrganizerScreen({
@@ -120,10 +123,13 @@ export function NativeOrganizerScreen({
             />
           </View>
         ) : null}
-        {selected ? <View style={s.card}>
+        {selected ? <><View style={s.card}>
           {selected.cover_image_url ? <Image source={{ uri: selected.cover_image_url }} style={{ width: "100%", aspectRatio: 1.8, borderRadius: 14 }} /> : null}
           <Text style={[s.title, direction(locale)]}>{(ar && selected.settings?.localized?.title?.ar) || selected.title}</Text>
           <Text style={s.muted}>{ar ? "حالة الفعالية" : "Event status"}: {selected.status}</Text>
+        </View>
+        <OrganizerEventReport eventId={selected.id} token={customer.token} locale={locale} />
+        <View style={s.card}>
           <Text style={s.heading}>{ar ? "التاريخ والوقت" : "Date and time"}</Text>
           <Text style={s.body}>{nativeEventDate(selected.starts_at, locale, selected.timezone, true)}{selected.ends_at ? ` – ${nativeEventDate(selected.ends_at, locale, selected.timezone, true)}` : ""}</Text>
           {selected.settings?.publicPage?.venueName || selected.settings?.publicPage?.locationText ? <><Text style={s.heading}>{ar ? "الموقع" : "Location"}</Text><Text style={s.body}>{[selected.settings?.publicPage?.venueName, selected.settings?.publicPage?.locationText].filter(Boolean).join(" · ")}</Text></> : null}
@@ -137,14 +143,15 @@ export function NativeOrganizerScreen({
           <NativeField locale={locale} label={ar ? "رقم الهاتف" : "Mobile number"} value={guestPhone} onChangeText={setGuestPhone} keyboardType="phone-pad" />
           <NativeButton title={ar ? "إضافة الضيف وإنشاء التذكرة" : "Add guest and issue ticket"} busy={issuing} disabled={!guestName.trim() || !guestEmail.trim() || !guestPhone.trim()} onPress={() => void addGuest()} />
           {guestMessage ? <Text accessibilityLiveRegion="polite" style={s.body}>{guestMessage}</Text> : null}
-        </View> : data && !busy ? (
+        </View></> : data && !busy ? (
           <>
             <View style={s.card}>
               <Text style={[s.heading, direction(locale)]}>{data.company}</Text>
-              <Text style={s.body}>
-                {ar ? "عدد الفعاليات" : "Events"}: {data.eventCount}
+              <Text style={s.muted}>
+                {ar ? "تقارير فعالياتك وتنزيلها" : "Reports and downloads for your events"}
               </Text>
             </View>
+            <OrganizerTotals totals={data.totals} eventCount={data.eventCount} locale={locale} />
             <Text style={[s.heading, direction(locale)]}>
               {ar ? "فعالياتك" : "Your events"}
             </Text>
@@ -167,7 +174,8 @@ export function NativeOrganizerScreen({
                   {nativeEventDate(event.starts_at, locale, "Asia/Bahrain")}
                 </Text>
                 <Text style={s.muted}>{event.status}</Text>
-                <NativeButton secondary title={ar ? "عرض التفاصيل" : "View details"} onPress={() => setSelected(event)} />
+                <OrganizerEventLine stats={event.stats} locale={locale} />
+                <NativeButton secondary title={ar ? "التقرير والتفاصيل" : "Report and details"} onPress={() => setSelected(event)} />
               </View>
             ))}
             {!data.events.length ? (
