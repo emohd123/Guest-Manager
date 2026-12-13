@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, Send, Smartphone, Users, CalendarDays } from "lucide-react";
+import { Bell, Send, Smartphone, Users, CalendarDays, FlaskConical } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 import { Button } from "@/components/ui/button";
@@ -20,9 +20,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { ImageUpload } from "@/components/shared/ImageUpload";
 
 type Summary = { canSendToEveryone: boolean; phones: number; newEventPhones: number };
-type Audience = "everyone" | "event";
+type Audience = "everyone" | "event" | "test";
 const NO_LINK = "none";
 
 export default function NotificationsPage() {
@@ -33,6 +34,8 @@ export default function NotificationsPage() {
   const [linkEventId, setLinkEventId] = useState(NO_LINK);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [testRecipients, setTestRecipients] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [lastResult, setLastResult] = useState("");
@@ -53,9 +56,11 @@ export default function NotificationsPage() {
   useEffect(() => { void loadSummary(); }, []);
 
   const selectedEvent = events.find((event) => event.id === eventId);
-  const ready = title.trim() && body.trim() && (audience === "everyone" || eventId);
+  const ready = title.trim() && body.trim() && (audience === "everyone" || (audience === "event" && eventId) || (audience === "test" && testRecipients.trim()));
   const audienceText =
-    audience === "everyone"
+    audience === "test"
+      ? `only these test accounts: ${testRecipients.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean).join(", ")}`
+      : audience === "everyone"
       ? `everyone with notifications on (${summary?.phones ?? 0} phone${summary?.phones === 1 ? "" : "s"})`
       : `ticket holders and guests of "${selectedEvent?.title ?? "this event"}"`;
 
@@ -69,22 +74,30 @@ export default function NotificationsPage() {
         body: JSON.stringify({
           audience,
           eventId: audience === "event" ? eventId : undefined,
-          linkEventId: audience === "everyone" && linkEventId !== NO_LINK ? linkEventId : undefined,
+          testRecipients: audience === "test" ? testRecipients : undefined,
+          linkEventId: audience !== "event" && linkEventId !== NO_LINK ? linkEventId : undefined,
           title: title.trim(),
           body: body.trim(),
+          imageUrl: imageUrl || undefined,
         }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Sending failed.");
+      const missing = [
+        ...(payload.unknown?.length ? [`No account found for: ${payload.unknown.join(", ")}.`] : []),
+        ...(payload.noPhone?.length ? [`These accounts haven't turned on notifications in the app: ${payload.noPhone.join(", ")}.`] : []),
+      ].join(" ");
       const message =
-        payload.sent > 0
+        (payload.sent > 0
           ? `Sent to ${payload.sent} phone${payload.sent === 1 ? "" : "s"}.`
           : audience === "event"
             ? "Saved in the app's Updates for these guests, but none of them have notifications turned on yet."
-            : "Nobody has turned on notifications in the app yet.";
+            : audience === "test"
+              ? "No test phone received it."
+              : "Nobody has turned on notifications in the app yet.") + (missing ? ` ${missing}` : "");
       setLastResult(message);
       toast.success(message);
-      if (payload.sent > 0) { setTitle(""); setBody(""); }
+      if (payload.sent > 0 && audience !== "test") { setTitle(""); setBody(""); setImageUrl(""); }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Sending failed.");
     } finally {
@@ -114,7 +127,7 @@ export default function NotificationsPage() {
         <div className="space-y-6 rounded-3xl border border-border bg-card p-6 dark:border-white/10 dark:bg-white/5">
           <div className="space-y-3">
             <Label>Who should get it?</Label>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <AudienceButton
                 active={audience === "event"}
                 icon={CalendarDays}
@@ -130,6 +143,14 @@ export default function NotificationsPage() {
                 disabled={summary?.canSendToEveryone === false}
                 onClick={() => setAudience("everyone")}
               />
+              <AudienceButton
+                active={audience === "test"}
+                icon={FlaskConical}
+                title="Test first"
+                text={summary?.canSendToEveryone === false ? "Only the iTicket team can use this." : "Only the accounts you type below."}
+                disabled={summary?.canSendToEveryone === false}
+                onClick={() => setAudience("test")}
+              />
             </div>
           </div>
 
@@ -144,6 +165,14 @@ export default function NotificationsPage() {
               </Select>
             </div>
           ) : (
+            <>
+            {audience === "test" ? (
+              <div className="space-y-2">
+                <Label htmlFor="push-test">Test accounts</Label>
+                <Textarea id="push-test" rows={3} className="rounded-xl" value={testRecipients} onChange={(e) => setTestRecipients(e.target.value)} placeholder={"you@example.com\n+973 3xxx xxxx"} />
+                <p className="text-xs text-muted-foreground">Emails or mobile numbers of app accounts, one per line (up to 10). Only their phones get it, and only if they are signed in to the app with notifications on.</p>
+              </div>
+            ) : null}
             <div className="space-y-2">
               <Label>Open an event when tapped (optional)</Label>
               <Select value={linkEventId} onValueChange={setLinkEventId}>
@@ -154,6 +183,7 @@ export default function NotificationsPage() {
                 </SelectContent>
               </Select>
             </div>
+            </>
           )}
 
           <div className="space-y-2">
@@ -165,6 +195,12 @@ export default function NotificationsPage() {
             <Label htmlFor="push-body">Message</Label>
             <Textarea id="push-body" rows={4} className="rounded-xl" maxLength={500} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Use code TONIGHT at checkout. Ends at midnight." />
             <p className="text-right text-xs text-muted-foreground">{body.length}/500</p>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Picture (optional)</Label>
+            <ImageUpload value={imageUrl} onChange={setImageUrl} onRemove={() => setImageUrl("")} className="max-w-md" />
+            <p className="text-xs text-muted-foreground">A wide picture works best (2:1, like 1000 × 500), JPG or PNG under 1 MB. Android phones show it when the notification is opened down.</p>
           </div>
 
           <Button className="h-12 w-full gap-2 rounded-xl text-base font-bold" disabled={!ready || sending} onClick={() => setConfirmOpen(true)}>
@@ -184,6 +220,7 @@ export default function NotificationsPage() {
               </div>
               <p className="text-sm font-bold">{title || "Your title"}</p>
               <p className="text-sm text-slate-700">{body || "Your message will show here."}</p>
+              {imageUrl ? <img src={imageUrl} alt="" className="mt-2 aspect-[2/1] w-full rounded-xl object-cover" /> : null}
             </div>
           </div>
           <p className="text-xs text-muted-foreground">

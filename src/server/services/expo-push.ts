@@ -5,6 +5,8 @@ type Message = {
   title: string;
   body: string;
   data: Record<string, unknown>;
+  /** Optional picture URL. Android shows it as a big picture; iOS needs a service extension. */
+  image?: string;
 };
 type Ticket = {
   status: "ok" | "error";
@@ -38,8 +40,9 @@ export async function sendExpoPush(messages: Message[]) {
         },
         signal: AbortSignal.timeout(10000),
         body: JSON.stringify(
-          batch.map((message) => ({
+          batch.map(({ image, ...message }) => ({
             ...message,
+            ...(image ? { richContent: { image } } : {}),
             title: message.title.slice(0, 150),
             body: message.body.slice(0, 1500),
             sound: "default",

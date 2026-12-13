@@ -83,6 +83,7 @@ export async function pushEventNotification(input: {
   emails: string[];
   recipientOnly?: boolean;
   audience?: "speaker" | "attendee";
+  image?: string;
 }) {
   const admin = createSupabaseAdminClient();
   const { data: event, error: eventError } = await admin
@@ -153,6 +154,7 @@ export async function pushEventNotification(input: {
       to: device.token,
       title: input.title,
       body: input.body,
+      image: input.image,
       data: {
         eventId: input.eventId,
         type: input.type,
