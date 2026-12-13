@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Image, Linking, Modal, Platform, Pressable, ScrollView, Share, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
-import { File, Paths } from "expo-file-system";
 import Feather from "@expo/vector-icons/Feather";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -186,6 +185,8 @@ async function downloadTicketPdf(ticket: WalletTicket, ar: boolean) {
   const url = `${getApiBaseUrl()}/api/tickets/${encodeURIComponent(ticket.id)}/pdf`;
   if (Platform.OS !== "ios") { await Linking.openURL(url); return; }
   try {
+    // Loaded only on iPhone, so Android never needs this native module.
+    const { File, Paths } = require("expo-file-system") as typeof import("expo-file-system");
     const file = await File.downloadFileAsync(url, new File(Paths.cache, `iTicket-${ticket.barcode || ticket.id}.pdf`), { idempotent: true });
     await Share.share({ url: file.uri });
   } catch {
