@@ -100,8 +100,15 @@ export type DiscoverEvent = {
   description?: string;
   descriptionAr?: string;
   galleryImages?: string[];
-  lineup?: Array<{ id: string; name: string; role?: string; bio?: string; imageUrl?: string }>;
+  lineup?: Array<{ id: string; name: string; role?: string; bio?: string; imageUrl?: string; nameAr?: string | null; roleAr?: string | null; bioAr?: string | null }>;
   highlights?: string[];
+  highlightsAr?: string[];
+  terms?: string[];
+  termsAr?: string[];
+  faq?: Array<{ question: string; answer: string }>;
+  faqAr?: Array<{ question: string; answer: string }>;
+  schedule?: Array<{ id: string; title: string; titleAr?: string | null; description?: string | null; descriptionAr?: string | null; startsAt: string | null; endsAt?: string | null; location?: string | null }>;
+  sponsors?: Array<{ id: string; name: string; kind?: string; headline?: string | null; imageUrl?: string | null; url?: string | null }>;
   id: string;
   title: string;
   titleAr?: string | null;
