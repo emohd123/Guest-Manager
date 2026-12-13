@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
   }
   const { data: adminProfile, error: adminProfileError } = await admin
     .from("users")
-    .select("id,role,company_id,dashboard_access,customer_company_id,companies(id,name,slug)")
+    .select("id,role,company_id,dashboard_access,dashboard_permissions,customer_company_id,companies(id,name,slug)")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -165,6 +165,7 @@ export async function GET(request: NextRequest) {
             role: adminProfile?.role ?? "staff",
             companyId: adminProfile?.company_id ?? linkedCustomerCompany?.owner_company_id,
             customerCompanyId: adminProfile?.customer_company_id ?? linkedCustomerCompany?.id ?? null,
+            canScan: Boolean(adminProfile?.company_id && (adminProfile.dashboard_access === "full" || ["owner", "admin"].includes(adminProfile.role) || (Array.isArray(adminProfile.dashboard_permissions) && adminProfile.dashboard_permissions.includes("scans")))),
             readOnly: !adminProfile?.dashboard_access || adminProfile.dashboard_access === "limited" || Boolean(adminProfile?.customer_company_id ?? linkedCustomerCompany),
             company: adminProfile?.companies ?? null,
           }
