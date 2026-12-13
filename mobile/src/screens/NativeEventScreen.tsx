@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Linking, Modal, Pressable, ScrollView, Share, View } from "react-native";
+import { Image, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Share, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "../ui/typography";
 import Feather from "@expo/vector-icons/Feather";
 import { nativeRequest } from "../api/nativeCustomer";
@@ -46,6 +47,15 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   const [promoBusy, setPromoBusy] = useState(false);
   const [error, setError] = useState("");
   const [complete, setComplete] = useState(false);
+  const insets = useSafeAreaInsets();
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const closeReview = () => { if (!busyRef.current) setReviewing(false); };
+  // iOS has no back button: a swipe right from the left edge closes the checkout, like a normal iPhone screen.
+  const edgeSwipe = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (event, gesture) => Platform.OS === "ios" && event.nativeEvent.pageX - gesture.dx < 40 && gesture.dx > 12 && Math.abs(gesture.dy) < Math.abs(gesture.dx),
+    onPanResponderRelease: (_event, gesture) => { if (gesture.dx > 80) closeReview(); },
+  })).current;
   const checkoutInFlight = useRef(false);
   const checkoutComplete = useRef(false);
   const [hasReservedSeating, setHasReservedSeating] = useState(false);
@@ -197,9 +207,10 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     </View>
     <PolicyRow title={tr("Terms and conditions", "الشروط والأحكام")} onPress={() => onOpenPage("/terms-of-service")} />
     <PolicyRow title={tr("Refund policy", "سياسة الاسترداد")} onPress={() => onOpenPage("/refund-policy")} />
-    <Modal visible={reviewing} animationType="slide" onRequestClose={() => { if (!busy) setReviewing(false); }}>
+    <Modal visible={reviewing} animationType="slide" onRequestClose={closeReview}>
       <InAppPaymentSheet url={paymentUrl} siteHost={new URL(getApiBaseUrl()).hostname} locale={locale} onFinish={onPaymentFinished} />
-      <ScrollView style={s.root} contentContainerStyle={[s.content, { paddingTop: 16, paddingBottom: 32, gap: 16 }]} keyboardShouldPersistTaps="handled">
+      <View style={[s.root, { flex: 1 }]} {...edgeSwipe.panHandlers}>
+      <ScrollView style={s.root} contentContainerStyle={[s.content, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: 16 }]} keyboardShouldPersistTaps="handled">
         <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}>
           <NativeButton secondary disabled={busy} title={tr("Back to tickets", "العودة إلى التذاكر")} onPress={() => setReviewing(false)} />
           <View style={[s.row, { gap: 5 }]}><Feather name="lock" size={13} color="#0891B2" /><Text style={s.muted}>{tr("Secure checkout", "دفع آمن")}</Text></View>
@@ -251,6 +262,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
           {complete ? <><Text style={s.body}>{tr("Booking confirmed", "تم تأكيد الحجز")}</Text><NativeButton title={tr("Open my tickets", "فتح تذاكري")} onPress={() => { setReviewing(false); onTickets(); }} /></> : <NativeButton title={customer.session ? tr("Continue to secure payment", "المتابعة للدفع الآمن") : tr("Sign in to book", "سجل الدخول للحجز")} disabled={!accepted || !cart.length || promoBusy} busy={busy} onPress={() => { if (!customer.session) { setReviewing(false); onSignIn(); } else void checkout(); }} />}
         </View>
       </ScrollView>
+      </View>
     </Modal>
   </ScrollView>;
 }
