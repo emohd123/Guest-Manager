@@ -26,8 +26,36 @@ export interface DesignSettings {
     showAppDownload?: boolean;
     /** Artists selected from the organiser's reusable artist library. */
     lineup?: LineupArtist[];
+    /** Questions and answers shown in the FAQ section of the public page. */
+    faq?: EventFaqItem[];
+    /**
+     * Arabic versions of the page text, shown when the page is opened in Arabic.
+     * Kept separate so the English fields stay plain strings for every other screen.
+     */
+    ar?: PublicPageArabic;
   };
 }
+
+export type EventFaqItem = {
+  id: string;
+  question: string;
+  answer: string;
+  questionAr?: string;
+  answerAr?: string;
+};
+
+export type PublicPageArabic = {
+  heroLabel?: string;
+  ctaLabel?: string;
+  headline?: string;
+  subheadline?: string;
+  venueName?: string;
+  locationText?: string;
+  highlights?: string[];
+  terms?: string[];
+  /** Arabic role and bio for each lineup artist, by artist id. */
+  lineup?: Record<string, { role?: string; bio?: string }>;
+};
 
 export type LineupArtist = {
   id: string;
