@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Linking, Modal, Pressable, ScrollView, Share, View } from "react-native";
+import { Image, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Share, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "../ui/typography";
 import Feather from "@expo/vector-icons/Feather";
 import { nativeRequest } from "../api/nativeCustomer";
@@ -37,6 +38,15 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   const [promoBusy, setPromoBusy] = useState(false);
   const [error, setError] = useState("");
   const [complete, setComplete] = useState(false);
+  const insets = useSafeAreaInsets();
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const closeReview = () => { if (!busyRef.current) setReviewing(false); };
+  // iOS has no back button: a swipe right from the left edge closes the checkout, like a normal iPhone screen.
+  const edgeSwipe = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (event, gesture) => Platform.OS === "ios" && event.nativeEvent.pageX - gesture.dx < 40 && gesture.dx > 12 && Math.abs(gesture.dy) < Math.abs(gesture.dx),
+    onPanResponderRelease: (_event, gesture) => { if (gesture.dx > 80) closeReview(); },
+  })).current;
   const checkoutInFlight = useRef(false);
   const checkoutComplete = useRef(false);
   const [hasReservedSeating, setHasReservedSeating] = useState(false);
@@ -185,9 +195,10 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     <View style={s.card}><View style={s.row}><Feather name="map-pin" size={20} color="#0891B2" /><Text style={s.heading}>{(ar ? event.venueNameAr : null) || event.venueName || event.companyName}</Text></View><Text style={s.body}>{(ar ? event.locationTextAr : null) || event.locationText}</Text><NativeButton secondary title={tr("Open in Google Maps", "افتح في خرائط جوجل")} onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.venueName || event.locationText || event.companyName)}`).catch(() => setError(tr("Unable to open maps.", "تعذر فتح الخرائط")))} /></View>
     {event.lineup?.length ? <><Text style={s.heading}>{tr("Lineup", "الفنانون")}</Text>{event.lineup.map((person) => <View key={person.id} style={[s.card, { flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 16 }]}>{person.imageUrl ? <Image source={{ uri: person.imageUrl }} style={{ width: 72, height: 72, borderRadius: 20 }} resizeMode="contain" /> : null}<View style={{ flex: 1 }}><Text style={[s.muted, { color: "#7C3AED", fontWeight: "900" }]}>{person.role}</Text><Text style={s.heading}>{person.name}</Text><Text numberOfLines={2} style={s.body}>{person.bio}</Text></View></View>)}</> : null}
     {relatedEvents.length && onSelectRelated ? <View style={{ gap: 14, borderTopWidth: 1, borderColor: s.header.borderColor, paddingTop: 24 }}><Text style={{ color: "#0891B2", fontWeight: "900", fontSize: 11 }}>{tr("MORE TO EXPLORE", "اكتشف المزيد")}</Text><Text style={s.heading}>{tr("More from this organiser", "المزيد من هذا المنظم")}</Text>{relatedEvents.map((related) => <Pressable key={related.id} accessibilityRole="button" onPress={() => onSelectRelated(related)} style={[s.card, { padding: 0, overflow: "hidden" }]}>{related.coverImageUrl ? <Image source={{ uri: related.coverImageUrl }} style={{ width: "100%", aspectRatio: 1.6 }} /> : null}<View style={{ padding: 16, gap: 6 }}><Text style={{ color: "#0891B2", fontSize: 12 }}>{nativeEventDate(related.startsAt, locale, related.timezone)}</Text><Text style={s.heading}>{eventTitle(related, locale)}</Text></View></Pressable>)}</View> : null}
-    <Modal visible={reviewing} animationType="slide" onRequestClose={() => { if (!busy) setReviewing(false); }}>
+    <Modal visible={reviewing} animationType="slide" onRequestClose={closeReview}>
       <InAppPaymentSheet url={paymentUrl} siteHost={new URL(getApiBaseUrl()).hostname} locale={locale} onFinish={onPaymentFinished} />
-      <ScrollView style={s.root} contentContainerStyle={[s.content, { paddingTop: 16, paddingBottom: 32, gap: 16 }]} keyboardShouldPersistTaps="handled">
+      <View style={[s.root, { flex: 1 }]} {...edgeSwipe.panHandlers}>
+      <ScrollView style={s.root} contentContainerStyle={[s.content, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: 16 }]} keyboardShouldPersistTaps="handled">
         <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}>
           <NativeButton secondary disabled={busy} title={tr("Back to tickets", "العودة إلى التذاكر")} onPress={() => setReviewing(false)} />
           <View style={[s.row, { gap: 5 }]}><Feather name="lock" size={13} color="#0891B2" /><Text style={s.muted}>{tr("Secure checkout", "دفع آمن")}</Text></View>
@@ -236,6 +247,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
           {complete ? <><Text style={s.body}>{tr("Booking confirmed", "تم تأكيد الحجز")}</Text><NativeButton title={tr("Open my tickets", "فتح تذاكري")} onPress={() => { setReviewing(false); onTickets(); }} /></> : <NativeButton title={customer.session ? tr("Continue to secure payment", "المتابعة للدفع الآمن") : tr("Sign in to book", "سجل الدخول للحجز")} disabled={!accepted || !cart.length || promoBusy} busy={busy} onPress={() => { if (!customer.session) { setReviewing(false); onSignIn(); } else void checkout(); }} />}
         </View>
       </ScrollView>
+      </View>
     </Modal>
   </ScrollView>;
 }

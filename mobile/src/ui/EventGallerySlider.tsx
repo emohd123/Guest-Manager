@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Image, Modal, Pressable, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "./typography";
 
 const GAP = 10;
@@ -12,6 +13,7 @@ const PEEK = 36;
  * that can also be swiped.
  */
 export function EventGallerySlider({ images, ar, horizontalPadding = 12 }: { images: string[]; ar: boolean; horizontalPadding?: number }) {
+  const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [active, setActive] = useState(0);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
@@ -90,7 +92,7 @@ export function EventGallerySlider({ images, ar, horizontalPadding = 12 }: { ima
             accessibilityRole="button"
             accessibilityLabel={tr("Close picture", "إغلاق الصورة")}
             onPress={() => setViewerIndex(null)}
-            style={{ position: "absolute", top: 48, right: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }}
+            style={{ position: "absolute", top: insets.top + 12, right: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }}
           >
             <Feather name="x" size={22} color="#09090B" />
           </Pressable>
