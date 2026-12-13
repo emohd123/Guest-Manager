@@ -75,7 +75,9 @@ export async function ensureAppUserForAuthUser(
       if (appUser) {
         const linked = await systemSupabase
           .from("users")
-          .update({ customer_company_id: match.data.id, dashboard_access: "limited" })
+          // A buyer profile can exist with no workspace yet. Put it in the
+          // customer's owner workspace too, or the client sees no events.
+          .update({ company_id: match.data.owner_company_id, customer_company_id: match.data.id, dashboard_access: "limited" })
           .eq("id", appUser.id)
           .select("id,company_id,role,dashboard_access,dashboard_permissions,customer_company_id")
           .maybeSingle();

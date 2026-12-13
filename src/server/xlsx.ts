@@ -56,12 +56,13 @@ function column(index: number) {
   return name;
 }
 
-export type Sheet = { name: string; rows: string[][]; widths?: number[] };
+/** numericColumns: 0-based columns whose numeric text is written as real numbers (so Excel can sum them). */
+export type Sheet = { name: string; rows: string[][]; widths?: number[]; numericColumns?: number[] };
 
 export function buildXlsx(sheets: Sheet[]) {
   const sheetXml = (sheet: Sheet) => {
     const cols = sheet.widths?.length ? `<cols>${sheet.widths.map((width, i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join("")}</cols>` : "";
-    const rows = sheet.rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => `<c r="${column(c)}${r + 1}" t="inlineStr"${r === 0 ? ' s="1"' : ""}><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`).join("")}</row>`).join("");
+    const rows = sheet.rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => r > 0 && sheet.numericColumns?.includes(c) && /^-?\d+(\.\d+)?$/.test(value) ? `<c r="${column(c)}${r + 1}"><v>${value}</v></c>` : `<c r="${column(c)}${r + 1}" t="inlineStr"${r === 0 ? ' s="1"' : ""}><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`).join("")}</row>`).join("");
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData></worksheet>`;
   };
   const safeName = (name: string, i: number) => escapeXml(name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || `Sheet${i + 1}`);

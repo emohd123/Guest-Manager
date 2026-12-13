@@ -61,6 +61,38 @@ export const createTRPCContext = async (): Promise<Context> => {
   };
 };
 
+/**
+ * Reads a client account may call. "event" means the call must name one of
+ * the client's events (checked below); "own" means the procedure scopes
+ * itself to the signed-in account.
+ */
+const LIMITED_ACCOUNT_PROCEDURES: Record<string, "event" | "own"> = {
+  "settings.getAccess": "own",
+  "settings.getCompany": "own",
+  "settings.getUser": "own",
+  "events.list": "own",
+  "events.stats": "own",
+  "events.get": "event",
+  "eventExperience.get": "event",
+  "guests.list": "event",
+  "guests.stats": "event",
+  "ticketTypes.list": "event",
+  "ticketTypes.stats": "event",
+  "orders.list": "event",
+  "orders.stats": "event",
+  "scans.arrivals": "event",
+  "reports.attendeeRoster": "event",
+  "reports.checkInSummary": "event",
+  "reports.eventSummary": "event",
+  "reports.exportCheckinsCsv": "event",
+  "reports.exportNoShowsCsv": "event",
+  "reports.exportArrivalsCsv": "event",
+  "reports.exportAttendeeRosterCsv": "event",
+  "reports.exportOrdersCsv": "event",
+  "reports.exportTicketsCsv": "event",
+  "reports.exportFullReport": "event",
+};
+
 const t = initTRPC.context<Context>().create();
 
 export const router = t.router;
@@ -78,6 +110,26 @@ export const protectedProcedure = t.procedure.use(async ({ ctx, next, path, inpu
   // been verified above. This keeps the service key off the client while
   // allowing the database to deny every direct browser-table request via RLS.
   const privilegedSupabase = createSupabaseAdminClient();
+
+  // Client (customer company) accounts are read-only and may only call the
+  // reads that power their own event pages. Anything not listed here, such as
+  // company-wide contact or order lists, is refused even if called directly.
+  if (ctx.dashboardAccess === "limited") {
+    const rule = LIMITED_ACCOUNT_PROCEDURES[path];
+    const candidate = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+    const hasEventId = typeof candidate.eventId === "string" || (path === "events.get" && typeof candidate.id === "string");
+    if (!rule || (rule === "event" && !hasEventId)) {
+      void recordAudit({
+        companyId: ctx.companyId,
+        actorId: ctx.userId,
+        action: "dashboard.access_denied",
+        entityType: "trpc",
+        entityId: "protected",
+        metadata: { procedure: path, reason: rule ? "missing_event" : "not_allowed_for_client" },
+      });
+      throw new TRPCError({ code: "FORBIDDEN", message: "This client account can only view its own events" });
+    }
+  }
 
   if (ctx.dashboardAccess === "limited" && input && typeof input === "object") {
     const candidate = input as Record<string, unknown>;

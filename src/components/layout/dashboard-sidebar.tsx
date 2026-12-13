@@ -105,7 +105,7 @@ const getEventNavigation = (eventId: string) => [
     items: [
       { label: "Devices", href: `/dashboard/events/${eventId}/devices`, icon: Smartphone },
       { label: "Arrivals", href: `/dashboard/events/${eventId}/check-in`, icon: ScanLine },
-      { label: "Check in report", href: `/dashboard/events/${eventId}/reports`, icon: FileText },
+      { label: "Reports & downloads", href: `/dashboard/events/${eventId}/reports`, icon: FileText },
     ],
   },
   {
@@ -303,6 +303,7 @@ export function MobileEventSidebar({
                 `/dashboard/events/${eventId}/guests`,
                 `/dashboard/events/${eventId}/check-in`,
                 `/dashboard/events/${eventId}/reports`,
+                `/dashboard/events/${eventId}/orders`,
               ].includes(item.href))
             : group.items,
         }))

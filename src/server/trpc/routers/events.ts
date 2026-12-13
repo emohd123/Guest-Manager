@@ -511,14 +511,27 @@ export const eventsRouter = router({
       const { data: ownedEvents, error: ownedEventsError } = await ownedEventsQuery;
       if (ownedEventsError) throw new Error(ownedEventsError.message);
       const eventIds = (ownedEvents ?? []).map((event) => event.id);
-      if (!eventIds.length) return { total: 0, totalGuests: 0, totalCheckIns: 0 };
+      if (!eventIds.length) return { total: 0, totalGuests: 0, totalCheckIns: 0, ticketsSold: 0, revenue: 0, currency: "BHD" };
       const [{ count: guestsCount, error: guestsError }, { count: checkInsCount, error: checkInsError }] = await Promise.all([
         ctx.supabase.from("guests").select("id", { count: "exact", head: true }).eq("company_id", ctx.companyId).in("event_id", eventIds),
         ctx.supabase.from("guests").select("id", { count: "exact", head: true }).eq("company_id", ctx.companyId).in("event_id", eventIds).eq("status", "checked_in"),
       ]);
       if (guestsError) throw new Error(guestsError.message);
       if (checkInsError) throw new Error(checkInsError.message);
-      return { total: eventIds.length, totalGuests: guestsCount ?? 0, totalCheckIns: checkInsCount ?? 0 };
+      // Client accounts also see sales across all of their events.
+      const { data: paidOrders, error: ordersError } = await ctx.supabase
+        .from("orders").select("id,total,currency").eq("company_id", ctx.companyId).in("event_id", eventIds).eq("status", "completed").limit(10000);
+      if (ordersError) throw new Error(ordersError.message);
+      const orderIds = (paidOrders ?? []).map((order: { id: string }) => order.id);
+      let ticketsSold = 0;
+      for (let i = 0; i < orderIds.length; i += 200) {
+        const { data: items, error: itemsError } = await ctx.supabase.from("order_items").select("quantity").in("order_id", orderIds.slice(i, i + 200)).limit(10000);
+        if (itemsError) throw new Error(itemsError.message);
+        ticketsSold += (items ?? []).reduce((sum: number, item: { quantity: number | null }) => sum + (item.quantity ?? 0), 0);
+      }
+      const revenue = (paidOrders ?? []).reduce((sum: number, order: { total: number | null }) => sum + (order.total ?? 0), 0);
+      const currency = (paidOrders ?? []).find((order: { currency: string | null }) => order.currency)?.currency ?? "BHD";
+      return { total: eventIds.length, totalGuests: guestsCount ?? 0, totalCheckIns: checkInsCount ?? 0, ticketsSold, revenue, currency };
     }
     const [{ count: eventsCount, error: eventsError }, { count: guestsCount, error: guestsError }, { count: checkInsCount, error: checkInsError }] = await Promise.all([
       ctx.supabase.from("events").select("id", { count: "exact", head: true }).eq("company_id", ctx.companyId).is("deleted_at", null),
