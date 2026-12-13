@@ -13,7 +13,7 @@ import { trpc } from "@/lib/trpc/client";
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { toast } from "sonner";
 import Link from "next/link";
-import { DesignSettings, type LineupArtist } from "@/types/event";
+import { DesignSettings, type EventFaqItem, type LineupArtist, type PublicPageArabic } from "@/types/event";
 import { TicketDesignEditor } from "@/components/tickets/TicketDesignEditor";
 import type { TicketDesignSettings } from "@/components/tickets/TicketPreview";
 import { EmailDesignEditor } from "@/components/emails/EmailDesignEditor";
@@ -23,6 +23,12 @@ import type { AgendaSettings } from "@/components/agenda/AgendaEditor";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+
+function splitLines(value: string) {
+  return value.split("\n").map((line) => line.trim()).filter(Boolean);
+}
+
+const fieldLabel = "text-[9px] font-black uppercase tracking-[0.3em] text-muted-foreground dark:text-white/40 italic";
 
 export default function DesignSetupPage({
   params,
@@ -58,6 +64,17 @@ export default function DesignSetupPage({
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const supabase = useMemo(() => createClient(), []);
   const [showAgenda, setShowAgenda] = useState(true);
+  const [showSponsors, setShowSponsors] = useState(true);
+  const [faqItems, setFaqItems] = useState<EventFaqItem[]>([]);
+  const [arHeroLabel, setArHeroLabel] = useState("");
+  const [arCtaLabel, setArCtaLabel] = useState("");
+  const [arHeadline, setArHeadline] = useState("");
+  const [arSubheadline, setArSubheadline] = useState("");
+  const [arVenueName, setArVenueName] = useState("");
+  const [arLocationText, setArLocationText] = useState("");
+  const [arHighlights, setArHighlights] = useState("");
+  const [arTerms, setArTerms] = useState("");
+  const [arLineup, setArLineup] = useState<NonNullable<PublicPageArabic["lineup"]>>({});
   const [artistLibrary, setArtistLibrary] = useState<LineupArtist[]>([]);
   const [lineupArtists, setLineupArtists] = useState<LineupArtist[]>([]);
   const [artistsLoading, setArtistsLoading] = useState(false);
@@ -124,6 +141,18 @@ export default function DesignSetupPage({
         setGalleryUrls((settings.publicPage?.galleryImages ?? []).join("\n"));
         setVideoUrl(settings.publicPage?.videoUrl || "");
         setShowAgenda(settings.publicPage?.showAgenda !== false);
+        setShowSponsors(settings.publicPage?.showSponsors !== false);
+        setFaqItems(Array.isArray(settings.publicPage?.faq) ? settings.publicPage.faq.filter((item) => item && typeof item.id === "string") : []);
+        const arabic: PublicPageArabic = settings.publicPage?.ar ?? {};
+        setArHeroLabel(arabic.heroLabel || "");
+        setArCtaLabel(arabic.ctaLabel || "");
+        setArHeadline(arabic.headline || "");
+        setArSubheadline(arabic.subheadline || "");
+        setArVenueName(arabic.venueName || "");
+        setArLocationText(arabic.locationText || "");
+        setArHighlights((arabic.highlights ?? []).join("\n"));
+        setArTerms((arabic.terms ?? []).join("\n"));
+        setArLineup(arabic.lineup && typeof arabic.lineup === "object" ? arabic.lineup : {});
         setLineupArtists(Array.isArray(settings.publicPage?.lineup) ? settings.publicPage.lineup : []);
         if (settings.ticketDesign) setTicketDesign(settings.ticketDesign);
         if (settings.emailDesigns) setEmailDesigns(settings.emailDesigns);
@@ -219,7 +248,26 @@ export default function DesignSetupPage({
         galleryImages: galleryUrls.split("\n").map((line) => line.trim()).filter(Boolean),
         videoUrl: videoUrl.trim(),
         showAgenda,
+        showSponsors,
         lineup,
+        faq: faqItems
+          .map((item) => ({ ...item, question: item.question.trim(), answer: item.answer.trim(), questionAr: item.questionAr?.trim() || undefined, answerAr: item.answerAr?.trim() || undefined }))
+          .filter((item) => item.question && item.answer),
+        ar: {
+          heroLabel: arHeroLabel.trim(),
+          ctaLabel: arCtaLabel.trim(),
+          headline: arHeadline.trim(),
+          subheadline: arSubheadline.trim(),
+          venueName: arVenueName.trim(),
+          locationText: arLocationText.trim(),
+          highlights: splitLines(arHighlights),
+          terms: splitLines(arTerms),
+          lineup: Object.fromEntries(
+            lineup
+              .map((artist) => [artist.id, { role: arLineup[artist.id]?.role?.trim() || undefined, bio: arLineup[artist.id]?.bio?.trim() || undefined }] as const)
+              .filter(([, value]) => value.role || value.bio),
+          ),
+        } satisfies PublicPageArabic,
       },
       ticketDesign,
       emailDesigns,
@@ -583,6 +631,77 @@ export default function DesignSetupPage({
                     <p className="text-xs text-muted-foreground">These terms appear in the public event page before checkout.</p>
                   </div>
 
+                  <div className="space-y-4 rounded-[28px] border border-border bg-card/60 p-5 dark:border-white/10 dark:bg-white/5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <Label className={fieldLabel}>FAQ</Label>
+                        <p className="mt-1 text-xs text-muted-foreground">Questions and answers shown in a FAQ section on the public page. Arabic is optional.</p>
+                      </div>
+                      <Button type="button" variant="outline" className="rounded-xl" onClick={() => setFaqItems((items) => [...items, { id: crypto.randomUUID(), question: "", answer: "" }])}><Plus className="mr-2 h-4 w-4" />Add question</Button>
+                    </div>
+                    {faqItems.length ? faqItems.map((item, index) => {
+                      const update = (patch: Partial<EventFaqItem>) => setFaqItems((items) => items.map((entry) => entry.id === item.id ? { ...entry, ...patch } : entry));
+                      return (
+                        <div key={item.id} className="space-y-3 rounded-2xl border border-border bg-background/60 p-4 dark:border-white/10">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-muted-foreground">Question {index + 1}</span>
+                            <div className="flex gap-1">
+                              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-lg" aria-label={`Move question ${index + 1} up`} disabled={index === 0} onClick={() => setFaqItems((items) => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })}><ArrowUp className="h-4 w-4" /></Button>
+                              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-destructive hover:text-destructive" aria-label={`Remove question ${index + 1}`} onClick={() => setFaqItems((items) => items.filter((entry) => entry.id !== item.id))}><Trash2 className="h-4 w-4" /></Button>
+                            </div>
+                          </div>
+                          <div className="grid gap-3 md:grid-cols-2">
+                            <div className="space-y-2">
+                              <Input value={item.question} onChange={(e) => update({ question: e.target.value })} className="theme-input" placeholder="Question, e.g. Is there parking?" />
+                              <Textarea value={item.answer} onChange={(e) => update({ answer: e.target.value })} className="theme-textarea min-h-[80px]" placeholder="Answer" />
+                            </div>
+                            <div className="space-y-2" dir="rtl">
+                              <Input value={item.questionAr ?? ""} onChange={(e) => update({ questionAr: e.target.value })} className="theme-input" placeholder="السؤال بالعربية (اختياري)" />
+                              <Textarea value={item.answerAr ?? ""} onChange={(e) => update({ answerAr: e.target.value })} className="theme-textarea min-h-[80px]" placeholder="الإجابة بالعربية (اختياري)" />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }) : <p className="text-sm text-muted-foreground">No questions yet. The FAQ section stays hidden until you add one.</p>}
+                  </div>
+
+                  <details className="group space-y-4 rounded-[28px] border border-emerald-200 bg-emerald-50/40 p-5 dark:border-emerald-300/20 dark:bg-emerald-300/5">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 marker:content-none">
+                      <span>
+                        <span className={fieldLabel}>ARABIC VERSION</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">Shown when visitors open the page in Arabic. Leave a field empty to show the English text.</span>
+                      </span>
+                      <ArrowDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                    </summary>
+                    <div className="mt-4 space-y-4" dir="rtl">
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <Input value={arHeroLabel} onChange={(e) => setArHeroLabel(e.target.value)} className="theme-input" placeholder="عنوان صغير أعلى الصفحة" />
+                        <Input value={arCtaLabel} onChange={(e) => setArCtaLabel(e.target.value)} className="theme-input" placeholder="نص زر الحجز" />
+                      </div>
+                      <Input value={arHeadline} onChange={(e) => setArHeadline(e.target.value)} className="theme-input" placeholder="العنوان الرئيسي" />
+                      <Textarea value={arSubheadline} onChange={(e) => setArSubheadline(e.target.value)} className="theme-textarea min-h-[80px]" placeholder="مقدمة قصيرة" />
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <Input value={arVenueName} onChange={(e) => setArVenueName(e.target.value)} className="theme-input" placeholder="اسم المكان" />
+                        <Input value={arLocationText} onChange={(e) => setArLocationText(e.target.value)} className="theme-input" placeholder="الموقع، مثل المنامة، البحرين" />
+                      </div>
+                      <Textarea value={arHighlights} onChange={(e) => setArHighlights(e.target.value)} className="theme-textarea min-h-[110px]" placeholder={"أبرز النقاط، سطر لكل نقطة"} />
+                      <Textarea value={arTerms} onChange={(e) => setArTerms(e.target.value)} className="theme-textarea min-h-[110px]" placeholder={"الشروط والأحكام، سطر لكل شرط"} />
+                      {lineupArtists.length ? (
+                        <div className="space-y-3">
+                          <p className="text-xs font-black text-muted-foreground">الفنانون: الدور والنبذة بالعربية</p>
+                          {lineupArtists.map((artist) => (
+                            <div key={artist.id} className="grid gap-2 rounded-2xl border border-border bg-background/60 p-3 md:grid-cols-[160px_1fr_1.4fr] md:items-center dark:border-white/10">
+                              <span className="truncate text-sm font-black" dir="ltr">{artist.name}</span>
+                              <Input value={arLineup[artist.id]?.role ?? ""} onChange={(e) => setArLineup((current) => ({ ...current, [artist.id]: { ...current[artist.id], role: e.target.value } }))} className="theme-input" placeholder="الدور" />
+                              <Input value={arLineup[artist.id]?.bio ?? ""} onChange={(e) => setArLineup((current) => ({ ...current, [artist.id]: { ...current[artist.id], bio: e.target.value } }))} className="theme-input" placeholder="نبذة قصيرة" />
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      <p className="text-xs text-muted-foreground" dir="ltr">Arabic for the schedule is in the Agenda tab: open a session to add its Arabic title.</p>
+                    </div>
+                  </details>
+
                   <div className="space-y-5 rounded-[28px] border border-violet-200 bg-violet-50/50 p-5 dark:border-violet-300/20 dark:bg-violet-300/5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -704,6 +823,7 @@ export default function DesignSetupPage({
                   <div className="grid gap-4 md:grid-cols-3">
                     {[
                       { label: "Show Agenda", value: showAgenda, setValue: setShowAgenda },
+                      { label: "Show Sponsors", value: showSponsors, setValue: setShowSponsors },
                     ].map((item) => (
                       <Button
                         key={item.label}

@@ -67,6 +67,12 @@ function isShownInApp(settings: unknown) {
   return publicPage?.showInApp !== false;
 }
 
+
+/** Arabic text saved in the Design page Arabic section (settings.publicPage.ar). */
+function arabicText(value: unknown) {
+  return typeof value === "string" && value.trim() ? value.trim() : "";
+}
+
 export async function GET() {
   try {
     const supabase = createSupabaseAdminClient();
@@ -179,6 +185,7 @@ export async function GET() {
           galleryImages: Array.isArray(publicPage.galleryImages) ? publicPage.galleryImages.filter((url: unknown) => typeof url === "string") : [],
           lineup: Array.isArray(publicPage.lineup) ? publicPage.lineup.map((artist: Record<string, unknown>) => ({ id: artist.id, name: artist.name, role: artist.role, bio: artist.bio, imageUrl: artist.imageUrl })) : [],
           highlights: Array.isArray(publicPage.highlights) ? publicPage.highlights.filter((item: unknown) => typeof item === "string") : [],
+          highlightsAr: Array.isArray(publicPage.ar?.highlights) ? publicPage.ar.highlights.filter((item: unknown) => typeof item === "string") : [],
           shortDescription: event.short_description ?? event.description,
           shortDescriptionAr: getLocalizedText(
             settings.localized?.shortDescription ?? publicPage.subheadline ?? publicPage.description,
@@ -196,9 +203,9 @@ export async function GET() {
           categoryAr: getLocalizedText(publicPage.category, "ar", category?.name ?? publicPage.category ?? ""),
           categorySlug: category?.slug ?? publicPage.categorySlug ?? null,
           venueName: publicPage.venueName ?? venue?.name ?? null,
-          venueNameAr: getLocalizedText(publicPage.venueName, "ar", publicPage.venueName ?? venue?.name ?? ""),
+          venueNameAr: arabicText(publicPage.ar?.venueName) || getLocalizedText(publicPage.venueName, "ar", publicPage.venueName ?? venue?.name ?? ""),
           locationText: publicPage.locationText ?? null,
-          locationTextAr: getLocalizedText(publicPage.locationText, "ar", publicPage.locationText ?? ""),
+          locationTextAr: arabicText(publicPage.ar?.locationText) || getLocalizedText(publicPage.locationText, "ar", publicPage.locationText ?? ""),
           aiTagline: typeof metadata.aiTagline === "string" ? metadata.aiTagline : null,
           publicUrl,
           buyUrl: availableTicketCount > 0 ? `${publicUrl}#tickets` : publicUrl,

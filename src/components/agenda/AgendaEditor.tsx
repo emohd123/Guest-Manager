@@ -35,6 +35,9 @@ export interface AgendaItem {
   description?: string;
   location?: string;
   speaker?: string;
+  /** Arabic title and description, shown on the public page in Arabic. */
+  titleAr?: string;
+  descriptionAr?: string;
 }
 
 export interface AgendaSettings {
@@ -142,6 +145,26 @@ function AgendaItemRow({
               onChange={(e) => onUpdate({ description: e.target.value })}
               className="min-h-[72px] rounded-xl text-sm resize-none"
             />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2" dir="rtl">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-zinc-400">العنوان بالعربية (اختياري)</Label>
+              <Input
+                placeholder="عنوان الفقرة…"
+                value={item.titleAr || ""}
+                onChange={(e) => onUpdate({ titleAr: e.target.value })}
+                className="h-9 rounded-xl text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-zinc-400">الوصف بالعربية (اختياري)</Label>
+              <Input
+                placeholder="وصف قصير…"
+                value={item.descriptionAr || ""}
+                onChange={(e) => onUpdate({ descriptionAr: e.target.value })}
+                className="h-9 rounded-xl text-sm"
+              />
+            </div>
           </div>
         </div>
       )}

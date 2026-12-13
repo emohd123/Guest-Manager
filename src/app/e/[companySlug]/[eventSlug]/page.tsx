@@ -161,37 +161,95 @@ function localizedValue(value: unknown, locale: "en" | "ar", fallback = "") {
   return getLocalizedText(value, locale, fallback);
 }
 
+function cleanStrings(value: unknown) {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    : [];
+}
+
+/** Arabic text from publicPage.ar when the page is in Arabic, otherwise the English value. */
+function pickArabic(locale: "en" | "ar", arabic: unknown, english: unknown) {
+  if (locale === "ar" && typeof arabic === "string" && arabic.trim()) return arabic;
+  return english;
+}
+
+function pickArabicList(locale: "en" | "ar", arabic: unknown, english: unknown) {
+  const arabicItems = cleanStrings(arabic);
+  return locale === "ar" && arabicItems.length ? arabicItems : cleanStrings(english);
+}
+
+function sponsorKindLabel(kind: string | undefined, locale: "en" | "ar") {
+  if (kind === "partner") return locale === "ar" ? "شريك" : "Partner";
+  if (kind === "exhibitor") return locale === "ar" ? "عارض" : "Exhibitor";
+  return locale === "ar" ? "راعٍ" : "Sponsor";
+}
+
+export type PublicAgendaItem = { id: string; time: string; title: string; description: string; speaker: string };
+
+/** Schedule built in the Design page's Agenda tab, in the page's language. */
+function getAgendaItems(settings: DesignSettings, locale: "en" | "ar"): PublicAgendaItem[] {
+  const agenda = (settings as DesignSettings & { agenda?: { items?: unknown } }).agenda;
+  const items = Array.isArray(agenda?.items) ? (agenda.items as Record<string, unknown>[]) : [];
+  return items
+    .map((item, index) => {
+      const text = (key: string) => (typeof item[key] === "string" ? (item[key] as string).trim() : "");
+      return {
+        id: text("id") || `agenda-${index}`,
+        time: text("time"),
+        title: (locale === "ar" && text("titleAr")) || text("title"),
+        description: (locale === "ar" && text("descriptionAr")) || text("description"),
+        speaker: text("speaker"),
+      };
+    })
+    .filter((item) => item.title);
+}
+
 function getPublicPageSettings(
   settings: DesignSettings,
   hasPaidTickets: boolean,
   locale: "en" | "ar",
 ) {
   const publicPage = settings.publicPage ?? {};
+  const arabic = (publicPage.ar && typeof publicPage.ar === "object" ? publicPage.ar : {}) as NonNullable<NonNullable<DesignSettings["publicPage"]>["ar"]>;
+  const arabicLineup = arabic.lineup && typeof arabic.lineup === "object" ? arabic.lineup : {};
+  const pageTerms = pickArabicList(locale, arabic.terms, (publicPage as any).terms);
   return {
     enabled: publicPage.enabled !== false,
     // Checkout always charges the ticket type price, so a paid ticket must never
     // be shown as "Free" just because the design page's FREE EVENT toggle was left on.
     isPaidEvent: hasPaidTickets || publicPage.isPaidEvent === true,
     heroLabel: localizedValue(
-      publicPage.heroLabel,
+      pickArabic(locale, arabic.heroLabel, publicPage.heroLabel),
       locale,
       locale === "ar" ? "صفحة فعالية" : "Event Page",
     ),
-    headline: localizedValue(publicPage.headline, locale),
-    subheadline: localizedValue(publicPage.subheadline, locale),
-    venueName: localizedValue(publicPage.venueName, locale),
-    locationText: localizedValue(publicPage.locationText, locale),
+    headline: localizedValue(pickArabic(locale, arabic.headline, publicPage.headline), locale),
+    subheadline: localizedValue(pickArabic(locale, arabic.subheadline, publicPage.subheadline), locale),
+    venueName: localizedValue(pickArabic(locale, arabic.venueName, publicPage.venueName), locale),
+    locationText: localizedValue(pickArabic(locale, arabic.locationText, publicPage.locationText), locale),
     mapUrl: typeof (publicPage as any).mapUrl === "string" ? (publicPage as any).mapUrl : "",
-    ctaLabel: localizedValue(publicPage.ctaLabel, locale),
-    highlights: publicPage.highlights ?? [],
-    terms: (Array.isArray((publicPage as any).terms) && (publicPage as any).terms.length ? (publicPage as any).terms : (locale === "ar" ? [
+    ctaLabel: localizedValue(pickArabic(locale, arabic.ctaLabel, publicPage.ctaLabel), locale),
+    highlights: pickArabicList(locale, arabic.highlights, publicPage.highlights),
+    faq: (Array.isArray(publicPage.faq) ? publicPage.faq : [])
+      .map((item) => ({
+        id: String(item?.id ?? ""),
+        question: (locale === "ar" && item?.questionAr?.trim()) || item?.question?.trim() || "",
+        answer: (locale === "ar" && item?.answerAr?.trim()) || item?.answer?.trim() || "",
+      }))
+      .filter((item) => item.id && item.question && item.answer),
+    terms: (pageTerms.length ? pageTerms : (locale === "ar" ? [
       "تذاكر QR صالحة للاستخدام مرة واحدة للفعالية والتاريخ المحددين.",
       "يخضع الدخول لقواعد السلامة الخاصة بالمكان والمنظم.",
       "يحظر إعادة البيع أو نسخ التذاكر دون تصريح.",
       "قد تتغير المواعيد والفنانون عند الضرورة.",
       "تخضع طلبات الاسترداد ونقل التذاكر لسياسة المنظم والقانون المعمول به.",
     ] : CUSTOMER_TERMS)) as string[],
-    lineup: (Array.isArray(publicPage.lineup) ? publicPage.lineup : []).filter((artist): artist is LineupArtist => Boolean(artist && typeof artist.id === "string" && typeof artist.name === "string" && artist.name.trim())),
+    lineup: (Array.isArray(publicPage.lineup) ? publicPage.lineup : [])
+      .filter((artist): artist is LineupArtist => Boolean(artist && typeof artist.id === "string" && typeof artist.name === "string" && artist.name.trim()))
+      .map((artist) => {
+        const ar = locale === "ar" ? arabicLineup[artist.id] : undefined;
+        return { ...artist, role: ar?.role?.trim() || artist.role, bio: ar?.bio?.trim() || artist.bio };
+      }),
     showAgenda: publicPage.showAgenda !== false,
     showSponsors: publicPage.showSponsors !== false,
     showAppDownload: publicPage.showAppDownload !== false,
@@ -293,6 +351,14 @@ export default function PublicEventPage({
     (ticket) => (ticket.price ?? 0) > 0,
   );
   const publicPage = getPublicPageSettings(settings, hasPaidTickets, locale);
+  const agendaItems = getAgendaItems(settings, locale);
+  const sponsors = (experience?.settings?.sponsors?.featuredProfiles ?? []).filter((sponsor) => Boolean(sponsor?.id && (sponsor.company || sponsor.name)));
+  const sponsorsIntro = experience?.settings?.sponsors?.introText?.trim() ?? "";
+  const formatAgendaTime = (time: string) => {
+    const match = /^(\d{1,2}):(\d{2})/.exec(time);
+    if (!match) return time;
+    return format(new Date(2000, 0, 1, Number(match[1]), Number(match[2])), "h:mm a", { locale: locale === "ar" ? arSA : undefined });
+  };
   const localized = (settings as DesignSettings & { localized?: Record<string, unknown> }).localized ?? {};
   const eventTitle = (locale === "ar" ? getLocalizedText(localized.title, "ar", "") : "") || publicPage.headline || event.title;
   const eventDescription = localizedValue(
@@ -760,7 +826,7 @@ export default function PublicEventPage({
               </div>
             </section>}
 
-            {(publicPage.lineup.length || (publicPage.showAgenda && experience?.sessions?.length)) ? (
+            {(publicPage.lineup.length || (publicPage.showAgenda && (agendaItems.length || experience?.sessions?.length))) ? (
               <section id="lineup" className="order-[60] scroll-mt-24 border-t border-zinc-200 pt-7">
                 <h2 className="mb-4 text-xl font-black tracking-tight sm:text-2xl">
                    {tr("Lineup & schedule")} </h2>
@@ -774,8 +840,19 @@ export default function PublicEventPage({
                     </article>
                   ))}
                 </div> : null}
-                {publicPage.showAgenda && experience?.sessions?.length ? <div className="space-y-3">
-                  {experience.sessions.slice(0, 6).map((session) => (
+                {publicPage.showAgenda && agendaItems.length ? <ol className="space-y-3">
+                  {agendaItems.map((item) => (
+                    <li key={item.id} className="rounded-2xl border border-zinc-200 bg-white p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h3 className="font-black">{item.title}</h3>
+                        {item.time ? <span className="text-xs font-black uppercase tracking-widest text-zinc-500">{formatAgendaTime(item.time)}</span> : null}
+                      </div>
+                      {item.speaker ? <p className="mt-1 text-xs font-bold text-violet-700">{item.speaker}</p> : null}
+                      {item.description ? <p className="mt-2 text-sm leading-6 text-zinc-600">{item.description}</p> : null}
+                    </li>
+                  ))}
+                </ol> : publicPage.showAgenda && experience?.sessions?.length ? <div className="space-y-3">
+                  {experience.sessions.map((session) => (
                     <div
                       key={session.id}
                       className="rounded-2xl border border-zinc-200 bg-white p-5"
@@ -799,6 +876,46 @@ export default function PublicEventPage({
                     </div>
                   ))}
                 </div> : null}
+              </section>
+            ) : null}
+
+            {publicPage.faq.length ? (
+              <section id="faq" className="order-[62] scroll-mt-24 border-t border-zinc-200 pt-7">
+                <h2 className="mb-4 text-xl font-black tracking-tight sm:text-2xl">{locale === "ar" ? "الأسئلة الشائعة" : "Frequently asked questions"}</h2>
+                <div className="space-y-3">
+                  {publicPage.faq.map((item) => (
+                    <details key={item.id} className="group rounded-2xl border border-zinc-200 bg-white">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 font-black text-zinc-900 marker:content-none">
+                        <span>{item.question}</span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-open:rotate-90" />
+                      </summary>
+                      <p className="whitespace-pre-line border-t border-zinc-100 px-5 py-4 text-sm leading-6 text-zinc-600">{item.answer}</p>
+                    </details>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {publicPage.showSponsors && sponsors.length ? (
+              <section id="sponsors" className="order-[64] scroll-mt-24 border-t border-zinc-200 pt-7">
+                <h2 className="text-xl font-black tracking-tight sm:text-2xl">{locale === "ar" ? "الرعاة والشركاء" : "Sponsors & partners"}</h2>
+                {sponsorsIntro ? <p className="mt-2 text-sm leading-6 text-zinc-600">{sponsorsIntro}</p> : null}
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {sponsors.map((sponsor) => (
+                    <article key={sponsor.id} className="flex min-w-0 gap-4 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+                      <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-gradient-to-br from-cyan-100 to-violet-100 text-lg font-black text-violet-700">
+                        {sponsor.profileImageUrl ? <img src={sponsor.profileImageUrl} alt={sponsor.name} className="h-full w-full object-cover" /> : (sponsor.company || sponsor.name).slice(0, 1)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black uppercase tracking-[.18em] text-cyan-700">{sponsorKindLabel(sponsor.kind, locale)}</p>
+                        <h3 className="mt-1 truncate text-base font-black text-zinc-950">{sponsor.company || sponsor.name}</h3>
+                        {sponsor.headline ? <p className="text-xs font-semibold text-zinc-700">{sponsor.headline}</p> : null}
+                        {sponsor.bio ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-zinc-600">{sponsor.bio}</p> : null}
+                        {sponsor.ctaUrl && /^https?:\/\//i.test(sponsor.ctaUrl) ? <a href={sponsor.ctaUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs font-black text-cyan-700 hover:underline">{sponsor.ctaLabel || (locale === "ar" ? "زيارة الموقع" : "Visit website")}</a> : null}
+                      </div>
+                    </article>
+                  ))}
+                </div>
               </section>
             ) : null}
 
