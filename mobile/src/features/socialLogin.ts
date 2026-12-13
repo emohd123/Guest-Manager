@@ -3,6 +3,7 @@ import * as ExpoCrypto from "expo-crypto";
 import { createClient } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
+import * as AppleAuthentication from "expo-apple-authentication";
 import { Platform } from "react-native";
 import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from "@react-native-google-signin/google-signin";
 import { secureGet, secureSet, secureDelete } from "../storage/secureStorage";
@@ -83,7 +84,47 @@ async function nativeGoogleLogin(): Promise<VisitorSession | "cancelled" | null>
   }
 }
 
-export async function socialLogin(provider: "google" | "facebook"): Promise<VisitorSession> {
+export type SocialProvider = "google" | "facebook" | "apple";
+
+/** Sign in with Apple is offered on iPhone/iPad only (Apple requires it there next to Google/Facebook). */
+export async function appleSignInAvailable() {
+  if (Platform.OS !== "ios") return false;
+  return AppleAuthentication.isAvailableAsync().catch(() => false);
+}
+
+/**
+ * Native Sign in with Apple. Apple signs an ID token for the app's bundle ID,
+ * which Supabase verifies (the Apple provider must list the bundle ID as a client ID).
+ * Apple only shares the person's name the first time, so it is saved to the profile then.
+ */
+async function appleLogin(): Promise<VisitorSession> {
+  const { url, key } = supabaseConfig();
+  const rawNonce = ExpoCrypto.randomUUID() + ExpoCrypto.randomUUID();
+  const hashedNonce = await ExpoCrypto.digestStringAsync(ExpoCrypto.CryptoDigestAlgorithm.SHA256, rawNonce);
+  let credential: AppleAuthentication.AppleAuthenticationCredential;
+  try {
+    credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+      nonce: hashedNonce,
+    });
+  } catch (cause) {
+    if ((cause as { code?: string })?.code === "ERR_REQUEST_CANCELED") throw new Error("Sign-in was cancelled.");
+    throw new Error("Unable to sign in with Apple.");
+  }
+  if (!credential.identityToken) throw new Error("Unable to sign in with Apple.");
+  const client = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
+  const { data, error } = await client.auth.signInWithIdToken({ provider: "apple", token: credential.identityToken, nonce: rawNonce });
+  if (error || !data.session || !data.user?.email) throw new Error(error?.message || "Unable to complete sign-in.");
+  const fullName = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(" ").trim();
+  if (fullName && !data.user.user_metadata?.full_name && !data.user.user_metadata?.name) {
+    const updated = await client.auth.updateUser({ data: { full_name: fullName, name: fullName } }).catch(() => null);
+    if (updated?.data.user) return toVisitorSession(data.session, updated.data.user);
+  }
+  return toVisitorSession(data.session, data.user);
+}
+
+export async function socialLogin(provider: SocialProvider): Promise<VisitorSession> {
+  if (provider === "apple") return appleLogin();
   if (provider === "google") {
     const native = await nativeGoogleLogin();
     if (native === "cancelled") throw new Error("Sign-in was cancelled.");

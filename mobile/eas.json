@@ -41,6 +41,12 @@
       "android": {
         "buildType": "app-bundle"
       }
+    },
+    "ios-store": {
+      "extends": "production",
+      "ios": {
+        "credentialsSource": "local"
+      }
     }
   },
   "submit": {
@@ -54,7 +60,9 @@
       "android": {
         "track": "production"
       },
-      "ios": {}
+      "ios": {
+        "ascAppId": "6846468591"
+      }
     }
   }
 }

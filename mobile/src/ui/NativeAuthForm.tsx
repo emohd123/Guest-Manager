@@ -1,9 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Pressable, ScrollView, View, type TextInputProps } from "react-native";
 import { Feather, FontAwesome } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text, TextInput } from "./typography";
 import type { AppLocale } from "../features/nativeMarketplace";
+import * as AppleAuthentication from "expo-apple-authentication";
+import { appleSignInAvailable, type SocialProvider } from "../features/socialLogin";
 
 /** Dark sign-in / create-account screen (always black, whatever the app theme). */
 const c = {
@@ -34,7 +36,7 @@ export type NativeAuthFormProps = {
   onPassword: (value: string) => void;
   onConfirmPassword: (value: string) => void;
   onSubmit: () => void;
-  onSocial: (provider: "google" | "facebook") => void;
+  onSocial: (provider: SocialProvider) => void;
   onToggleMode: () => void;
   onForgot: () => void;
 };
@@ -45,6 +47,8 @@ export function NativeAuthForm(props: NativeAuthFormProps) {
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const align = ar ? ("right" as const) : ("left" as const);
   const row = ar ? ("row-reverse" as const) : ("row" as const);
+  const [apple, setApple] = useState(false);
+  useEffect(() => { let active = true; void appleSignInAvailable().then((ok) => { if (active) setApple(ok); }); return () => { active = false; }; }, []);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 28, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
@@ -91,6 +95,17 @@ export function NativeAuthForm(props: NativeAuthFormProps) {
       </View>
 
       <View style={{ gap: 12 }}>
+        {apple ? (
+          <View pointerEvents={busy ? "none" : "auto"} style={{ opacity: busy ? 0.55 : 1 }}>
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={signup ? AppleAuthentication.AppleAuthenticationButtonType.SIGN_UP : AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+              cornerRadius={27}
+              style={{ height: 54, width: "100%" }}
+              onPress={() => props.onSocial("apple")}
+            />
+          </View>
+        ) : null}
         <SocialButton icon="google" iconColor="#FFFFFF" label={tr("Continue with Google", "المتابعة باستخدام Google")} disabled={busy} row={row} onPress={() => props.onSocial("google")} />
         <SocialButton icon="facebook" iconColor="#4F8BFF" label={tr("Continue with Facebook", "المتابعة باستخدام Facebook")} disabled={busy} row={row} onPress={() => props.onSocial("facebook")} />
       </View>
