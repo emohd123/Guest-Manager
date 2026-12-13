@@ -12,6 +12,17 @@ import { sendExpoPush } from "@/server/services/expo-push";
 const freshSince = () => new Date(Date.now() - 90 * 86400000).toISOString();
 const PLATFORM_COMPANY_SLUG = "iticket";
 
+/** Only pictures stored in our own Supabase storage bucket can be attached. */
+function isOwnStorageUrl(value: string) {
+  try {
+    const url = new URL(value);
+    const base = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+    return url.protocol === "https:" && url.host === base.host && url.pathname.startsWith("/storage/v1/object/public/events/");
+  } catch {
+    return false;
+  }
+}
+
 type Caller = { companyId: string; platform: boolean };
 
 /** Full-access dashboard users only. "Everyone" sends are kept to the iTicket company itself. */
@@ -55,12 +66,16 @@ export async function GET() {
 
 const schema = z
   .object({
-    audience: z.enum(["everyone", "event"]),
+    audience: z.enum(["everyone", "event", "test"]),
+    /** Test send: emails or mobile numbers, separated by commas or new lines. */
+    testRecipients: z.string().max(2000).optional(),
     eventId: z.string().uuid().optional(),
     title: z.string().trim().min(1).max(100),
     body: z.string().trim().min(1).max(500),
     /** Optional event page to open when the notification is tapped ("everyone" sends). */
     linkEventId: z.string().uuid().optional().or(z.literal("")),
+    /** Optional picture, uploaded to this site's own storage first. */
+    imageUrl: z.string().url().max(1000).optional().or(z.literal("")),
   })
   .strict();
 
@@ -72,6 +87,9 @@ export async function POST(request: NextRequest) {
     if (!parsed.success)
       return Response.json({ error: parsed.error.issues[0]?.message ?? "Please check the form." }, { status: 400 });
     const input = parsed.data;
+    const image = input.imageUrl || undefined;
+    if (image && !isOwnStorageUrl(image))
+      return Response.json({ error: "Upload the picture with the Upload picture button." }, { status: 400 });
     const admin = createSupabaseAdminClient();
 
     if (input.audience === "event") {
@@ -92,13 +110,14 @@ export async function POST(request: NextRequest) {
         title: input.title,
         body: input.body,
         type: "event_update",
+        image,
       });
       if (!result) return Response.json({ error: "The notification could not be sent. Please try again." }, { status: 503 });
       return Response.json({ success: true, sent: result.pushAccepted, failed: result.pushFailed, people: result.stored });
     }
 
     if (!who.platform)
-      return Response.json({ error: "Only the iTicket team can send to everyone." }, { status: 403 });
+      return Response.json({ error: input.audience === "test" ? "Only the iTicket team can send test notifications." : "Only the iTicket team can send to everyone." }, { status: 403 });
     let url = "/";
     if (input.linkEventId) {
       const { data: linked } = await admin
@@ -111,6 +130,24 @@ export async function POST(request: NextRequest) {
       if (!linked || linked.status !== "published" || !linked.slug || !company?.slug)
         return Response.json({ error: "The event to open must be published." }, { status: 400 });
       url = `/e/${encodeURIComponent(company.slug)}/${encodeURIComponent(linked.slug)}`;
+    }
+    if (input.audience === "test") {
+      const entries = (input.testRecipients ?? "")
+        .split(/[\n,;]+/)
+        .map((item) => item.trim())
+        .filter(Boolean);
+      if (!entries.length) return Response.json({ error: "Type at least one email or mobile number." }, { status: 400 });
+      if (entries.length > 10) return Response.json({ error: "Test with up to 10 accounts at a time." }, { status: 400 });
+      const { userIds, emails, unknown } = await findTestAccounts(entries);
+      const devices = await testDevices(userIds, emails);
+      if (!devices.length)
+        return Response.json({ success: true, sent: 0, failed: 0, people: 0, unknown, noPhone: entries.filter((entry) => !unknown.includes(entry)) });
+      const result = await sendExpoPush(
+        devices.map((to) => ({ to, title: input.title, body: input.body, image, data: { type: "announcement", url } })),
+      );
+      if (result.invalidTokens.length)
+        await admin.from("notification_devices").update({ enabled: false }).in("token", result.invalidTokens);
+      return Response.json({ success: true, sent: result.accepted, failed: result.failed, people: devices.length, unknown });
     }
     const fresh = freshSince();
     const tokens: string[] = [];
@@ -133,6 +170,7 @@ export async function POST(request: NextRequest) {
         to,
         title: input.title,
         body: input.body,
+        image,
         data: { type: "announcement", url },
       })),
     );
@@ -142,4 +180,59 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Failed" }, { status: 500 });
   }
+}
+
+const digits = (value: string) => value.replace(/\D/g, "");
+/** Same number when the last 8 digits match (Bahrain numbers, with or without +973). */
+const sameMobile = (a: string, b: string) => {
+  const x = digits(a);
+  const y = digits(b);
+  return x.length >= 8 && y.length >= 8 && x.slice(-8) === y.slice(-8);
+};
+
+/** Turns typed emails / mobile numbers into account ids and emails. */
+async function findTestAccounts(entries: string[]) {
+  const admin = createSupabaseAdminClient();
+  const emails = new Set<string>();
+  const userIds = new Set<string>();
+  const unknown: string[] = [];
+  const mobiles = entries.filter((entry) => !entry.includes("@"));
+  for (const entry of entries) if (entry.includes("@")) emails.add(entry.toLowerCase());
+  if (mobiles.length) {
+    const found = new Set<string>();
+    for (let page = 1; page <= 20; page++) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) throw new Error("Could not look up accounts by mobile number.");
+      for (const user of data.users) {
+        const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+        const numbers = [meta.mobile, meta.phone, user.phone].filter((value): value is string => typeof value === "string" && !!value);
+        for (const mobile of mobiles)
+          if (numbers.some((number) => sameMobile(number, mobile))) {
+            found.add(mobile);
+            userIds.add(user.id);
+            if (user.email) emails.add(user.email.toLowerCase());
+          }
+      }
+      if (data.users.length < 1000) break;
+    }
+    unknown.push(...mobiles.filter((mobile) => !found.has(mobile)));
+  }
+  return { userIds: [...userIds], emails: [...emails], unknown };
+}
+
+async function testDevices(userIds: string[], emails: string[]) {
+  const admin = createSupabaseAdminClient();
+  const tokens = new Set<string>();
+  const fresh = freshSince();
+  if (emails.length) {
+    const { data, error } = await admin.from("notification_devices").select("token").eq("enabled", true).gt("updated_at", fresh).in("recipient_email", emails);
+    if (error) throw new Error("Could not load test phones.");
+    for (const row of data ?? []) tokens.add(row.token as string);
+  }
+  if (userIds.length) {
+    const { data, error } = await admin.from("notification_devices").select("token").eq("enabled", true).gt("updated_at", fresh).in("user_id", userIds);
+    if (error) throw new Error("Could not load test phones.");
+    for (const row of data ?? []) tokens.add(row.token as string);
+  }
+  return [...tokens];
 }

@@ -18,6 +18,8 @@ interface CreateNotificationsOptions {
   body: string;
   type: NotificationType;
   recipientEmail?: string;
+  /** Optional picture shown in the push notification (Android). */
+  image?: string;
 }
 
 export async function createEventNotifications(
