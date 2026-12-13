@@ -38,6 +38,8 @@ export function TicketWidget({
   locale = "en",
 }: TicketWidgetProps) {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [agreed, setAgreed] = useState(false);
+  const ar = locale === "ar";
 
   const updateQuantity = (id: string, delta: number, min: number, max: number) => {
     setQuantities((prev) => {
@@ -171,6 +173,21 @@ export function TicketWidget({
         })}
       </div>
 
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 bg-white p-3 text-sm leading-5 text-zinc-700 has-[:checked]:border-cyan-500 has-[:checked]:bg-cyan-50/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+        <input
+          type="checkbox"
+          checked={agreed}
+          onChange={(e) => setAgreed(e.target.checked)}
+          className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-cyan-600"
+        />
+        <span>
+          {ar ? "أوافق على " : "I agree to the "}
+          <a href={`/terms-of-service?locale=${locale}`} target="_blank" rel="noopener noreferrer" className="font-bold text-cyan-700 underline underline-offset-2 dark:text-cyan-300">{ar ? "الشروط والأحكام" : "Terms & Conditions"}</a>
+          {ar ? " و" : " and the "}
+          <a href={`/refund-policy?locale=${locale}`} target="_blank" rel="noopener noreferrer" className="font-bold text-cyan-700 underline underline-offset-2 dark:text-cyan-300">{ar ? "سياسة الاسترداد" : "Refund policy"}</a>
+        </span>
+      </label>
+
       <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-slate-700 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-3">
           <div className="flex flex-col">
@@ -188,8 +205,9 @@ export function TicketWidget({
           
           <Button
             size="lg"
-            disabled={totalItems === 0 || isLoading}
-            onClick={() => onCheckout(quantities)}
+            disabled={totalItems === 0 || isLoading || !agreed}
+            title={!agreed ? (ar ? "يرجى الموافقة على الشروط أولاً" : "Please tick the box to agree to the terms first") : undefined}
+            onClick={() => { if (agreed) void onCheckout(quantities); }}
             className="h-11 rounded-xl bg-zinc-950 px-4 text-sm font-black text-white gap-2 hover:bg-zinc-800 transition-all active:scale-95 disabled:opacity-50"
           >
             {isLoading ? (

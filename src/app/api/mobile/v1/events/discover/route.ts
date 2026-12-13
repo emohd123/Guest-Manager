@@ -68,6 +68,94 @@ function isShownInApp(settings: unknown) {
 }
 
 
+type SessionRow = { id: string; event_id: string; title: string | null; starts_at: string | null; ends_at: string | null; location: string | null; sort_order: number | null };
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim()) : [];
+}
+
+/** FAQ from the Design page. In Arabic, only the questions that have an Arabic question and answer. */
+function faqList(value: unknown, arabic: boolean) {
+  if (!Array.isArray(value)) return [];
+  return (value as Record<string, unknown>[])
+    .map((item) => ({
+      question: arabicText(arabic ? item.questionAr : item.question),
+      answer: arabicText(arabic ? item.answerAr : item.answer),
+    }))
+    .filter((item) => item.question && item.answer);
+}
+
+function sponsorList(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return (value as Record<string, unknown>[])
+    .map((sponsor) => {
+      const url = arabicText(sponsor.ctaUrl);
+      return {
+        id: arabicText(sponsor.id),
+        name: arabicText(sponsor.company) || arabicText(sponsor.name),
+        kind: arabicText(sponsor.kind) || "sponsor",
+        headline: arabicText(sponsor.headline) || null,
+        imageUrl: arabicText(sponsor.profileImageUrl) || null,
+        url: /^https?:\/\//i.test(url) ? url : null,
+      };
+    })
+    .filter((sponsor) => sponsor.id && sponsor.name);
+}
+
+/** Naive UTC timestamp from the database, as an ISO string. */
+function utcIso(value: string | null) {
+  if (!value) return null;
+  const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** UTC time of a wall-clock "HH:mm" on the event's local day, in the event's time zone. */
+function agendaStartsAt(eventStart: string, time: string, timeZone: string) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(time);
+  const start = utcIso(eventStart);
+  if (!match || !start) return null;
+  try {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(start)).map((part) => [part.type, part.value]));
+    const offset = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute) - new Date(start).setUTCSeconds(0, 0);
+    let utc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, Number(match[1]), Number(match[2])) - offset;
+    if (Number(match[1]) * 60 + Number(match[2]) < +parts.hour * 60 + +parts.minute - 6 * 60) utc += 24 * 60 * 60 * 1000;
+    return new Date(utc).toISOString();
+  } catch {
+    return null;
+  }
+}
+
+/** Schedule from the Design page Agenda tab (same as the website), or the event sessions when there is no agenda. */
+function buildSchedule(settings: Record<string, any>, sessions: SessionRow[], event: { starts_at: string; timezone: string | null }) {
+  const agenda = Array.isArray(settings.agenda?.items) ? (settings.agenda.items as Record<string, unknown>[]) : [];
+  const agendaItems = agenda
+    .map((item, index) => ({
+      id: arabicText(item.id) || `agenda-${index}`,
+      title: arabicText(item.title),
+      titleAr: arabicText(item.titleAr) || null,
+      description: arabicText(item.description) || null,
+      descriptionAr: arabicText(item.descriptionAr) || null,
+      startsAt: agendaStartsAt(event.starts_at, arabicText(item.time), event.timezone || "Asia/Bahrain"),
+      endsAt: null as string | null,
+      location: arabicText(item.location) || null,
+    }))
+    .filter((item) => item.title);
+  if (agendaItems.length) return agendaItems;
+  return [...sessions]
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.starts_at ?? "").localeCompare(String(b.starts_at ?? "")))
+    .filter((session) => session.title?.trim())
+    .map((session) => ({
+      id: session.id,
+      title: session.title!.trim(),
+      titleAr: null,
+      description: null,
+      descriptionAr: null,
+      startsAt: utcIso(session.starts_at),
+      endsAt: utcIso(session.ends_at),
+      location: session.location?.trim() || null,
+    }));
+}
+
 /** Arabic text saved in the Design page Arabic section (settings.publicPage.ar). */
 function arabicText(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : "";
@@ -109,6 +197,7 @@ export async function GET() {
       { data: categoriesData, error: categoriesError },
       { data: venuesData, error: venuesError },
       { data: ticketTypesData, error: ticketsError },
+      { data: sessionsData },
     ] =
       await Promise.all([
         supabase.from("companies").select("id,name,slug").in("id", companyIds),
@@ -123,7 +212,18 @@ export async function GET() {
           .select("id,event_id,name,description,price,currency,quantity_total,quantity_sold,min_per_order,max_per_order,status")
           .in("event_id", eventIds)
           .eq("status", "active"),
+        supabase
+          .from("event_sessions")
+          .select("id,event_id,title,starts_at,ends_at,location,sort_order")
+          .in("event_id", eventIds),
       ]);
+
+    const sessionsByEvent = new Map<string, SessionRow[]>();
+    for (const session of (sessionsData ?? []) as SessionRow[]) {
+      const current = sessionsByEvent.get(session.event_id) ?? [];
+      current.push(session);
+      sessionsByEvent.set(session.event_id, current);
+    }
 
     if (companiesError) {
       return jsonError(companiesError.message, 500, "fetch_failed");
@@ -183,9 +283,18 @@ export async function GET() {
           description: event.description ?? event.short_description ?? "",
           descriptionAr: getLocalizedText(settings.localized?.description ?? publicPage.description, "ar", event.description ?? event.short_description ?? ""),
           galleryImages: Array.isArray(publicPage.galleryImages) ? publicPage.galleryImages.filter((url: unknown) => typeof url === "string") : [],
-          lineup: Array.isArray(publicPage.lineup) ? publicPage.lineup.map((artist: Record<string, unknown>) => ({ id: artist.id, name: artist.name, role: artist.role, bio: artist.bio, imageUrl: artist.imageUrl })) : [],
+          lineup: Array.isArray(publicPage.lineup) ? publicPage.lineup.map((artist: Record<string, unknown>) => {
+            const arabic = (publicPage.ar?.lineup?.[String(artist.id)] ?? {}) as Record<string, unknown>;
+            return { id: artist.id, name: artist.name, role: artist.role, bio: artist.bio, imageUrl: artist.imageUrl, nameAr: arabicText(arabic.name) || null, roleAr: arabicText(arabic.role) || null, bioAr: arabicText(arabic.bio) || null };
+          }) : [],
           highlights: Array.isArray(publicPage.highlights) ? publicPage.highlights.filter((item: unknown) => typeof item === "string") : [],
-          highlightsAr: Array.isArray(publicPage.ar?.highlights) ? publicPage.ar.highlights.filter((item: unknown) => typeof item === "string") : [],
+          highlightsAr: stringList(publicPage.ar?.highlights),
+          terms: stringList(publicPage.terms),
+          termsAr: stringList(publicPage.ar?.terms),
+          faq: faqList(publicPage.faq, false),
+          faqAr: faqList(publicPage.faq, true),
+          schedule: publicPage.showAgenda === false ? [] : buildSchedule(settings, sessionsByEvent.get(event.id) ?? [], event),
+          sponsors: publicPage.showSponsors === false ? [] : sponsorList(settings.eventApp?.sponsors?.featuredProfiles),
           shortDescription: event.short_description ?? event.description,
           shortDescriptionAr: getLocalizedText(
             settings.localized?.shortDescription ?? publicPage.subheadline ?? publicPage.description,
