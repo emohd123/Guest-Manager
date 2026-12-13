@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "crypto";
 import { parseDbTimestamp } from "@/lib/timezones";
 
 /**
@@ -427,4 +428,28 @@ export function eventReportSheets(report: EventReport) {
       ],
     },
   ];
+}
+
+function reportSecret() {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) throw new Error("Server is not configured.");
+  return `event-report-export:${key}`;
+}
+
+/** Short-lived download token, so the app can open the Excel report in the phone's browser without a website session. */
+export function signReportToken(eventId: string, companyId: string, ttlSeconds = 300) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const sig = createHmac("sha256", reportSecret()).update(`${eventId}.${companyId}.${exp}`).digest("base64url");
+  return `${companyId}.${exp}.${sig}`;
+}
+
+/** Returns the company the token was made for, or null if it is wrong or expired. */
+export function verifyReportToken(eventId: string, token: string) {
+  const [companyId, expText, sig] = token.split(".");
+  const exp = Number(expText);
+  if (!companyId || !/^[0-9a-f-]{36}$/i.test(companyId) || !Number.isFinite(exp) || exp < Date.now() / 1000 || !sig) return null;
+  const expected = createHmac("sha256", reportSecret()).update(`${eventId}.${companyId}.${exp}`).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b) ? companyId : null;
 }
