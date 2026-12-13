@@ -4,15 +4,21 @@
 import { parseDbTimestamp } from "@/lib/timezones";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart } from "lucide-react";
+import { ShoppingCart } from "lucide-react";
 
-import { use } from "react";
+import { use, useState } from "react";
 import { format } from "date-fns";
 import { trpc } from "@/lib/trpc/client";
 import { formatAmount } from "@/lib/marketplace";
+import {
+  OrderDetailsDialog,
+  orderStatusLabel,
+  paymentMethodLabel,
+} from "@/components/dashboard/order-details-dialog";
 
 export default function OrdersPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params);
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
 
   const { data, isLoading } = trpc.orders.list.useQuery({
     eventId,
@@ -43,9 +49,32 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
     {
       accessorKey: "status",
       header: "Status",
-      cell: ({ row }: any) => <span className="capitalize">{row.original.status}</span>
+      cell: ({ row }: any) => <span>{orderStatusLabel(row.original.status)}</span>
+    },
+    {
+      accessorKey: "paymentMethod",
+      header: "Paid with",
+      cell: ({ row }: any) => <span className="text-muted-foreground">{paymentMethodLabel(row.original.paymentMethod)}</span>
+    },
+    {
+      id: "open",
+      header: "",
+      cell: ({ row }: any) => (
+        <Button size="sm" variant="outline" onClick={() => setOpenOrderId(row.original.id)}>
+          View
+        </Button>
+      ),
     },
   ];
+
+  const dialog = (
+    <OrderDetailsDialog
+      orderId={openOrderId}
+      onOpenChange={(open) => {
+        if (!open) setOpenOrderId(null);
+      }}
+    />
+  );
 
   if (!isLoading && orders.length === 0) {
     return (
@@ -53,11 +82,8 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold">Orders</h1>
-            <p className="text-muted-foreground">Manage ticket purchases and manual orders.</p>
+            <p className="text-muted-foreground">Ticket purchases for this event.</p>
           </div>
-          <Button className="gap-2">
-            <Plus className="h-4 w-4" /> New Order
-          </Button>
         </div>
 
         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-12 text-center">
@@ -66,9 +92,8 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
           </div>
           <h3 className="mt-4 text-lg font-semibold">No orders yet</h3>
           <p className="mt-2 text-sm text-muted-foreground max-w-sm">
-            When attendees purchase tickets online or you manually create orders, they will appear here.
+            When people buy tickets for this event, their orders will appear here.
           </p>
-          <Button className="mt-6">Create Manual Order</Button>
         </div>
       </div>
     );
@@ -83,9 +108,6 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
             {orders.length} order{orders.length !== 1 ? "s" : ""}
           </p>
         </div>
-        <Button className="gap-2">
-          <Plus className="h-4 w-4" /> New Order
-        </Button>
       </div>
 
       <DataTable
@@ -95,6 +117,7 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
         searchPlaceholder="Search buyer name..."
         isLoading={isLoading}
       />
+      {dialog}
     </div>
   );
 }

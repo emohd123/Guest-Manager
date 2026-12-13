@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import {
   Ticket,
   Plus,
-  Palette,
+  ShoppingCart,
   ScanLine,
   QrCode,
   FileText,
@@ -28,40 +28,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function TicketsPage() {
   const { data, isLoading } = trpc.ticketTypes.listAll.useQuery();
   const { data: orderStats } = trpc.orders.stats.useQuery({});
+  const { data: eventStats } = trpc.events.stats.useQuery();
 
   const ticketTypeList = data?.ticketTypes ?? [];
   const totalTypes = data?.total ?? 0;
   const totalSold = orderStats?.ticketsSold ?? 0;
 
   const quickStats = [
-    { label: "Ticket Types", value: isLoading ? "-" : totalTypes.toString(), icon: Ticket, sub: "Defined tiers", delay: 0 },
-    { label: "Templates", value: "4", icon: Palette, sub: "Ready-made layouts", delay: 0.1 },
-    { label: "Issued Tickets", value: isLoading ? "-" : totalSold.toString(), icon: Hash, sub: "Tickets delivered", delay: 0.2 },
-    { label: "Live Scans", value: "0", icon: ScanLine, sub: "Check-in activity", delay: 0.3 },
+    { label: "Ticket Types", value: isLoading ? "-" : totalTypes.toString(), icon: Ticket, sub: "Across all events", delay: 0 },
+    { label: "Tickets Sold", value: isLoading ? "-" : totalSold.toString(), icon: Hash, sub: "Paid orders", delay: 0.1 },
+    { label: "Orders", value: (orderStats?.totalOrders ?? 0).toString(), icon: ShoppingCart, sub: "Paid orders", delay: 0.2 },
+    { label: "Check-ins", value: (eventStats?.totalCheckIns ?? 0).toString(), icon: ScanLine, sub: "Guests scanned in", delay: 0.3 },
   ];
 
-  const templatePreviews = [
-    {
-      name: "NEON MINIMAL",
-      description: "Sleek glassmorphism with high contrast",
-      style: "bg-linear-to-br from-slate-950 to-slate-900 border-white/5",
-    },
-    {
-      name: "CORAL STRIKE",
-      description: "Primary brand identity with glow",
-      style: "bg-linear-to-br from-primary to-primary/80 border-primary/20 shadow-2xl shadow-primary/20",
-    },
-    {
-      name: "LUXE GOLD",
-      description: "Premium VIP aesthetic with border",
-      style: "bg-linear-to-br from-amber-400/20 to-transparent border-amber-400/30",
-    },
-    {
-      name: "CYBER DARK",
-      description: "Low-light optimized entry key",
-      style: "bg-linear-to-br from-black to-slate-900 border-white/10",
-    },
-  ];
 
   return (
     <div className="space-y-12 pb-20 px-2">
@@ -72,7 +51,7 @@ export default function TicketsPage() {
         >
           <h1 className="text-4xl font-black text-foreground dark:text-white italic tracking-tighter uppercase">Ticket Center</h1>
           <p className="text-muted-foreground dark:text-white/40 font-bold uppercase tracking-[0.2em] text-[10px] mt-2">
-            Ticket catalog, templates, and scanning
+            Ticket types across your events, and scanning
           </p>
         </motion.div>
         <Link href="/dashboard/events">
@@ -108,7 +87,6 @@ export default function TicketsPage() {
       <Tabs defaultValue="tickets" className="space-y-10">
         <TabsList className="bg-card/90 dark:bg-white/5 border border-border dark:border-white/10 p-1 rounded-2xl h-auto w-fit">
           <TabsTrigger value="tickets" className="rounded-xl px-8 py-3 font-black text-xs uppercase tracking-widest data-[state=active]:bg-primary data-[state=active]:text-white transition-all italic">Catalog</TabsTrigger>
-          <TabsTrigger value="templates" className="rounded-xl px-8 py-3 font-black text-xs uppercase tracking-widest data-[state=active]:bg-primary data-[state=active]:text-white transition-all italic">Templates</TabsTrigger>
           <TabsTrigger value="scanner" className="rounded-xl px-8 py-3 font-black text-xs uppercase tracking-widest data-[state=active]:bg-primary data-[state=active]:text-white transition-all italic">Scanner</TabsTrigger>
         </TabsList>
 
@@ -197,80 +175,6 @@ export default function TicketsPage() {
           </motion.div>
         </TabsContent>
 
-        <TabsContent value="templates" className="mt-0 outline-none">
-          <div className="space-y-10">
-            <div className="flex items-center justify-between px-4">
-              <div>
-                <h3 className="text-2xl font-black text-foreground dark:text-white italic leading-none mb-2">Ticket Templates</h3>
-                <p className="text-muted-foreground dark:text-white/30 text-[10px] font-bold uppercase tracking-widest">Reusable ticket layouts</p>
-              </div>
-            </div>
-
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {templatePreviews.map((template, i) => (
-                <motion.div
-                  key={template.name}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.1 }}
-                  className="group rounded-[40px] bg-card/90 dark:bg-white/5 border border-border dark:border-white/10 overflow-hidden hover:bg-muted/60 dark:hover:bg-white/8 transition-all flex flex-col"
-                >
-                  <div className={cn("m-4 h-48 rounded-[32px] p-6 flex flex-col justify-between border relative overflow-hidden", template.style)}>
-                    <div className="flex items-center justify-between relative z-10">
-                      <span className="text-[8px] font-black uppercase tracking-[0.3em] opacity-50 italic">TEMPLATE PREVIEW</span>
-                      <Zap className="h-4 w-4 opacity-30" />
-                    </div>
-                    <div className="relative z-10">
-                      <p className="text-sm font-black italic tracking-tighter uppercase line-clamp-1">Sample Guest</p>
-                      <p className="text-[8px] font-black opacity-50 uppercase tracking-widest">MARCH 2026</p>
-                    </div>
-                    <div className="flex items-end justify-between relative z-10">
-                      <span className="text-[8px] font-mono opacity-40 uppercase tracking-widest">#8A-0001FF</span>
-                      <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center backdrop-blur-md">
-                        <QrCode className="h-6 w-6" />
-                      </div>
-                    </div>
-                    <div className="absolute -right-10 -bottom-10 h-32 w-32 bg-white/5 rounded-full blur-3xl" />
-                  </div>
-                  <div className="p-8 space-y-4">
-                    <h4 className="text-lg font-black text-foreground dark:text-white italic tracking-tighter uppercase">{template.name}</h4>
-                    <p className="text-[10px] font-bold text-muted-foreground dark:text-white/30 uppercase tracking-widest leading-relaxed">
-                      {template.description}
-                    </p>
-                    <Button variant="outline" className="h-12 w-full rounded-2xl bg-card dark:bg-white/5 border-border dark:border-white/10 text-foreground dark:text-white hover:bg-muted dark:hover:bg-white/10 font-black italic uppercase tracking-widest text-[10px] transition-all">
-                      Use Template
-                    </Button>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-
-            {/* Asset Capabilities */}
-            <div className="grid gap-6 md:grid-cols-3">
-              {[
-                { title: "PDF Tickets", desc: "High-resolution PDF tickets with customizable layouts.", icon: FileText, color: "text-red-400" },
-                { title: "Mobile Access", desc: "Share tickets and event details in the mobile app.", icon: Smartphone, color: "text-primary" },
-                { title: "QR Scanning", desc: "Support for QR codes and barcode-based check-in.", icon: QrCode, color: "text-green-400" },
-              ].map((cap, i) => (
-                <motion.div
-                  key={cap.title}
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  whileInView={{ opacity: 1, scale: 1 }}
-                  className="p-8 rounded-[40px] bg-card/90 dark:bg-white/5 border border-border dark:border-white/10 group hover:bg-muted/60 dark:hover:bg-white/8 transition-all"
-                >
-                  <div className="h-12 w-12 rounded-2xl bg-muted dark:bg-white/5 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                    <cap.icon className={cn("h-6 w-6", cap.color)} />
-                  </div>
-                  <h4 className="text-xl font-black text-foreground dark:text-white italic tracking-tighter uppercase mb-4">{cap.title}</h4>
-                  <p className="text-[10px] font-bold text-muted-foreground dark:text-white/30 uppercase tracking-widest leading-relaxed">
-                    {cap.desc}
-                  </p>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </TabsContent>
-
         <TabsContent value="scanner" className="mt-0 outline-none">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -294,9 +198,6 @@ export default function TicketsPage() {
                     Open Check-in
                   </Button>
                 </Link>
-                <Button variant="outline" className="h-16 px-10 rounded-2xl bg-card dark:bg-white/5 border-border dark:border-white/10 text-foreground dark:text-white hover:bg-muted dark:hover:bg-white/10 font-black italic uppercase tracking-widest transition-all">
-                  Configure Scanner
-                </Button>
               </div>
               <p className="text-[9px] font-black text-muted-foreground/70 dark:text-white/10 uppercase tracking-[0.4em] pt-4">Requires camera access</p>
             </div>
