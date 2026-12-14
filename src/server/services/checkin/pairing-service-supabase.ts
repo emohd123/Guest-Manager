@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { generateAccessCode, generatePin, hashPin, signDeviceToken, verifyPin } from "./crypto";
 import { isRateLimited, registerAttempt } from "./rate-limit";
+import { EVENT_FINISHED_MESSAGE, scannerAccessEnded, scannerAccessEndsAt, scannerTokenTtlSeconds } from "./scanner-access";
 
 type DeviceRegistrationInput = {
   eventId: string;
@@ -28,7 +29,7 @@ async function getEventCompany(eventId: string) {
   const supabase = createSupabaseAdminClient();
   const { data, error } = await supabase
     .from("events")
-    .select("id, company_id")
+    .select("id, company_id, starts_at, ends_at")
     .eq("id", eventId)
     .maybeSingle();
 
@@ -38,6 +39,8 @@ async function getEventCompany(eventId: string) {
   return {
     id: data.id as string,
     companyId: data.company_id as string,
+    startsAt: (data.starts_at as string | null) ?? null,
+    endsAt: (data.ends_at as string | null) ?? null,
   };
 }
 
@@ -247,6 +250,11 @@ export async function pairWithCodePinSupabase(input: PairInput) {
 
   registerAttempt(input.rateLimitKey, true);
 
+  // Event access codes stop working once the event is over.
+  if (scannerAccessEnded(event.startsAt, event.endsAt)) {
+    throw new Error(EVENT_FINISHED_MESSAGE);
+  }
+
   const device = await createOrUpdateDevice({
     eventId: accessRow.event_id as string,
     companyId: event.companyId,
@@ -264,7 +272,7 @@ export async function pairWithCodePinSupabase(input: PairInput) {
     eventId: device.eventId,
     companyId: device.companyId,
     type: "device",
-  });
+  }, scannerTokenTtlSeconds(event.startsAt, event.endsAt));
 
-  return { token, device };
+  return { token, device: { ...device, accessEndsAt: scannerAccessEndsAt(event.startsAt, event.endsAt)?.toISOString() ?? null } };
 }
