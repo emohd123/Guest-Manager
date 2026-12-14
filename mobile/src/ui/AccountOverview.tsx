@@ -28,6 +28,8 @@ type Props = {
   onOpenPage: (path: string) => void;
   onSignOut: () => void;
   onLocale?: () => void;
+  /** Opens "Email for receiving tickets" (shown for Apple Hide My Email accounts). */
+  onReceiveEmail?: () => void;
 };
 export function AccountOverview(props: Props) {
   const s = useNativeStyles();
@@ -148,6 +150,15 @@ export function AccountOverview(props: Props) {
           value={props.tickets.toLocaleString(ar ? "ar-BH" : "en-BH")}
           onPress={props.onTickets}
         />
+        {props.onReceiveEmail && (props.data?.profile.privateRelay || props.data?.profile.receiveEmail) ? (
+          <AccountRow
+            locale={props.locale}
+            icon="mail"
+            label={tr("Email for receiving tickets", "البريد لاستلام التذاكر")}
+            value={props.data?.profile.receiveEmail || tr("Add", "إضافة")}
+            onPress={props.onReceiveEmail}
+          />
+        ) : null}
       </View>
       {props.error ? (
         <Text accessibilityRole="alert" style={s.error}>

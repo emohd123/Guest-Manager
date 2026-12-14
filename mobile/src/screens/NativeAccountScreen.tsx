@@ -11,6 +11,8 @@ import { direction, NativeButton, useNativeStyles } from "../ui/native-kit";
 import { AccountOverview } from "../ui/AccountOverview";
 import { NativeAuthForm } from "../ui/NativeAuthForm";
 import { useForcedDark } from "../features/appAppearance";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { ReceiveEmailSheet } from "../ui/ReceiveEmailSheet";
 
 export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, onOpenPage, onLocale }: { locale: AppLocale; wallet?: boolean; initialEventId?: string | null; onStaff: () => void; onOpenPage: (path: string) => void; onLocale?: () => void }) {
   const s = useNativeStyles();
@@ -27,6 +29,7 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
   const [offline, setOffline] = useState(false);
   const [data, setData] = useState<AccountSummary | null>(null);
   const [tickets, setTickets] = useState<WalletTicket[]>([]);
+  const [receiveSheet, setReceiveSheet] = useState<"" | "prompt" | "edit">("");
   const [openEvent, setOpenEvent] = useState<string | null>(initialEventId ? `event:${initialEventId}` : null);
   useEffect(() => {
     if (!openEvent) return;
@@ -64,6 +67,20 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
     } finally { setBusy(false); }
   }, [userId, token, signOut]);
   useEffect(() => { activeUser.current = userId; void load(); return () => { activeUser.current = undefined; }; }, [load, userId]);
+  // Signed in with Apple's Hide My Email and no real email added yet: ask once
+  // (Skip remembers the choice on this phone for this account).
+  const skipKey = userId ? `iticket-receive-email-asked:${userId}` : "";
+  useEffect(() => {
+    if (!skipKey || !data?.profile.privateRelay || data.profile.receiveEmail) return;
+    let active = true;
+    void AsyncStorage.getItem(skipKey).then((asked) => { if (active && !asked) setReceiveSheet("prompt"); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [skipKey, data?.profile.privateRelay, data?.profile.receiveEmail]);
+  const closeReceiveSheet = () => {
+    if (receiveSheet === "prompt" && skipKey) void AsyncStorage.setItem(skipKey, "1").catch(() => undefined);
+    setReceiveSheet("");
+  };
+  const receiveEmailSheet = customer.session ? <ReceiveEmailSheet visible={Boolean(receiveSheet)} prompt={receiveSheet === "prompt"} locale={locale} current={data?.profile.receiveEmail ?? null} token={token} onClose={closeReceiveSheet} onSaved={() => void load()} /> : null;
   async function login() {
     if (!email.trim() || !password || (signup && (!name.trim() || !confirmPassword))) { setError(tr("Complete all fields.", "يرجى ملء جميع الحقول")); return; }
     if (signup && password !== confirmPassword) { setError(tr("The two passwords do not match.", "كلمتا المرور غير متطابقتين")); return; }
@@ -93,8 +110,8 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
   if (!customer.ready) return <ActivityIndicator accessibilityLabel={tr("Loading", "جار التحميل")} />;
   const { upcoming, past } = splitWalletGroups(groupWalletTickets(tickets));
   const selected = customer.session ? [...upcoming, ...past].find((group) => group.key === openEvent) : undefined;
-  if (selected) return <EventTicketsDetail group={selected} locale={locale} offline={offline} transfers={transferActions} onBack={() => setOpenEvent(null)} onOpenPage={onOpenPage} />;
-  if (customer.session && !wallet) return <AccountOverview locale={locale} name={data?.profile.name || customer.session.name} email={customer.session.email} tickets={tickets.filter((ticket) => !isTransferredOut(ticket)).length} data={data} busy={busy} error={error} offline={offline} token={token} onRefresh={() => void load()} onTickets={() => onOpenPage("/account/tickets")} onStaff={onStaff} onOpenPage={onOpenPage} onLocale={onLocale} onSignOut={() => void signOut().catch(cause => setError(String(cause)))} />;
+  if (selected) return <>{receiveEmailSheet}<EventTicketsDetail group={selected} locale={locale} offline={offline} transfers={transferActions} onBack={() => setOpenEvent(null)} onOpenPage={onOpenPage} /></>;
+  if (customer.session && !wallet) return <>{receiveEmailSheet}<AccountOverview onReceiveEmail={() => setReceiveSheet("edit")} locale={locale} name={data?.profile.name || customer.session.name} email={customer.session.email} tickets={tickets.filter((ticket) => !isTransferredOut(ticket)).length} data={data} busy={busy} error={error} offline={offline} token={token} onRefresh={() => void load()} onTickets={() => onOpenPage("/account/tickets")} onStaff={onStaff} onOpenPage={onOpenPage} onLocale={onLocale} onSignOut={() => void signOut().catch(cause => setError(String(cause)))} /></>;
   if (!customer.session) return <NativeAuthForm
     locale={locale} signup={signup} busy={busy} error={error}
     name={name} email={email} password={password} confirmPassword={confirmPassword}
@@ -105,6 +122,7 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
     onForgot={() => onOpenPage(email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : "/forgot-password")}
   />;
   return <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    {receiveEmailSheet}
     {customer.session ? <Text style={[s.title, direction(locale)]}>{wallet ? tr("My tickets", "تذاكري") : tr("My account", "حسابي")}</Text> : null}
     {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
     {!customer.session ? null : <>
