@@ -93,7 +93,7 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
     onSocial={(provider) => void loginSocial(provider)}
     onToggleMode={() => { setSignup(!signup); setError(""); setConfirmPassword(""); }}
     onForgot={() => onOpenPage(email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : "/forgot-password")}
-    onStaff={wallet ? undefined : onStaff}
+    onStaff={onStaff}
   />;
   return <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     {customer.session ? <Text style={[s.title, direction(locale)]}>{wallet ? tr("My tickets", "تذاكري") : tr("My account", "حسابي")}</Text> : null}

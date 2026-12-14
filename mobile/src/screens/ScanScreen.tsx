@@ -34,6 +34,24 @@ export function useScanColors() {
   return scanColors(useAppAppearance().dark);
 }
 
+/**
+ * Height of the on-screen keyboard while it is open. On newer Android phones
+ * the app draws edge to edge and the window no longer shrinks for the
+ * keyboard, so scroll views add this much room at the bottom. iPhone scroll
+ * views use automaticallyAdjustKeyboardInsets instead, so this reports the
+ * keyboard as open (1) without adding room.
+ */
+export function useKeyboardInset() {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (event) => setInset(ios ? 1 : Math.max(1, event.endCoordinates.height)));
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setInset(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return inset;
+}
+
 export function ScanScreen({
   onSubmitBarcode,
   locale = "en",
@@ -66,13 +84,12 @@ export function ScanScreen({
   useEffect(() => () => { mounted.current = false; }, []);
 
   // Keep the typed code and Submit button visible above the keyboard.
+  const keyboardInset = useKeyboardInset();
   useEffect(() => {
-    const event = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const sub = Keyboard.addListener(event, () => {
-      setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, manualY.current - 12), animated: true }), Platform.OS === "ios" ? 60 : 120);
-    });
-    return () => sub.remove();
-  }, []);
+    if (!keyboardInset) return;
+    const timer = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, manualY.current - 12), animated: true }), Platform.OS === "ios" ? 60 : 80);
+    return () => clearTimeout(timer);
+  }, [keyboardInset]);
 
   async function submit(raw: string, fromCamera = false) {
     const value = raw.trim();
@@ -154,7 +171,7 @@ export function ScanScreen({
     <ScrollView
       ref={scrollRef}
       style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, Platform.OS === "android" && keyboardInset > 1 ? { paddingBottom: keyboardInset + 24 } : null]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       automaticallyAdjustKeyboardInsets
@@ -229,7 +246,7 @@ export function ScanScreen({
           accessibilityLabel={tr("Ticket number", "رقم التذكرة")}
           value={code}
           onChangeText={setCode}
-          placeholder="TKT-4BA02A7F9663"
+          placeholder={tr("e.g. TKT-4BA02A7F9663", "مثال: TKT-4BA02A7F9663")}
           placeholderTextColor={c.muted}
           autoCapitalize="characters"
           autoCorrect={false}
@@ -270,7 +287,7 @@ const styles = StyleSheet.create({
   button: { minHeight: 52, borderRadius: 14, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16 },
   square: { width: 52, paddingHorizontal: 0 },
   buttonText: { fontSize: 16, fontWeight: "800" },
-  input: { minHeight: 56, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 16, fontSize: 19, fontWeight: "700", letterSpacing: 1 },
+  input: { minHeight: 56, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 16, fontSize: 18, fontWeight: "700", letterSpacing: 0.5 },
   hint: { fontSize: 13, lineHeight: 19 },
   notice: { fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12, overflow: "hidden" },
   result: { borderRadius: 20, padding: 22, alignItems: "center", gap: 6 },
