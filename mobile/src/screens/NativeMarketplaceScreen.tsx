@@ -27,6 +27,8 @@ import { useAppAppearance } from "../features/appAppearance";
 
 const SAVED_KEY = "iticket_public_favourites_v1";
 const LOCALE_KEY = "iticket_native_locale_v1";
+// Last event list, shown straight away on the next open while a fresh copy loads.
+const EVENTS_KEY = "iticket_discover_events_v1";
 type Tab = "home" | "search" | "saved";
 const copy = {
   en: { home: "Discover", search: "Search", saved: "Saved", tickets: "My tickets", conference: "Conferences", account: "Account", headline: "Your next great experience", subtitle: "Discover events. Make memories.", placeholder: "Search events, venues or artists", empty: "No events found", emptySaved: "Save an event to find it here later.", retry: "Try again", error: "We couldn't refresh events. Please try again.", back: "Back", details: "Full event details & tickets", about: "About this event", share: "Share event", save: "Save event", unsave: "Remove saved event", close: "Close page", language: "العربية", unavailable: "Date to be announced" },
@@ -56,6 +58,8 @@ export function NativeMarketplaceScreen() {
   const [storageError, setStorageError] = useState(false);
   const mounted = useRef(true);
   const requestId = useRef(0);
+  const hasEvents = useRef(false);
+  hasEvents.current = events.length > 0;
   const c = copy[locale];
   const localeRef = useRef(locale);
   localeRef.current = locale;
@@ -100,15 +104,19 @@ export function NativeMarketplaceScreen() {
   const rtl = locale === "ar";
   const textDirection = { writingDirection: rtl ? "rtl" as const : "ltr" as const, textAlign: rtl ? "right" as const : "left" as const };
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (pulled = false) => {
     const id = ++requestId.current;
-    setBusy(true);
+    // With events already on screen, refresh quietly unless the person pulled to refresh.
+    setBusy(pulled || !hasEvents.current);
     setError(false);
     try {
       const result = await fetchDiscoverEvents();
-      if (mounted.current && id === requestId.current) setEvents(result.events);
+      if (mounted.current && id === requestId.current) {
+        setEvents(result.events);
+        void AsyncStorage.setItem(EVENTS_KEY, JSON.stringify(result.events)).catch(() => undefined);
+      }
     } catch {
-      if (mounted.current && id === requestId.current) setError(true);
+      if (mounted.current && id === requestId.current && !hasEvents.current) setError(true);
     } finally {
       if (mounted.current && id === requestId.current) setBusy(false);
     }
@@ -117,6 +125,11 @@ export function NativeMarketplaceScreen() {
   useEffect(() => {
     mounted.current = true;
     void load();
+    void AsyncStorage.getItem(EVENTS_KEY).then((value) => {
+      if (!mounted.current || hasEvents.current || !value) return;
+      const cached: unknown = JSON.parse(value);
+      if (Array.isArray(cached) && cached.length) { hasEvents.current = true; setEvents(cached as DiscoverEvent[]); setBusy(false); }
+    }).catch(() => undefined);
     void AsyncStorage.multiGet([SAVED_KEY, LOCALE_KEY]).then((values) => {
       if (!mounted.current) return;
       try {
@@ -208,7 +221,7 @@ export function NativeMarketplaceScreen() {
       keyExtractor={(item) => item.id}
       contentContainerStyle={s.content}
       refreshing={busy}
-      onRefresh={() => void load()}
+      onRefresh={() => void load(true)}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={<View style={tab === "home" ? undefined : { paddingHorizontal: 16 }}>
         {tab === "home" ? <Pressable accessibilityRole="button" accessibilityLabel={c.placeholder} onPress={() => setTab("search")} style={{ marginHorizontal: 12, marginTop: 4, paddingHorizontal: 12, minHeight: 44, borderRadius: 10, backgroundColor: appearance.dark ? "#161616" : "#EEF2FF", flexDirection: rtl ? "row-reverse" : "row", alignItems: "center", gap: 9 }}><Feather name="search" size={17} color={appearance.dark ? "#67E8F9" : "#235CF5"} /><Text style={{ fontSize: 13, color: appearance.dark ? "#A4B4CB" : "#53647A", flex: 1, textAlign: rtl ? "right" : "left" }}>{c.placeholder}</Text><Feather name="sliders" size={16} color={appearance.dark ? "#67E8F9" : "#235CF5"} /></Pressable> : null}
