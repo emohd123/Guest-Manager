@@ -409,16 +409,16 @@ export function NativeOrganizerScreen({ locale, onBack, onStaff }: { locale: App
               <Text style={[{ color: "white", fontSize: 26, lineHeight: 34, fontWeight: "900" }, direction(locale)]}>{data.company}</Text>
               <Text style={[{ color: "#E2E8F0", fontSize: 14, lineHeight: 22 }, direction(locale)]}>
                 {liveCount
-                  ? tr(`${liveCount} event live now · ${groups.upcoming.length - liveCount} upcoming · ${groups.finished.length} finished`, `${liveCount} مباشرة الآن · ${groups.upcoming.length - liveCount} قادمة · ${groups.finished.length} منتهية`)
-                  : tr(`${groups.upcoming.length} upcoming · ${groups.finished.length} finished`, `${groups.upcoming.length} قادمة · ${groups.finished.length} منتهية`)}
+                  ? tr(`${liveCount} event live now · ${groups.upcoming.length - liveCount} upcoming · ${groups.finished.length} past`, `${liveCount} مباشرة الآن · ${groups.upcoming.length - liveCount} قادمة · ${groups.finished.length} سابقة`)
+                  : tr(`${groups.upcoming.length} upcoming · ${groups.finished.length} past`, `${groups.upcoming.length} قادمة · ${groups.finished.length} سابقة`)}
               </Text>
             </LinearGradient>
             <OrganizerTotals totals={data.totals} eventCount={data.eventCount} locale={locale} />
 
             <Text style={[s.heading, direction(locale)]}>{tr("Your events", "فعالياتك")}</Text>
             <Segments ar={ar} value={activeTab} onChange={(id) => setTab(id)} items={[
-              { id: "upcoming", label: tr("Upcoming", "القادمة"), count: groups.upcoming.length, icon: "calendar" },
-              { id: "finished", label: tr("Finished", "المنتهية"), count: groups.finished.length, icon: "check-circle" },
+              { id: "upcoming", label: tr("Upcoming events", "الفعاليات القادمة"), count: groups.upcoming.length },
+              { id: "finished", label: tr("Past events", "الفعاليات السابقة"), count: groups.finished.length },
             ]} />
             {groups[activeTab].length > 3 ? <SearchBox value={query} onChange={setQuery} placeholder={tr("Search events", "ابحث في الفعاليات")} locale={locale} /> : null}
 
@@ -428,7 +428,7 @@ export function NativeOrganizerScreen({ locale, onBack, onStaff }: { locale: App
             {!groups[activeTab].length ? (
               activeTab === "upcoming"
                 ? <EmptyState icon="calendar" title={tr("No upcoming events", "لا توجد فعاليات قادمة")} note={tr("New events will show here as soon as they are set up.", "ستظهر الفعاليات الجديدة هنا فور إعدادها.")} />
-                : <EmptyState icon="archive" title={tr("No finished events yet", "لا توجد فعاليات منتهية")} note={tr("After an event ends, its final report stays here.", "بعد انتهاء الفعالية يبقى تقريرها النهائي هنا.")} />
+                : <EmptyState icon="archive" title={tr("No past events yet", "لا توجد فعاليات سابقة")} note={tr("After an event ends, its final report stays here.", "بعد انتهاء الفعالية يبقى تقريرها النهائي هنا.")} />
             ) : !list.length ? <Text style={[s.muted, { textAlign: "center" }]}>{tr("No events match your search.", "لا توجد فعاليات مطابقة.")}</Text> : null}
             {data.eventCount > data.events.length ? <Text style={[s.muted, { textAlign: "center" }]}>{tr("Showing the latest 50 events.", "نعرض أحدث ٥٠ فعالية.")}</Text> : null}
           </>
