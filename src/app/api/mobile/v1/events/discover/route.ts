@@ -161,6 +161,11 @@ function arabicText(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : "";
 }
 
+// Public list, the same for everyone: let Vercel's edge serve it for 30 seconds
+// and keep serving the last copy while it refreshes, so the app's home screen
+// does not wait on the database. Ticket counts are re-checked at checkout.
+const CACHE_HEADERS = { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=300" };
+
 export async function GET() {
   try {
     const supabase = createSupabaseAdminClient();
@@ -185,7 +190,7 @@ export async function GET() {
     const eventRows = ((eventsData ?? []) as EventRow[]).filter(
       (event) => isPublicPageEnabled(event.settings) && isShownInApp(event.settings)
     );
-    if (eventRows.length === 0) return NextResponse.json({ events: [] });
+    if (eventRows.length === 0) return NextResponse.json({ events: [] }, { headers: CACHE_HEADERS });
 
     const eventIds = eventRows.map((event) => event.id);
     const companyIds = [...new Set(eventRows.map((event) => event.company_id))];
@@ -340,7 +345,7 @@ export async function GET() {
       })
       .filter(Boolean);
 
-    return NextResponse.json({ events });
+    return NextResponse.json({ events }, { headers: CACHE_HEADERS });
   } catch (error) {
     return jsonError(
       error instanceof Error ? error.message : "Failed to fetch events",
