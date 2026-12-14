@@ -33,7 +33,7 @@ export type WalletTicket = { id: string; barcode: string; status: string; checke
 export type IncomingTransfer = { id: string; from_name: string | null; from_email: string; expires_at: string; ticket_label: string; seat: { section?: string; row?: string; seat?: string } | null; event: { id: string; title: string; starts_at: string; cover_image_url: string | null; venue_name: string | null } };
 export type AccountSummary = {
   adminAccess?: { readOnly: boolean; companyId?: string; customerCompanyId?: string | null; role?: string; canScan?: boolean } | null;
-  profile: { name: string; email: string; mobile?: string };
+  profile: { name: string; email: string; mobile?: string; receiveEmail?: string | null; privateRelay?: boolean };
   tickets: WalletTicket[];
   incomingTransfers?: IncomingTransfer[];
   orders: Array<{ id: string; order_number: string; status: string; total: number; currency: string }>;
@@ -43,6 +43,10 @@ export type AccountSummary = {
 export const customerSummary = (token: string) => nativeRequest<AccountSummary>("/api/account/summary", token);
 /** Send a ticket to someone else by email; they accept it from their My Tickets. */
 export const sendTicketTransfer = (token: string, ticketId: string, email: string) => nativeRequest<{ transfer: PendingTransfer }>(`/api/tickets/${encodeURIComponent(ticketId)}/transfer`, token, { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }) });
+/** "Email for receiving tickets" (Apple Hide My Email accounts): send a code, confirm it, or remove the email. */
+export const sendReceiveEmailCode = (token: string, email: string) => nativeRequest<{ email: string }>("/api/account/receive-email", token, { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }) });
+export const confirmReceiveEmail = (token: string, code: string) => nativeRequest<{ receiveEmail: string }>("/api/account/receive-email", token, { method: "POST", body: JSON.stringify({ code }) });
+export const removeReceiveEmail = (token: string) => nativeRequest<{ receiveEmail: null }>("/api/account/receive-email", token, { method: "DELETE" });
 export const answerTicketTransfer = (token: string, transferId: string, action: "accept" | "decline" | "cancel") => nativeRequest<{ status: string }>(`/api/ticket-transfers/${encodeURIComponent(transferId)}`, token, { method: "POST", body: JSON.stringify({ action }) });
 export type ConferenceListing = { id: string; title: string; description: string; coverImageUrl?: string; venueName: string; startsAt: string; hasEnded: boolean; accessConfigured?: boolean };
 export const conferenceList = () => nativeRequest<{ conferences: ConferenceListing[] }>("/api/private-events/list");
