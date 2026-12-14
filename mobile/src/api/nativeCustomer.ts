@@ -33,7 +33,7 @@ export type WalletTicket = { id: string; barcode: string; status: string; checke
 export type IncomingTransfer = { id: string; from_name: string | null; from_email: string; expires_at: string; ticket_label: string; seat: { section?: string; row?: string; seat?: string } | null; event: { id: string; title: string; starts_at: string; cover_image_url: string | null; venue_name: string | null } };
 export type AccountSummary = {
   adminAccess?: { readOnly: boolean; companyId?: string; customerCompanyId?: string | null; role?: string; canScan?: boolean } | null;
-  profile: { name: string; email: string; mobile?: string; receiveEmail?: string | null; privateRelay?: boolean };
+  profile: { name: string; email: string; mobile?: string; mobileCountry?: string | null; receiveEmail?: string | null; privateRelay?: boolean };
   tickets: WalletTicket[];
   incomingTransfers?: IncomingTransfer[];
   orders: Array<{ id: string; order_number: string; status: string; total: number; currency: string }>;

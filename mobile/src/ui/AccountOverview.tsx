@@ -4,6 +4,8 @@ import Feather from "@expo/vector-icons/Feather";
 import Constants from "expo-constants";
 import { Text } from "./typography";
 import { NativeButton, NativeField, direction, useNativeStyles } from "./native-kit";
+import { PhoneField } from "./PhoneField";
+import { isPlausiblePhone, splitPhone } from "../features/countries";
 import { nativeRequest } from "../api/nativeCustomer";
 import { hasOrganizerAccess } from "../features/organizerAccess";
 import { useAppAppearance } from "../features/appAppearance";
@@ -37,6 +39,7 @@ export function AccountOverview(props: Props) {
   const [panel, setPanel] = useState("");
   const [editName, setEditName] = useState("");
   const [editMobile, setEditMobile] = useState("");
+  const [editCountry, setEditCountry] = useState("BH");
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMessage, setProfileMessage] = useState("");
   const ar = props.locale === "ar";
@@ -47,9 +50,10 @@ export function AccountOverview(props: Props) {
   const organizer = hasOrganizerAccess(props.data);
   async function saveProfile() {
     if (savingProfile) return;
+    if (editMobile && !isPlausiblePhone(splitPhone(editMobile, editCountry).number)) { setProfileMessage(tr("Enter a valid mobile number.", "أدخل رقم جوال صحيحًا.")); return; }
     setSavingProfile(true); setProfileMessage("");
     try {
-      await nativeRequest("/api/mobile/v1/visitor/profile", await props.token(), { method: "PATCH", body: JSON.stringify({ name: editName.trim(), mobile: editMobile.trim() }) });
+      await nativeRequest("/api/mobile/v1/visitor/profile", await props.token(), { method: "PATCH", body: JSON.stringify({ name: editName.trim(), mobile: editMobile.trim(), mobileCountry: editCountry }) });
       setProfileMessage(tr("Details saved.", "تم حفظ البيانات."));
       props.onRefresh();
     } catch (error) { setProfileMessage(error instanceof Error ? error.message : tr("Unable to save details.", "تعذر حفظ البيانات.")); }
@@ -89,7 +93,7 @@ export function AccountOverview(props: Props) {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: panel === "profile" }}
-          onPress={() => { if (panel !== "profile") { setEditName(props.name); setEditMobile(props.data?.profile.mobile || ""); setProfileMessage(""); } toggle("profile"); }}
+          onPress={() => { if (panel !== "profile") { setEditName(props.name); setEditMobile(props.data?.profile.mobile || ""); setEditCountry(props.data?.profile.mobileCountry || splitPhone(props.data?.profile.mobile).iso); setProfileMessage(""); } toggle("profile"); }}
           style={{
             padding: 20,
             flexDirection: ar ? "row-reverse" : "row",
@@ -131,7 +135,7 @@ export function AccountOverview(props: Props) {
         {panel === "profile" ? (
           <View style={{ paddingHorizontal: 20, paddingBottom: 16, gap: 12 }}>
             <NativeField locale={props.locale} label={tr("Name", "الاسم")} value={editName} onChangeText={setEditName} autoComplete="name" />
-            <NativeField locale={props.locale} label={tr("Mobile number", "رقم الهاتف")} value={editMobile} onChangeText={setEditMobile} keyboardType="phone-pad" />
+            <PhoneField locale={props.locale} label={tr("Mobile number", "رقم الهاتف")} value={editMobile} country={editCountry} onChange={setEditMobile} onCountry={setEditCountry} />
             <Text style={s.muted}>{tr("Email (cannot be changed)", "البريد الإلكتروني (لا يمكن تغييره)")}</Text>
             <Text selectable style={[s.body, direction(props.locale)]}>{props.data?.profile.email || props.email}</Text>
             <NativeButton title={tr("Save changes", "حفظ التغييرات")} busy={savingProfile} disabled={!editName.trim()} onPress={() => void saveProfile()} />
