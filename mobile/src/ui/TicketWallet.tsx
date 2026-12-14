@@ -382,7 +382,7 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale, transfers 
         {field(tr("Price", "السعر"), paid ? money(price, currency, ar) : tr("Free", "مجاني"))}
         {field(tr("Ticket number", "رقم التذكرة"), ticket.barcode, false, true)}
         {seat ? field(tr("Seat", "المقعد"), seat, true) : null}
-        {validUntil ? field(tr("Valid until", "صالحة حتى"), validUntil, true) : null}
+        {validUntil && state !== "transferred" ? field(tr("Valid until", "صالحة حتى"), validUntil, true) : null}
         {transferredTo ? field(tr("Transferred to", "تم التحويل إلى"), [transferredTo.name, transferredTo.email ? `(${transferredTo.email})` : ""].filter(Boolean).join(" "), true) : null}
       </View>
       {pending ? <View style={{ borderRadius: 16, backgroundColor: p.dark ? "rgba(120,53,15,0.35)" : "#FFFBEB", borderWidth: 1, borderColor: p.dark ? "#78350F" : "#FDE68A", padding: 12, gap: 10 }}>
