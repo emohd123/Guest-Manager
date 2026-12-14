@@ -233,15 +233,15 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale }: { ticket
   </View>;
   return <View style={{ borderRadius: 24, borderWidth: 1, borderColor: p.border, backgroundColor: p.surface, overflow: "hidden" }}>
     <View style={{ backgroundColor: "#020617", paddingHorizontal: 18, paddingVertical: 16, flexDirection: row, gap: 14, alignItems: "flex-start" }}>
-      {image ? <Image accessible={false} source={{ uri: image }} style={{ width: 84, height: 84, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)" }} />
-        : <View style={{ width: 84, height: 84, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.1)", alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#A5F3FC", fontSize: 28, fontWeight: "900" }}>{(event?.title || "E").slice(0, 1).toUpperCase()}</Text></View>}
+      {image ? <Image accessible={false} source={{ uri: image }} style={{ width: 64, height: 64, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)" }} />
+        : <View style={{ width: 64, height: 64, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.1)", alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#A5F3FC", fontSize: 28, fontWeight: "900" }}>{(event?.title || "E").slice(0, 1).toUpperCase()}</Text></View>}
       <View style={{ flex: 1, minWidth: 0 }}>
+        {!scannable ? <View style={{ alignSelf: align === "right" ? "flex-end" : "flex-start", marginBottom: 8, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.15)", paddingHorizontal: 12, paddingVertical: 5 }}><Text style={{ fontSize: 12, fontWeight: "900", color: "#FDE68A" }}>{statusLabel}</Text></View> : null}
         <Text style={{ fontSize: 11, fontWeight: "900", letterSpacing: 2.4, textTransform: "uppercase", color: scannable ? "#6EE7B7" : "#FCD34D", textAlign: align }}>{headline}</Text>
-        <Text numberOfLines={2} style={{ marginTop: 6, fontSize: 19, lineHeight: 25, fontWeight: "900", color: "white", textAlign: align }}>{event?.title || tr("Event", "الفعالية")}</Text>
-        <Text numberOfLines={1} style={{ marginTop: 2, fontSize: 14, color: "#CBD5E1", textAlign: align }}>{venueName}</Text>
-        <Text numberOfLines={1} style={{ fontSize: 12, color: "#94A3B8", textAlign: align }}>{location}</Text>
+        <Text numberOfLines={3} textBreakStrategy="simple" style={{ marginTop: 6, fontSize: 19, lineHeight: 25, fontWeight: "900", color: "white", textAlign: align }}>{event?.title || tr("Event", "الفعالية")}</Text>
+        <Text numberOfLines={2} style={{ marginTop: 4, fontSize: 14, lineHeight: 20, color: "#CBD5E1", textAlign: align }}>{venueName}</Text>
+        <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 18, color: "#94A3B8", textAlign: align }}>{location}</Text>
       </View>
-      {!scannable ? <View style={{ borderRadius: 999, backgroundColor: "rgba(255,255,255,0.15)", paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ fontSize: 12, fontWeight: "900", color: "#FDE68A" }}>{statusLabel}</Text></View> : null}
     </View>
     <View style={{ padding: 18, gap: 16 }}>
       <View style={{ gap: 6 }}>
@@ -250,7 +250,7 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale }: { ticket
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={tr("Show QR code", "عرض رمز QR")} disabled={!scannable} onPress={() => setEnlarged(true)} style={{ alignSelf: "center", borderRadius: 16, borderWidth: 1, borderColor: p.border, backgroundColor: "white", padding: 6 }}>
         <View style={{ opacity: scannable ? 1 : 0.2 }}>{qrValue ? <QrCode value={qrValue} size={180} /> : <View style={{ width: 180, height: 180 }} />}</View>
-        {!scannable ? <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" }}><Text style={{ fontWeight: "900", color: "#334155", fontSize: 13 }}>{statusLabel}</Text></View> : null}
+        {!scannable ? <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" }}><View style={{ borderRadius: 999, backgroundColor: "#0F172A", paddingHorizontal: 16, paddingVertical: 8 }}><Text style={{ fontWeight: "900", color: "#FFFFFF", fontSize: 15 }}>{statusLabel}</Text></View></View> : null}
       </Pressable>
       {scannable ? <Text style={{ textAlign: "center", fontSize: 12, color: p.muted }}>{tr("Tap the code to enlarge it", "اضغط على الرمز لتكبيره")}</Text> : null}
       <View style={{ flexDirection: row, flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
