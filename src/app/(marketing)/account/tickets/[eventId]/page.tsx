@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Ticket } from "lucide-react";
@@ -16,8 +16,8 @@ export default function EventTicketsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetch("/api/account/summary")
+  const load = useCallback(() => {
+    fetch("/api/account/summary", { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error ?? "Sign in to view your tickets.");
@@ -26,6 +26,8 @@ export default function EventTicketsPage() {
       .catch((err) => setError(err instanceof Error ? err.message : "Unable to load tickets."))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const group = useMemo(() => {
     const { upcoming, past } = groupTicketsByEvent(tickets);
@@ -52,7 +54,7 @@ export default function EventTicketsPage() {
               <Button asChild className="mt-5 rounded-full bg-slate-950 text-white"><Link href={tr.href("/account/login")}>{tr("Sign in")}</Link></Button>
             </div>
           ) : group ? (
-            <EventTicketsDetail group={group} />
+            <EventTicketsDetail group={group} onChanged={load} />
           ) : (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500 dark:border-slate-700 dark:bg-slate-900">
               <Ticket className="mx-auto h-8 w-8 text-slate-400" />

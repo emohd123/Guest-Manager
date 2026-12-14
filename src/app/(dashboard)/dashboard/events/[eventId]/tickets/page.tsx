@@ -32,6 +32,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/shared/empty-state";
+import { TicketTransfersSetting } from "@/components/tickets/TicketTransfersSetting";
 
 export default function TicketsPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params);
@@ -189,6 +190,8 @@ export default function TicketsPage({ params }: { params: Promise<{ eventId: str
           />
         </motion.div>
       )}
+
+      <TicketTransfersSetting eventId={eventId} />
 
       {/* Modals */}
       <TicketTypeModal 

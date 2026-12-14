@@ -2,28 +2,33 @@
 
 import { usePublicCopy } from "@/lib/use-public-copy";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EventTicketGroups, groupTicketsByEvent } from "@/components/account/event-ticket-groups";
+import { IncomingTransfers, type IncomingTransfer } from "@/components/account/ticket-transfer";
 
 export default function TicketsPage() {
   const tr = usePublicCopy();
   const [tickets, setTickets] = useState<Record<string, any>[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [incoming, setIncoming] = useState<IncomingTransfer[]>([]);
 
-  useEffect(() => {
-    fetch("/api/account/summary")
+  const load = useCallback(() => {
+    fetch("/api/account/summary", { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error ?? "Sign in to view your tickets.");
         setTickets(data.tickets ?? []);
+        setIncoming(data.incomingTransfers ?? []);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Unable to load tickets."))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const summary = useMemo(() => {
     const { upcoming } = groupTicketsByEvent(tickets);
@@ -60,8 +65,11 @@ export default function TicketsPage() {
             <p className="text-slate-600 dark:text-slate-300">{tr(error)}</p>
             <Button asChild className="mt-5 rounded-full bg-slate-950 text-white"><Link href={tr.href("/account/login")}>{tr("Sign in")}</Link></Button>
           </div>
-        ) : tickets.length ? (
-          <div className="mt-8"><EventTicketGroups tickets={tickets} /></div>
+        ) : tickets.length || incoming.length ? (
+          <div className="mt-8 space-y-10">
+            <IncomingTransfers transfers={incoming} onChanged={load} />
+            {tickets.length ? <EventTicketGroups tickets={tickets} /> : null}
+          </div>
         ) : (
           <div className="mt-8 rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500 dark:border-slate-700 dark:bg-slate-900">
             <Ticket className="mx-auto h-8 w-8 text-slate-400" />

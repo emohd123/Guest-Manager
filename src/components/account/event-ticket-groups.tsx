@@ -3,7 +3,8 @@
 import { Children, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { CalendarDays, ChevronRight, Download, MapPin, QrCode, Ticket, X } from "lucide-react";
+import { CalendarDays, ChevronRight, Download, MapPin, QrCode, Send, Ticket, X } from "lucide-react";
+import { PendingTransferBar, TransferDialog } from "@/components/account/ticket-transfer";
 import { formatMoney } from "@/lib/marketplace";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
 import { usePublicCopy } from "@/lib/use-public-copy";
@@ -11,7 +12,7 @@ import { usePublicCopy } from "@/lib/use-public-copy";
 type AnyRecord = Record<string, any>;
 type Translate = ReturnType<typeof usePublicCopy>;
 
-type TicketState = "valid" | "used" | "expired" | "voided";
+type TicketState = "valid" | "used" | "expired" | "voided" | "transferred";
 
 export type EventTicketGroup = {
   key: string;
@@ -19,8 +20,15 @@ export type EventTicketGroup = {
   startsAt: string | null;
   endsAt: string | null;
   isPast: boolean;
+  /** Tickets this person sent to someone else (kept for their records, no QR). */
+  transferred?: boolean;
   tickets: AnyRecord[];
 };
+
+/** A ticket this person transferred to someone else. */
+export function isTransferredOut(ticket: AnyRecord) {
+  return ticket.status === "voided" && Boolean(ticket.metadata?.transferredTo);
+}
 
 const APP_FLAG_KEY = "iticket-in-app";
 
@@ -63,7 +71,10 @@ export function groupTicketsByEvent(tickets: AnyRecord[], now = Date.now()) {
   const groups = new Map<string, EventTicketGroup>();
   for (const ticket of tickets) {
     const event = firstRecord(ticket.events);
-    const key = event?.id ?? `ticket-${ticket.id}`;
+    // Transferred tickets go in their own group under Past events, so the
+    // event's live tickets stay separate from ones that no longer work.
+    const transferred = isTransferredOut(ticket);
+    const key = `${event?.id ?? `ticket-${ticket.id}`}${transferred ? "~transferred" : ""}`;
     let group = groups.get(key);
     if (!group) {
       const startsAt = event?.starts_at ?? null;
@@ -73,7 +84,8 @@ export function groupTicketsByEvent(tickets: AnyRecord[], now = Date.now()) {
         event,
         startsAt,
         endsAt,
-        isPast: isTicketExpired(endsAt || startsAt, now),
+        isPast: transferred || isTicketExpired(endsAt || startsAt, now),
+        transferred,
         tickets: [],
       };
       groups.set(key, group);
@@ -108,6 +120,7 @@ function ticketLabel(ticket: AnyRecord) {
 }
 
 function ticketState(ticket: AnyRecord, expiresAt: string | null): TicketState {
+  if (isTransferredOut(ticket)) return "transferred";
   if (ticket.status === "voided") return "voided";
   if (ticket.checked_in || ticket.status === "used" || ticket.status === "checked_in") return "used";
   if (ticket.status === "expired" || isTicketExpired(expiresAt)) return "expired";
@@ -345,7 +358,7 @@ export function EventSummaryCard({ group }: { group: EventTicketGroup }) {
           {ticketCount(tickets.length, tr)}
         </span>
         {isPast ? (
-          <span className="absolute bottom-3 start-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-slate-700">{tr("Past")}</span>
+          <span className="absolute bottom-3 start-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-slate-700">{group.transferred ? tr("Transferred") : tr("Past")}</span>
         ) : null}
       </div>
       <div className="p-4">
@@ -369,7 +382,7 @@ export function EventSummaryCard({ group }: { group: EventTicketGroup }) {
 }
 
 /** Everything for one event: a short heading, then each ticket as a full ticket card. */
-export function EventTicketsDetail({ group }: { group: EventTicketGroup }) {
+export function EventTicketsDetail({ group, onChanged }: { group: EventTicketGroup; onChanged?: () => void }) {
   const tr = usePublicCopy();
   const inApp = useIsInApp();
   const { event, tickets } = group;
@@ -401,13 +414,13 @@ export function EventTicketsDetail({ group }: { group: EventTicketGroup }) {
       {inApp && tickets.length > 1 ? (
         <Slider label={tr("Tickets")} itemClassName="w-[88%] max-w-md" showCounter>
           {tickets.map((ticket) => (
-            <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
+            <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} onChanged={onChanged} />
           ))}
         </Slider>
       ) : (
         <div className={`mt-6 grid gap-5 ${tickets.length > 1 ? "lg:grid-cols-2" : "max-w-2xl"}`}>
           {tickets.map((ticket) => (
-            <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} />
+            <ClassicTicketCard key={ticket.id} ticket={ticket} event={event} expiresAt={expiresAt} onChanged={onChanged} />
           ))}
         </div>
       )}
@@ -422,9 +435,11 @@ function formatTicketDate(value: string | null, locale: string, withWeekday: boo
 }
 
 /** The original iTicket ticket card: dark header with the event, white body with details and QR. */
-function ClassicTicketCard({ ticket, event, expiresAt }: { ticket: AnyRecord; event: AnyRecord | null; expiresAt: string | null }) {
+function ClassicTicketCard({ ticket, event, expiresAt, onChanged }: { ticket: AnyRecord; event: AnyRecord | null; expiresAt: string | null; onChanged?: () => void }) {
   const tr = usePublicCopy();
   const [enlarged, setEnlarged] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const refresh = onChanged ?? (() => window.location.reload());
   const metadata = ticket.metadata ?? {};
   const ticketType = firstRecord(ticket.ticket_types);
   const publicPage = event?.settings?.publicPage ?? {};
@@ -440,7 +455,10 @@ function ClassicTicketCard({ ticket, event, expiresAt }: { ticket: AnyRecord; ev
   const qrValue = ticket.barcode ? createTicketQrPayload(ticket.barcode, expiresAt) : "";
   const scannable = state === "valid";
   const statusLabel = state === "valid" ? tr("Available") : tr(STATE_LABELS[state]);
-  const headline = state === "valid" ? tr("Available ticket") : state === "used" ? tr("Used ticket") : state === "expired" ? tr("Expired ticket") : tr("Cancelled");
+  const headline = state === "valid" ? tr("Available ticket") : state === "used" ? tr("Used ticket") : state === "expired" ? tr("Expired ticket") : state === "transferred" ? tr("Transferred ticket") : tr("Cancelled");
+  const transferredTo = state === "transferred" ? metadata.transferredTo ?? {} : null;
+  const pendingTransfer = state === "valid" ? ticket.pending_transfer ?? null : null;
+  const canTransfer = state === "valid" && !pendingTransfer && event?.transfers_enabled !== false;
   const startsLabel = formatTicketDate(event?.starts_at ?? null, tr.locale, true);
   const validUntil = formatTicketDate(expiresAt, tr.locale, false);
 
@@ -493,6 +511,9 @@ function ClassicTicketCard({ ticket, event, expiresAt }: { ticket: AnyRecord; ev
             <div><p className="text-slate-500 dark:text-slate-400">{tr("Price")}</p><p className="font-black">{isPaidEvent ? formatMoney(price, currency, tr.locale) : tr("Free")}</p></div>
             <div><p className="text-slate-500 dark:text-slate-400">{tr("Ticket number")}</p><p dir="ltr" className="truncate font-mono text-xs font-black rtl:text-end">{ticket.barcode}</p></div>
             {seat ? <div className="col-span-2"><p className="text-slate-500 dark:text-slate-400">{tr("Seat")}</p><p className="font-black">{seat}</p></div> : null}
+            {transferredTo ? (
+              <div className="col-span-2"><p className="text-slate-500 dark:text-slate-400">{tr("Transferred to")}</p><p className="break-all font-black">{[transferredTo.name, transferredTo.email ? `(${transferredTo.email})` : ""].filter(Boolean).join(" ")}</p></div>
+            ) : null}
             {validUntil ? <div className="col-span-2"><p className="text-slate-500 dark:text-slate-400">{tr("Valid until")}</p><p className="font-black">{validUntil}</p></div> : null}
           </div>
         </div>
@@ -507,11 +528,33 @@ function ClassicTicketCard({ ticket, event, expiresAt }: { ticket: AnyRecord; ev
         </button>
       </div>
 
-      <div className="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
-        <Link href={tr.href(eventUrl(event))} className="flex h-11 w-full items-center justify-center rounded-full bg-slate-950 text-sm font-black text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950">
+      {pendingTransfer ? <PendingTransferBar transfer={pendingTransfer} onChanged={refresh} /> : null}
+
+      <div className="flex gap-3 border-t border-slate-200 px-5 py-4 dark:border-slate-800">
+        {canTransfer ? (
+          <button
+            type="button"
+            onClick={() => setTransferring(true)}
+            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full border border-slate-300 text-sm font-black text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:text-white dark:hover:bg-slate-800"
+          >
+            <Send className="h-4 w-4 rtl:-scale-x-100" />
+            {tr("Transfer ticket")}
+          </button>
+        ) : null}
+        <Link href={tr.href(eventUrl(event))} className="flex h-11 flex-1 items-center justify-center rounded-full bg-slate-950 text-sm font-black text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950">
           {tr("Open event")}
         </Link>
       </div>
+
+      {transferring ? (
+        <TransferDialog
+          ticketId={ticket.id}
+          title={event?.title ?? tr("Event")}
+          subtitle={[tr(label), seat].filter(Boolean).join(" · ")}
+          onClose={() => setTransferring(false)}
+          onSent={() => { setTransferring(false); refresh(); }}
+        />
+      ) : null}
 
       {enlarged ? <QrDialog value={qrValue} title={event?.title ?? tr("Event")} subtitle={[tr(label), seat].filter(Boolean).join(" · ")} barcode={ticket.barcode} onClose={() => setEnlarged(false)} /> : null}
     </div>
@@ -523,6 +566,7 @@ const STATE_LABELS: Record<TicketState, string> = {
   used: "Checked in",
   expired: "Expired",
   voided: "Cancelled",
+  transferred: "Transferred",
 };
 
 function useQrDataUrl(value: string, width: number) {

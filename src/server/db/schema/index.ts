@@ -29,3 +29,4 @@ export * from "./visitor-notifications";
 export * from "./notification-devices";
 export * from "./reserved-seating";
 export * from "./audit-logs";
+export * from "./ticket-transfers";

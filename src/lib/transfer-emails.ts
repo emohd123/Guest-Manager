@@ -1,0 +1,97 @@
+import { Resend } from "resend";
+import { getAppUrl } from "@/lib/app-urls";
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
+}
+
+function client() {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.RESEND_FROM_EMAIL?.trim();
+  if (!apiKey || !from) throw new Error("Resend is not configured");
+  return { resend: new Resend(apiKey), from };
+}
+
+/** One simple branded email: heading, a few lines, one button. */
+function layout({ heading, lines, button }: { heading: string; lines: string[]; button?: { label: string; href: string } }) {
+  const appUrl = getAppUrl();
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
+<body style="margin:0;padding:0;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;padding:40px 20px;"><tr><td align="center">
+    <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.1);">
+      <tr><td style="background:#0f172a;padding:28px 40px;text-align:center;">
+        <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">${heading}</h1>
+      </td></tr>
+      <tr><td style="padding:32px 40px;color:#374151;font-size:15px;line-height:1.6;">
+        ${lines.map((line) => `<p style="margin:0 0 14px;">${line}</p>`).join("")}
+        ${button ? `<p style="margin:24px 0 0;text-align:center;"><a href="${button.href}" style="display:inline-block;background:#0891b2;color:#fff;text-decoration:none;font-weight:800;padding:12px 28px;border-radius:999px;">${button.label}</a></p>` : ""}
+      </td></tr>
+      <tr><td style="padding:20px 40px;border-top:1px solid #f0f0f0;text-align:center;font-size:13px;color:#9ca3af;">
+        Powered by <a href="${appUrl}" style="color:#377DFF;text-decoration:none;">iTicket</a>
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body></html>`;
+}
+
+export async function sendTransferRequestEmail(data: { to: string; fromName: string; eventTitle: string; eventDate: string; ticketLabel: string; expiresAt: string; link: string }) {
+  const { resend, from } = client();
+  const sender = escapeHtml(data.fromName);
+  const event = escapeHtml(data.eventTitle);
+  const html = layout({
+    heading: "You've been sent a ticket",
+    lines: [
+      `<strong>${sender}</strong> wants to send you a ticket for <strong>${event}</strong>.`,
+      `${escapeHtml(data.ticketLabel)} · ${escapeHtml(data.eventDate)}`,
+      `Open My Tickets on iTicket to accept it. If you don't have an account yet, create one with this email address (${escapeHtml(data.to)}) and the ticket will be waiting for you.`,
+      `<span style="color:#6b7280;font-size:13px;">This request expires on ${escapeHtml(data.expiresAt)}.</span>`,
+    ],
+    button: { label: "View ticket request", href: data.link },
+  });
+  return resend.emails.send({
+    from,
+    to: data.to,
+    subject: `${data.fromName} sent you a ticket for ${data.eventTitle}`,
+    html,
+    text: `${data.fromName} wants to send you a ticket for ${data.eventTitle} (${data.ticketLabel}, ${data.eventDate}).\n\nOpen My Tickets on iTicket to accept it: ${data.link}\nIf you don't have an account yet, create one with ${data.to}.\n\nThis request expires on ${data.expiresAt}.`,
+  });
+}
+
+export async function sendTransferAcceptedEmail(data: { to: string; toName: string; toEmail: string; eventTitle: string; link: string }) {
+  const { resend, from } = client();
+  const html = layout({
+    heading: "Your ticket was transferred",
+    lines: [
+      `<strong>${escapeHtml(data.toName)}</strong> (${escapeHtml(data.toEmail)}) accepted your ticket for <strong>${escapeHtml(data.eventTitle)}</strong>.`,
+      "They now have a new ticket with its own QR code. Your old QR code no longer works at the door.",
+    ],
+    button: { label: "My tickets", href: data.link },
+  });
+  return resend.emails.send({
+    from,
+    to: data.to,
+    subject: `Ticket transferred: ${data.eventTitle}`,
+    html,
+    text: `${data.toName} (${data.toEmail}) accepted your ticket for ${data.eventTitle}. They now have a new ticket with its own QR code. Your old QR code no longer works at the door.`,
+  });
+}
+
+export async function sendTransferDeclinedEmail(data: { to: string; toEmail: string; eventTitle: string; link: string }) {
+  const { resend, from } = client();
+  const html = layout({
+    heading: "Ticket transfer declined",
+    lines: [
+      `${escapeHtml(data.toEmail)} declined the ticket you sent for <strong>${escapeHtml(data.eventTitle)}</strong>.`,
+      "The ticket is still yours and your QR code still works.",
+    ],
+    button: { label: "My tickets", href: data.link },
+  });
+  return resend.emails.send({
+    from,
+    to: data.to,
+    subject: `Ticket transfer declined: ${data.eventTitle}`,
+    html,
+    text: `${data.toEmail} declined the ticket you sent for ${data.eventTitle}. The ticket is still yours and your QR code still works.`,
+  });
+}

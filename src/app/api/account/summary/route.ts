@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
+import { incomingTransfers, outgoingTransfers, transfersEnabled } from "@/server/services/ticket-transfers";
 import { readSeatsIoChartKey, readSeatsIoEventKey, readSeatsIoObjectInfos, readSeatsIoPricing, seatsIoEventKeyFor } from "@/lib/seatsio";
 
 export async function GET(request: NextRequest) {
@@ -42,6 +43,12 @@ export async function GET(request: NextRequest) {
       .order("created_at", { ascending: false })
       .limit(50),
   ]);
+  // Ticket transfers are optional: if they can't load, still show the tickets.
+  const transfersPromise = Promise.all([incomingTransfers(email), outgoingTransfers(email)])
+    .catch((transferError) => {
+      console.error("[account/summary] transfers failed", transferError);
+      return [[], new Map()] as [Awaited<ReturnType<typeof incomingTransfers>>, Awaited<ReturnType<typeof outgoingTransfers>>];
+    });
 
   // Provision/link a customer contact before checking dashboard access. This
   // makes the account button work on the very first visit, not only after the
@@ -186,12 +193,15 @@ export async function GET(request: NextRequest) {
     return {
       ...eventRecord,
       settings: { publicPage: { venueName: page.venueName, locationText: page.locationText, coverImage: page.coverImage, heroImage: page.heroImage, isPaidEvent: page.isPaidEvent } },
+      transfers_enabled: transfersEnabled(eventRecord.settings),
     };
   };
   const slimEvents = (record: any) => ({
     ...record,
     events: Array.isArray(record.events) ? record.events.map(slimEvent) : slimEvent(record.events),
   });
+
+  const [incoming, outgoing] = await transfersPromise;
 
   return NextResponse.json({
     profile: {
@@ -215,7 +225,8 @@ export async function GET(request: NextRequest) {
           }
         : null,
     orders: (orders ?? []).map(slimEvents),
-    tickets: enrichedTickets.map(slimEvents),
+    tickets: enrichedTickets.map((ticket: any) => ({ ...slimEvents(ticket), pending_transfer: outgoing.get(ticket.id) ?? null })),
+    incomingTransfers: incoming,
     notifications,
     messages: messages ?? [],
     unreadCount: (notifications ?? []).filter((notification: any) => !notification.is_read).length,

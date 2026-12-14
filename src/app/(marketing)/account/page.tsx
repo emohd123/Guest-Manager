@@ -13,12 +13,13 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/marketplace";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
-import { EventSummaryCard, groupTicketsByEvent } from "@/components/account/event-ticket-groups";
+import { EventSummaryCard, groupTicketsByEvent, isTransferredOut } from "@/components/account/event-ticket-groups";
 
 type AccountSummary = {
   profile: { email: string; name: string };
   orders: Array<Record<string, any>>;
   tickets: Array<Record<string, any>>;
+  incomingTransfers?: Array<Record<string, any>>;
   notifications: Array<Record<string, any>>;
   messages: Array<Record<string, any>>;
   unreadCount: number;
@@ -119,8 +120,17 @@ export default function AccountPage() {
           </div>
         </div>
 
+        {summary?.incomingTransfers?.length ? (
+          <Link href={tr.href("/account/tickets")} className="mt-8 flex items-center gap-3 rounded-3xl border-2 border-cyan-500 bg-cyan-50 px-5 py-4 font-black text-cyan-900">
+            <Ticket className="h-5 w-5 shrink-0" />
+            <span className="me-auto">
+              {summary.incomingTransfers.length === 1 ? tr("Someone sent you a ticket. Open My Tickets to accept it.") : `${summary.incomingTransfers.length} ${tr("tickets were sent to you. Open My Tickets to accept them.")}`}
+            </span>
+          </Link>
+        ) : null}
+
         <div className="mt-10 grid gap-5 md:grid-cols-3">
-          <Stat icon={Ticket} label={tr("Tickets")} value={summary?.tickets.length ?? 0} />
+          <Stat icon={Ticket} label={tr("Tickets")} value={(summary?.tickets ?? []).filter((ticket) => !isTransferredOut(ticket)).length} />
           <Stat icon={ReceiptText} label={tr("Orders")} value={summary?.orders.length ?? 0} />
           <Stat icon={Bell} label={tr("Unread updates")} value={summary?.unreadCount ?? 0} />
         </div>

@@ -91,8 +91,26 @@ export const ordersRouter = router({
       const { data, error, count } = await query;
       if (error) throw new Error(error.message);
 
+      // Tickets the buyer passed on to someone else, so the list can show
+      // who holds them now.
+      const orderIds = ((data ?? []) as OrderRow[]).map((row) => row.id);
+      const transfersByOrder = new Map<string, Array<{ toName: string | null; toEmail: string }>>();
+      if (orderIds.length) {
+        const { data: transfers } = await ctx.supabase
+          .from("ticket_transfers")
+          .select("order_id,to_name,to_email")
+          .eq("company_id", ctx.companyId)
+          .eq("status", "accepted")
+          .in("order_id", orderIds);
+        for (const transfer of (transfers ?? []) as Array<{ order_id: string; to_name: string | null; to_email: string }>) {
+          const list = transfersByOrder.get(transfer.order_id) ?? [];
+          list.push({ toName: transfer.to_name, toEmail: transfer.to_email });
+          transfersByOrder.set(transfer.order_id, list);
+        }
+      }
+
       return {
-        orders: ((data ?? []) as OrderRow[]).map((row) => mapOrder(row)),
+        orders: ((data ?? []) as OrderRow[]).map((row) => ({ ...mapOrder(row), transfers: transfersByOrder.get(row.id) ?? [] })),
         total: count ?? 0,
       };
     }),
