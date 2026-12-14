@@ -276,3 +276,20 @@ export async function pairWithCodePinSupabase(input: PairInput) {
 
   return { token, device: { ...device, accessEndsAt: scannerAccessEndsAt(event.startsAt, event.endsAt)?.toISOString() ?? null } };
 }
+
+/**
+ * Opens the scanner for an organiser's own event without the access code.
+ * The caller must already have checked that the signed-in organiser owns the event.
+ */
+export async function pairOrganizerDeviceSupabase(input: {
+  eventId: string;
+  device: Omit<DeviceRegistrationInput, "eventId" | "companyId" | "pairedVia">;
+}) {
+  const event = await getEventCompany(input.eventId);
+  if (!event) throw new Error("Event not found");
+  if (scannerAccessEnded(event.startsAt, event.endsAt)) throw new Error(EVENT_FINISHED_MESSAGE);
+
+  const device = await createOrUpdateDevice({ ...input.device, eventId: event.id, companyId: event.companyId, pairedVia: "staff" });
+  const token = signDeviceToken({ sub: device.id, eventId: device.eventId, companyId: device.companyId, type: "device" }, scannerTokenTtlSeconds(event.startsAt, event.endsAt));
+  return { token, device: { ...device, accessEndsAt: scannerAccessEndsAt(event.startsAt, event.endsAt)?.toISOString() ?? null } };
+}
