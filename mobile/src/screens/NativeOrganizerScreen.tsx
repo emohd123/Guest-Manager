@@ -55,15 +55,17 @@ function relative(event: OrganizerEvent, phase: Phase, now: number, ar: boolean)
   if (phase === "cancelled") return ar ? "تم إلغاء الفعالية" : "Event cancelled";
   if (phase === "finished") {
     if (!end) return ar ? "انتهت" : "Finished";
-    const days = Math.floor((now - end) / DAY);
+    const days = Math.floor((now + 3 * 3_600_000) / DAY) - Math.floor((end + 3 * 3_600_000) / DAY);
     if (days < 1) return ar ? "انتهت اليوم" : "Ended today";
     if (days === 1) return ar ? "انتهت أمس" : "Ended yesterday";
     return ar ? `انتهت قبل ${days} يوم` : `Ended ${days} days ago`;
   }
   if (!start) return ar ? "سيتم الإعلان عن الموعد" : "Date to be announced";
-  const days = Math.ceil((start - now) / DAY);
-  if (start - now < DAY && new Date(start).getDate() === new Date(now).getDate()) return ar ? "تبدأ اليوم" : "Starts today";
-  if (days <= 1) return ar ? "تبدأ غداً" : "Starts tomorrow";
+  // Whole calendar days in Bahrain time (UTC+3).
+  const bahrainDay = (time: number) => Math.floor((time + 3 * 3_600_000) / DAY);
+  const days = bahrainDay(start) - bahrainDay(now);
+  if (days <= 0) return ar ? "تبدأ اليوم" : "Starts today";
+  if (days === 1) return ar ? "تبدأ غداً" : "Starts tomorrow";
   return ar ? `تبدأ بعد ${days} يوم` : `Starts in ${days} days`;
 }
 
