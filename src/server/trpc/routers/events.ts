@@ -315,6 +315,28 @@ export const eventsRouter = router({
       return mapEvent(updated);
     }),
 
+  /** Let guests send their tickets to someone else (on unless turned off). */
+  setTicketTransfers: protectedProcedure
+    .input(z.object({ id: z.string().uuid(), enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      let readQuery = ctx.supabase.from("events").select("settings").eq("id", input.id).eq("company_id", ctx.companyId).maybeSingle();
+      readQuery = applyEventOwnership(readQuery, ctx);
+      const { data: current, error: readError } = await readQuery;
+      if (readError) throw new Error(readError.message);
+      if (!current) throw new Error("Event not found");
+      const settings = current.settings && typeof current.settings === "object" ? (current.settings as Record<string, unknown>) : {};
+      let updateQuery = ctx.supabase
+        .from("events")
+        .update({ settings: { ...settings, ticketTransfers: { enabled: input.enabled } }, updated_at: new Date().toISOString() })
+        .eq("id", input.id)
+        .eq("company_id", ctx.companyId);
+      updateQuery = applyEventOwnership(updateQuery, ctx);
+      const { error } = await updateQuery;
+      if (error) throw new Error(error.message);
+      void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: "event.updated", entityType: "event", entityId: input.id, eventId: input.id, metadata: { fields: ["ticketTransfers"], enabled: input.enabled } });
+      return { enabled: input.enabled };
+    }),
+
   delete: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {

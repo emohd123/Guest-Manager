@@ -62,7 +62,7 @@ function invalidScanMessage(result: string, ticketEventName?: string | null) {
     case "expired":
       return "This ticket has expired.";
     case "voided":
-      return "This ticket was cancelled (voided).";
+      return "This ticket was cancelled or transferred to someone else.";
     case "not_checked_in":
       return "This guest is not checked in yet.";
     case "invalid_status":

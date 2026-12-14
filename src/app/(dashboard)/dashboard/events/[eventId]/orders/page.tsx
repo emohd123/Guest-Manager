@@ -64,6 +64,19 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
     {
       accessorKey: "name",
       header: "Buyer",
+      cell: ({ row }: any) => {
+        const transfers = (row.original.transfers ?? []) as Array<{ toName: string | null; toEmail: string }>;
+        return (
+          <div>
+            <span>{row.original.name}</span>
+            {transfers.map((transfer, index) => (
+              <p key={index} className="text-xs text-muted-foreground">
+                1 ticket transferred to {transfer.toName ? `${transfer.toName} (${transfer.toEmail})` : transfer.toEmail}
+              </p>
+            ))}
+          </div>
+        );
+      },
     },
     {
       accessorKey: "createdAt",
