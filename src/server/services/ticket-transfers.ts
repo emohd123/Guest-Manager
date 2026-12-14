@@ -18,7 +18,7 @@ export class TransferError extends Error {
   }
 }
 
-export type TransferUser = { id: string; email: string; name: string };
+export type TransferUser = { id: string; email: string; name: string; emailConfirmed: boolean };
 
 /** The signed-in customer from the website cookie or the app's Bearer token. */
 export async function getTransferUser(request: NextRequest): Promise<TransferUser> {
@@ -29,7 +29,7 @@ export async function getTransferUser(request: NextRequest): Promise<TransferUse
   const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
   const name = [metadata.name, metadata.full_name, [metadata.first_name, metadata.last_name].filter(Boolean).join(" ")]
     .find((value): value is string => typeof value === "string" && value.trim().length > 0)?.trim();
-  return { id: user.id, email: user.email.toLowerCase(), name: name || user.email.split("@")[0] };
+  return { id: user.id, email: user.email.toLowerCase(), name: name || user.email.split("@")[0], emailConfirmed: Boolean(user.email_confirmed_at) };
 }
 
 /** Event settings: organizers can switch transfers off per event (on by default). */
@@ -103,8 +103,10 @@ export async function createTransfer(user: TransferUser, ticketId: string, rawEm
         expiresAt,
       })
       .returning();
-  } catch {
-    throw new TransferError("This ticket already has a transfer waiting. Cancel it first to send it to someone else.", 409);
+  } catch (error) {
+    const code = (error as { code?: string; cause?: { code?: string } })?.code ?? (error as { cause?: { code?: string } })?.cause?.code;
+    if (code === "23505") throw new TransferError("This ticket already has a transfer waiting. Cancel it first to send it to someone else.", 409);
+    throw error;
   }
 
   await sendTransferRequestEmail({
@@ -172,6 +174,8 @@ export async function declineTransfer(user: TransferUser, transferId: string) {
 export async function acceptTransfer(user: TransferUser, transferId: string) {
   const pending = await loadPending(transferId);
   if (pending.toEmail.toLowerCase() !== user.email) throw new TransferError("Transfer not found.", 404);
+  // Only someone who proved they own this email address can take the ticket.
+  if (!user.emailConfirmed) throw new TransferError("Confirm your email address first, then accept the ticket.", 403);
 
   const db = getDb();
   const now = new Date();
