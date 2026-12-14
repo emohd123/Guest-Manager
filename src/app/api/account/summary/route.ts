@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
 import { incomingTransfers, outgoingTransfers, transfersEnabled } from "@/server/services/ticket-transfers";
+import { isPrivateRelayEmail, receiveEmailOf } from "@/server/services/receive-email";
 import { readSeatsIoChartKey, readSeatsIoEventKey, readSeatsIoObjectInfos, readSeatsIoPricing, seatsIoEventKeyFor } from "@/lib/seatsio";
 
 export async function GET(request: NextRequest) {
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
       .limit(50),
   ]);
   // Ticket transfers are optional: if they can't load, still show the tickets.
-  const transfersPromise = Promise.all([incomingTransfers(email), outgoingTransfers(email)])
+  const transfersPromise = Promise.all([incomingTransfers([email, receiveEmailOf(user)].filter((value): value is string => Boolean(value))), outgoingTransfers(email)])
     .catch((transferError) => {
       console.error("[account/summary] transfers failed", transferError);
       return [[], new Map()] as [Awaited<ReturnType<typeof incomingTransfers>>, Awaited<ReturnType<typeof outgoingTransfers>>];
@@ -207,6 +208,10 @@ export async function GET(request: NextRequest) {
     profile: {
       email: user.email,
       name: user.user_metadata?.name ?? user.email.split("@")[0],
+      // Apple Hide My Email accounts: the real email they confirmed for
+      // receiving tickets, and whether to suggest adding one.
+      receiveEmail: receiveEmailOf(user),
+      privateRelay: isPrivateRelayEmail(user.email),
     },
     adminAccess:
       (adminProfile?.company_id &&

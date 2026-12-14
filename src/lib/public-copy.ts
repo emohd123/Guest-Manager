@@ -568,6 +568,16 @@ export const publicArabicCopy: Record<string, string> = {
   "You can cancel until they accept. The request expires after 3 days.": "يمكنك الإلغاء قبل أن يقبل. ينتهي الطلب بعد 3 أيام.",
   "Someone sent you a ticket. Open My Tickets to accept it.": "أرسل لك أحدهم تذكرة. افتح تذاكري لقبولها.",
   "tickets were sent to you. Open My Tickets to accept them.": "تذاكر أُرسلت إليك. افتح تذاكري لقبولها.",
+  "Email for receiving tickets": "البريد لاستلام التذاكر",
+  "You signed in with Apple and chose to hide your email, so your account uses a private Apple address. Add your real email so friends can send you tickets.": "سجلت الدخول عبر Apple واخترت إخفاء بريدك، لذلك يستخدم حسابك عنوانًا خاصًا من Apple. أضف بريدك الحقيقي ليتمكن أصدقاؤك من إرسال التذاكر إليك.",
+  "Account email": "بريد الحساب",
+  "Confirmed": "مؤكد",
+  "Change": "تغيير",
+  "Add your email": "أضف بريدك",
+  "Send code": "إرسال الرمز",
+  "We sent a 6-digit code to": "أرسلنا رمزًا من 6 أرقام إلى",
+  "Confirm": "تأكيد",
+  "Send a new code": "إرسال رمز جديد",
 };
 
 export function translatePublicText(text: string, locale: string): string {
