@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Image, Linking, Modal, Platform, Pressable, ScrollView, Share, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Share, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -7,14 +7,20 @@ import { Text } from "./typography";
 import { QrCode } from "./QrCode";
 import { useAppAppearance } from "../features/appAppearance";
 import type { AppLocale } from "../features/nativeMarketplace";
-import { walletGroupEnded, walletTicketLabel, type WalletEventGroup } from "../features/walletGroups";
-import type { WalletEvent, WalletTicket } from "../api/nativeCustomer";
+import { isTransferredOut, walletGroupEnded, walletTicketLabel, type WalletEventGroup } from "../features/walletGroups";
+import type { IncomingTransfer, WalletEvent, WalletTicket } from "../api/nativeCustomer";
 import { getApiBaseUrl } from "../config";
 
 // Native version of the website's My Tickets (src/components/account/event-ticket-groups.tsx):
 // an event slider, then each event's tickets as the classic iTicket ticket card in a ticket slider.
 
 const TIME_ZONE = "Asia/Bahrain";
+
+/** Ticket transfer calls; each one reloads My Tickets when it succeeds. */
+export type TransferActions = {
+  send: (ticketId: string, email: string) => Promise<void>;
+  answer: (transferId: string, action: "accept" | "decline" | "cancel") => Promise<void>;
+};
 const GAP = 16;
 
 function first<T>(value: T | T[] | null | undefined): T | null {
@@ -129,8 +135,8 @@ export function EventSlideCard({ group, locale, onOpen }: { group: WalletEventGr
     <View style={{ borderRadius: 24, overflow: "hidden", elevation: 4, shadowColor: "#94A3B8", shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, backgroundColor: "#0F172A" }}>
       <EventImage image={info.image} title={title} past={past} style={{ width: "100%", aspectRatio: 1 }} />
       <LinearGradient colors={past ? ["#334155", "#334155"] : ["#06B6D4", "#2563EB"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: "absolute", top: 12, [ar ? "right" : "left"]: 12, flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}>
-        <MaterialCommunityIcons name="ticket-confirmation-outline" size={16} color="white" />
-        <Text style={{ color: "white", fontWeight: "900", fontStyle: "italic", fontSize: 14 }}>{count(group.tickets.length, ar)}</Text>
+        <MaterialCommunityIcons name={group.transferred ? "send" : "ticket-confirmation-outline"} size={16} color="white" />
+        <Text style={{ color: "white", fontWeight: "900", fontStyle: "italic", fontSize: 14 }}>{group.transferred ? (ar ? "تم التحويل" : "Transferred") : count(group.tickets.length, ar)}</Text>
       </LinearGradient>
       {info.day ? <View style={{ position: "absolute", top: 12, [ar ? "left" : "right"]: 12, width: 56, height: 56, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.95)", alignItems: "center", justifyContent: "center" }}>
         <Text style={{ fontSize: 20, fontWeight: "900", lineHeight: 22, color: "#020617" }}>{info.day}</Text>
@@ -147,14 +153,60 @@ export function EventSlideCard({ group, locale, onOpen }: { group: WalletEventGr
   </Pressable>;
 }
 
+/** Tickets other people sent to this account, each with Accept and Decline. */
+function IncomingTransfers({ items, transfers, locale }: { items: IncomingTransfer[]; transfers?: TransferActions; locale: AppLocale }) {
+  const p = usePalette();
+  const ar = locale === "ar";
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!items.length || !transfers) return null;
+  const align = ar ? "right" as const : "left" as const;
+  const row = ar ? "row-reverse" as const : "row" as const;
+  const answer = async (id: string, action: "accept" | "decline") => {
+    if (busy) return;
+    setBusy(`${id}:${action}`);
+    try { await transfers.answer(id, action); }
+    catch (cause) { Alert.alert(ar ? "تعذر إكمال الطلب" : "Could not finish", cause instanceof Error ? cause.message : String(cause)); }
+    finally { setBusy(null); }
+  };
+  return <View style={{ gap: 12 }}>
+    <View style={{ flexDirection: row, alignItems: "center", gap: 8 }}>
+      <MaterialCommunityIcons name="gift-outline" size={22} color={p.cyan} />
+      <Text accessibilityRole="header" style={{ fontSize: 21, fontWeight: "900", color: p.ink }}>{ar ? "تذاكر مرسلة إليك" : "Tickets sent to you"}</Text>
+    </View>
+    {items.map((item) => {
+      const seat = item.seat ? [item.seat.section && `${ar ? "القسم" : "Section"} ${item.seat.section}`, item.seat.row && `${ar ? "الصف" : "Row"} ${item.seat.row}`, item.seat.seat && `${ar ? "المقعد" : "Seat"} ${item.seat.seat}`].filter(Boolean).join(" · ") : "";
+      return <View key={item.id} style={{ borderRadius: 24, borderWidth: 2, borderColor: "#06B6D4", backgroundColor: p.surface, overflow: "hidden" }}>
+        <View style={{ flexDirection: row, gap: 14, padding: 14 }}>
+          <EventImage image={item.event.cover_image_url ?? ""} title={item.event.title} past={false} style={{ width: 72, height: 72, borderRadius: 16 }} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ fontSize: 14, color: p.text, textAlign: align }}><Text style={{ fontWeight: "900", color: p.ink }}>{item.from_name || item.from_email}</Text>{ar ? " أرسل لك تذكرة" : " sent you a ticket"}</Text>
+            <Text numberOfLines={2} style={{ marginTop: 4, fontSize: 17, lineHeight: 23, fontWeight: "900", color: p.ink, textAlign: align }}>{item.event.title}</Text>
+            <Text style={{ marginTop: 2, fontSize: 13, color: p.text, textAlign: align }}>{formatDate(item.event.starts_at, locale, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</Text>
+            <Text style={{ marginTop: 2, fontSize: 13, fontWeight: "800", color: "#2563EB", textAlign: align }}>{[item.ticket_label, seat].filter(Boolean).join(" · ")}</Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: row, gap: 10, borderTopWidth: 1, borderTopColor: p.border, padding: 12 }}>
+          <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={() => void answer(item.id, "decline")} style={{ flex: 1, minHeight: 46, borderRadius: 999, borderWidth: 1, borderColor: p.border, alignItems: "center", justifyContent: "center", opacity: busy ? 0.6 : 1 }}>
+            {busy === `${item.id}:decline` ? <ActivityIndicator color={p.text} /> : <Text style={{ fontWeight: "900", color: p.ink, fontSize: 15 }}>{ar ? "رفض" : "Decline"}</Text>}
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={() => void answer(item.id, "accept")} style={{ flex: 1.4, minHeight: 46, borderRadius: 999, backgroundColor: "#0891B2", alignItems: "center", justifyContent: "center", opacity: busy ? 0.6 : 1 }}>
+            {busy === `${item.id}:accept` ? <ActivityIndicator color="white" /> : <Text style={{ fontWeight: "900", color: "white", fontSize: 15 }}>{ar ? "قبول التذكرة" : "Accept ticket"}</Text>}
+          </Pressable>
+        </View>
+      </View>;
+    })}
+  </View>;
+}
+
 /** My Tickets home: upcoming and past events as swipeable sliders. */
-export function EventSliders({ upcoming, past, locale, onOpen, onBrowse }: { upcoming: WalletEventGroup[]; past: WalletEventGroup[]; locale: AppLocale; onOpen: (key: string) => void; onBrowse: () => void }) {
+export function EventSliders({ upcoming, past, incoming = [], transfers, locale, onOpen, onBrowse }: { upcoming: WalletEventGroup[]; past: WalletEventGroup[]; incoming?: IncomingTransfer[]; transfers?: TransferActions; locale: AppLocale; onOpen: (key: string) => void; onBrowse: () => void }) {
   const p = usePalette();
   const ar = locale === "ar";
   const { width } = useWindowDimensions();
   const cardWidth = Math.min(320, Math.round((width - 32) * 0.82));
   const slider = (groups: WalletEventGroup[], label: string) => <Slider ar={ar} label={label} items={groups} itemWidth={cardWidth} keyOf={(group) => group.key} render={(group) => <EventSlideCard group={group} locale={locale} onOpen={() => onOpen(group.key)} />} />;
   return <View style={{ gap: 28 }}>
+    <IncomingTransfers items={incoming} transfers={transfers} locale={locale} />
     <View style={{ gap: 14 }}>
       <SectionHeading title={ar ? "الفعاليات القادمة" : "Upcoming events"} total={upcoming.length} />
       {upcoming.length ? slider(upcoming, ar ? "الفعاليات القادمة" : "Upcoming events") : <View style={{ borderRadius: 24, borderWidth: 1, borderStyle: "dashed", borderColor: p.dark ? "#334155" : "#CBD5E1", backgroundColor: p.surface, padding: 28, alignItems: "center", gap: 10 }}>
@@ -170,8 +222,9 @@ export function EventSliders({ upcoming, past, locale, onOpen, onBrowse }: { upc
   </View>;
 }
 
-type TicketState = "valid" | "used" | "expired" | "voided";
+type TicketState = "valid" | "used" | "expired" | "voided" | "transferred";
 function ticketState(ticket: WalletTicket, expiresAt: string | null): TicketState {
+  if (isTransferredOut(ticket)) return "transferred";
   if (ticket.status === "voided") return "voided";
   if (ticket.checked_in || ticket.status === "used" || ticket.status === "checked_in") return "used";
   const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
@@ -201,13 +254,68 @@ async function downloadTicketPdf(ticket: WalletTicket, ar: boolean) {
 }
 
 /** The original iTicket ticket card: dark header with the event, white body with details and QR. */
-export function ClassicTicketCard({ ticket, event, expiresAt, locale }: { ticket: WalletTicket; event: WalletEvent | null; expiresAt: string | null; locale: AppLocale }) {
+/** Ask for the other person's email and send them the ticket. */
+function TransferSheet({ visible, title, subtitle, locale, onClose, onSend }: { visible: boolean; title: string; subtitle: string; locale: AppLocale; onClose: () => void; onSend: (email: string) => Promise<void> }) {
+  const ar = locale === "ar";
+  const tr = (en: string, arabic: string) => ar ? arabic : en;
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const align = ar ? "right" as const : "left" as const;
+  const close = () => { if (busy) return; setEmail(""); setError(""); onClose(); };
+  const submit = async () => {
+    if (busy) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(tr("Enter a valid email address.", "أدخل بريدًا إلكترونيًا صحيحًا")); return; }
+    setBusy(true); setError("");
+    try { await onSend(email.trim()); setEmail(""); onClose(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { setBusy(false); }
+  };
+  const bullet = (text: string) => <Text style={{ fontSize: 13, lineHeight: 19, color: "#475569", textAlign: align }}>• {text}</Text>;
+  return <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+      <Pressable accessibilityLabel={tr("Close", "إغلاق")} onPress={close} style={{ flex: 1, backgroundColor: "rgba(2,6,23,0.7)", justifyContent: "flex-end" }}>
+        <Pressable onPress={() => undefined} style={{ backgroundColor: "white", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: 36, gap: 12 }}>
+          <Text style={{ fontSize: 21, fontWeight: "900", color: "#020617", textAlign: align }}>{tr("Transfer ticket", "تحويل التذكرة")}</Text>
+          <Text style={{ fontSize: 14, color: "#475569", textAlign: align }}>{[title, subtitle].filter(Boolean).join(" · ")}</Text>
+          <Text style={{ marginTop: 4, fontSize: 14, fontWeight: "800", color: "#334155", textAlign: align }}>{tr("Their email address", "بريده الإلكتروني")}</Text>
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            returnKeyType="send"
+            onSubmitEditing={() => void submit()}
+            placeholder="name@example.com"
+            placeholderTextColor="#94A3B8"
+            style={{ minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: "#CBD5E1", paddingHorizontal: 16, fontSize: 16, color: "#020617", textAlign: "left" }}
+          />
+          {bullet(tr("They'll get an email and see the ticket in My Tickets. If they don't have an account, it will be waiting when they sign up with this email.", "سيصله بريد إلكتروني وسيرى التذكرة في تذاكري. إذا لم يكن لديه حساب، ستكون التذكرة بانتظاره عند التسجيل بهذا البريد."))}
+          {bullet(tr("When they accept, they get a new QR code and your QR code stops working.", "عند القبول يحصل على رمز QR جديد ويتوقف رمزك عن العمل."))}
+          {bullet(tr("You can cancel until they accept. The request expires after 3 days.", "يمكنك الإلغاء قبل أن يقبل. ينتهي الطلب بعد 3 أيام."))}
+          {error ? <Text accessibilityRole="alert" style={{ borderRadius: 14, backgroundColor: "#FEF2F2", padding: 12, color: "#B91C1C", fontWeight: "700", textAlign: align }}>{error}</Text> : null}
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void submit()} style={{ marginTop: 4, minHeight: 52, borderRadius: 999, backgroundColor: "#020617", flexDirection: ar ? "row-reverse" : "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: busy ? 0.6 : 1 }}>
+            {busy ? <ActivityIndicator color="white" /> : <Feather name="send" size={17} color="white" />}
+            <Text style={{ color: "white", fontWeight: "900", fontSize: 16 }}>{tr("Send ticket", "إرسال التذكرة")}</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </KeyboardAvoidingView>
+  </Modal>;
+}
+
+export function ClassicTicketCard({ ticket, event, expiresAt, locale, transfers }: { ticket: WalletTicket; event: WalletEvent | null; expiresAt: string | null; locale: AppLocale; transfers?: TransferActions }) {
   const p = usePalette();
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => ar ? arabic : en;
   const [enlarged, setEnlarged] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const download = async () => { if (downloading) return; setDownloading(true); try { await downloadTicketPdf(ticket, ar); } finally { setDownloading(false); } };
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const page = event?.settings?.publicPage ?? {};
   const metadata = ticket.metadata ?? {};
   const type = first(ticket.ticket_types);
@@ -217,8 +325,23 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale }: { ticket
   const label = walletTicketLabel(ticket);
   const state = ticketState(ticket, expiresAt);
   const scannable = state === "valid";
-  const statusLabel = { valid: tr("Available", "متاحة"), used: tr("Checked in", "تم الدخول"), expired: tr("Expired", "منتهية"), voided: tr("Cancelled", "ملغاة") }[state];
-  const headline = { valid: tr("Available ticket", "تذكرة متاحة"), used: tr("Used ticket", "تذكرة مستخدمة"), expired: tr("Expired ticket", "تذكرة منتهية"), voided: tr("Cancelled", "ملغاة") }[state];
+  const statusLabel = { valid: tr("Available", "متاحة"), used: tr("Checked in", "تم الدخول"), expired: tr("Expired", "منتهية"), voided: tr("Cancelled", "ملغاة"), transferred: tr("Transferred", "تم التحويل") }[state];
+  const headline = { valid: tr("Available ticket", "تذكرة متاحة"), used: tr("Used ticket", "تذكرة مستخدمة"), expired: tr("Expired ticket", "تذكرة منتهية"), voided: tr("Cancelled", "ملغاة"), transferred: tr("Transferred ticket", "تذكرة محوّلة") }[state];
+  const transferredTo = state === "transferred" ? metadata.transferredTo ?? {} : null;
+  const pending = state === "valid" ? ticket.pending_transfer ?? null : null;
+  const canTransfer = Boolean(transfers) && state === "valid" && !pending && event?.transfers_enabled !== false;
+  const cancelTransfer = () => {
+    if (!pending || !transfers || cancelling) return;
+    Alert.alert(tr("Cancel transfer?", "إلغاء التحويل؟"), tr(`The ticket stays yours and ${pending.to_email} can no longer accept it.`, `تبقى التذكرة لك ولن يتمكن ${pending.to_email} من قبولها.`), [
+      { text: tr("Keep it", "إبقاء"), style: "cancel" },
+      { text: tr("Cancel transfer", "إلغاء التحويل"), style: "destructive", onPress: () => {
+        setCancelling(true);
+        transfers.answer(pending.id, "cancel")
+          .catch((cause) => Alert.alert(tr("Could not cancel", "تعذر الإلغاء"), cause instanceof Error ? cause.message : String(cause)))
+          .finally(() => setCancelling(false));
+      } },
+    ]);
+  };
   const paid = page.isPaidEvent !== false;
   const price = paid ? Number(metadata.seat?.price ?? metadata.price ?? type?.price ?? 0) : 0;
   const currency = metadata.currency ?? type?.currency ?? "BHD";
@@ -261,12 +384,27 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale }: { ticket
         {field(tr("Ticket number", "رقم التذكرة"), ticket.barcode, false, true)}
         {seat ? field(tr("Seat", "المقعد"), seat, true) : null}
         {validUntil ? field(tr("Valid until", "صالحة حتى"), validUntil, true) : null}
+        {transferredTo ? field(tr("Transferred to", "تم التحويل إلى"), [transferredTo.name, transferredTo.email ? `(${transferredTo.email})` : ""].filter(Boolean).join(" "), true) : null}
       </View>
-      {state !== "voided" ? <Pressable accessibilityRole="button" accessibilityLabel={tr("Download ticket", "تنزيل التذكرة")} onPress={() => void download()} disabled={downloading} style={({ pressed }) => ({ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: p.border, backgroundColor: pressed ? p.pill : "transparent", flexDirection: row, alignItems: "center", justifyContent: "center", gap: 8, opacity: downloading ? 0.6 : 1 })}>
+      {pending ? <View style={{ borderRadius: 16, backgroundColor: p.dark ? "rgba(120,53,15,0.35)" : "#FFFBEB", borderWidth: 1, borderColor: p.dark ? "#78350F" : "#FDE68A", padding: 12, gap: 10 }}>
+        <View style={{ flexDirection: row, alignItems: "center", gap: 8 }}>
+          <Feather name="clock" size={16} color="#D97706" />
+          <Text style={{ flex: 1, fontSize: 14, color: p.dark ? "#FDE68A" : "#78350F", textAlign: align }}>{tr("Waiting for ", "بانتظار ")}<Text style={{ fontWeight: "900" }}>{pending.to_email}</Text>{tr(" to accept", " للقبول")}</Text>
+        </View>
+        <Pressable accessibilityRole="button" onPress={cancelTransfer} disabled={cancelling} style={{ minHeight: 40, borderRadius: 999, borderWidth: 1, borderColor: "#FCD34D", backgroundColor: p.dark ? "transparent" : "white", alignItems: "center", justifyContent: "center", opacity: cancelling ? 0.6 : 1 }}>
+          {cancelling ? <ActivityIndicator color="#B45309" /> : <Text style={{ fontWeight: "900", color: p.dark ? "#FDE68A" : "#92400E", fontSize: 14 }}>{tr("Cancel transfer", "إلغاء التحويل")}</Text>}
+        </Pressable>
+      </View> : null}
+      {canTransfer ? <Pressable accessibilityRole="button" onPress={() => setTransferOpen(true)} style={({ pressed }) => ({ minHeight: 48, borderRadius: 14, backgroundColor: pressed ? "#1E293B" : p.dark ? "#1E293B" : "#020617", flexDirection: row, alignItems: "center", justifyContent: "center", gap: 8 })}>
+        <Feather name="send" size={17} color="white" />
+        <Text style={{ fontSize: 15, fontWeight: "900", color: "white" }}>{tr("Transfer ticket", "تحويل التذكرة")}</Text>
+      </Pressable> : null}
+      {state !== "voided" && state !== "transferred" ? <Pressable accessibilityRole="button" accessibilityLabel={tr("Download ticket", "تنزيل التذكرة")} onPress={() => void download()} disabled={downloading} style={({ pressed }) => ({ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: p.border, backgroundColor: pressed ? p.pill : "transparent", flexDirection: row, alignItems: "center", justifyContent: "center", gap: 8, opacity: downloading ? 0.6 : 1 })}>
         {downloading ? <ActivityIndicator color={p.cyan} /> : <Feather name="download" size={18} color={p.cyan} />}
         <Text style={{ fontSize: 15, fontWeight: "900", color: p.cyan }}>{downloading ? tr("Preparing ticket…", "جارٍ تجهيز التذكرة…") : tr("Download ticket (PDF)", "تنزيل التذكرة (PDF)")}</Text>
       </Pressable> : null}
     </View>
+    {transfers && canTransfer ? <TransferSheet visible={transferOpen} title={event?.title || tr("Event", "الفعالية")} subtitle={[label, seat].filter(Boolean).join(" · ")} locale={locale} onClose={() => setTransferOpen(false)} onSend={(email) => transfers.send(ticket.id, email)} /> : null}
     <Modal visible={enlarged} transparent animationType="fade" onRequestClose={() => setEnlarged(false)}>
       <Pressable accessibilityLabel={tr("Close", "إغلاق")} onPress={() => setEnlarged(false)} style={{ flex: 1, backgroundColor: "rgba(2,6,23,0.8)", alignItems: "center", justifyContent: "center", padding: 16 }}>
         <View style={{ width: "100%", maxWidth: 380, borderRadius: 24, backgroundColor: "white", padding: 24, alignItems: "center" }}>
@@ -282,14 +420,14 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale }: { ticket
 }
 
 /** Everything for one event: a short heading, then its tickets in a ticket slider. */
-export function EventTicketsDetail({ group, locale, offline, onBack }: { group: WalletEventGroup; locale: AppLocale; offline: boolean; onBack: () => void; onOpenPage: (path: string) => void }) {
+export function EventTicketsDetail({ group, locale, offline, transfers, onBack }: { group: WalletEventGroup; locale: AppLocale; offline: boolean; transfers?: TransferActions; onBack: () => void; onOpenPage: (path: string) => void }) {
   const p = usePalette();
   const ar = locale === "ar";
   const { width } = useWindowDimensions();
   const { event, tickets } = group;
   const expiresAt = event?.ends_at || event?.starts_at || null;
   const align = ar ? "right" as const : "left" as const;
-  const card = (ticket: WalletTicket) => <ClassicTicketCard ticket={ticket} event={first(ticket.events) ?? event} expiresAt={expiresAt} locale={locale} />;
+  const card = (ticket: WalletTicket) => <ClassicTicketCard ticket={ticket} event={first(ticket.events) ?? event} expiresAt={expiresAt} locale={locale} transfers={offline ? undefined : transfers} />;
   return <ScrollView style={{ flex: 1, backgroundColor: p.dark ? "#000000" : "#F8FAFC" }} contentContainerStyle={{ padding: 16, paddingBottom: 96, gap: 16 }}>
     <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 6, minHeight: 44, alignSelf: ar ? "flex-end" : "flex-start" }}>
       <Feather name={ar ? "arrow-right" : "arrow-left"} size={18} color={p.cyan} />
