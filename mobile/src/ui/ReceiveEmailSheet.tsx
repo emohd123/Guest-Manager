@@ -29,7 +29,8 @@ export function ReceiveEmailSheet({ visible, prompt, locale, current, token, onC
   };
   const sendCode = () => run(async () => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error(tr("Enter a valid email address.", "أدخل بريدًا إلكترونيًا صحيحًا"));
-    await sendReceiveEmailCode(await token(), email.trim());
+    // A code already on its way (asked again within a minute): just go to the code box.
+    try { await sendReceiveEmailCode(await token(), email.trim()); } catch (cause) { if (!(cause instanceof Error && /just sent a code/i.test(cause.message))) throw cause; }
     setCode(""); setStep("code");
   });
   const confirm = () => run(async () => { await confirmReceiveEmail(await token(), code); onSaved(); onClose(); });
