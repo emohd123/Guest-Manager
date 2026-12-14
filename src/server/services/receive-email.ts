@@ -75,6 +75,8 @@ export async function startReceiveEmail(user: User, rawEmail: string) {
     await sendReceiveEmailCode({ to: email, code });
   } catch (error) {
     console.error("[receive-email] code email failed", error);
+    // Nothing was sent, so don't make the person wait before trying again.
+    await updateAppMetadata(user, { transferEmailPending: null }).catch(() => undefined);
     throw new ReceiveEmailError("We couldn't send the code to that email. Check it and try again.", 502);
   }
   return { email };

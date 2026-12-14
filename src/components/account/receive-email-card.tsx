@@ -54,7 +54,11 @@ export function ReceiveEmailCard({ accountEmail, receiveEmail, onChanged }: { ac
           ) : null}
 
           {step === "email" ? (
-            <form className="mt-4 flex flex-wrap gap-3" onSubmit={(event) => { event.preventDefault(); void run(async () => { await call("POST", { email }); setCode(""); setStep("code"); }); }}>
+            <form className="mt-4 flex flex-wrap gap-3" onSubmit={(event) => { event.preventDefault(); void run(async () => {
+              // A code already on its way (asked again within a minute): just go to the code box.
+              try { await call("POST", { email }); } catch (err) { if (!(err instanceof Error && /just sent a code/i.test(err.message))) throw err; }
+              setCode(""); setStep("code");
+            }); }}>
               <input type="email" dir="ltr" required autoFocus value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" className="h-11 min-w-0 flex-1 rounded-2xl border border-slate-300 px-4 outline-none focus:border-cyan-500" />
               <button type="submit" disabled={busy} className="inline-flex h-11 items-center gap-2 rounded-full bg-slate-950 px-5 text-sm font-black text-white disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{tr("Send code")}</button>
               <button type="button" onClick={() => { setStep("view"); setError(""); }} className="h-11 px-2 text-sm font-black text-slate-500">{tr("Cancel")}</button>

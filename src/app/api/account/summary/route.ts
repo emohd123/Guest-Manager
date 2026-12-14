@@ -208,6 +208,8 @@ export async function GET(request: NextRequest) {
     profile: {
       email: user.email,
       name: user.user_metadata?.name ?? user.email.split("@")[0],
+      mobile: String(user.user_metadata?.mobile || user.user_metadata?.phone || ""),
+      mobileCountry: typeof user.user_metadata?.mobileCountry === "string" ? user.user_metadata.mobileCountry : null,
       // Apple Hide My Email accounts: the real email they confirmed for
       // receiving tickets, and whether to suggest adding one.
       receiveEmail: receiveEmailOf(user),
