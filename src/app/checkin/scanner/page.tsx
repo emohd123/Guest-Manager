@@ -68,6 +68,8 @@ export default function CompanyScannerPage() {
         attendeeName: string | null;
         expiresAt?: string | null;
         ticketTypeName?: string | null;
+        ticketEventName?: string | null;
+        message?: string | null;
       } & { error?: string; requestId?: string }) | null;
       if (!response.ok || !payload?.status) {
         const reference = payload?.requestId ? ` Reference: ${payload.requestId}` : "";
@@ -81,7 +83,7 @@ export default function CompanyScannerPage() {
       if (result.status === "invalid") {
         if (result.result === "expired") return { status: "expired", attendeeName: result.attendeeName ?? "Guest", barcode: normalizedBarcode, expiresAt: result.expiresAt ?? undefined };
         if (result.result === "voided") return { status: "voided", attendeeName: result.attendeeName ?? "Guest", barcode: normalizedBarcode };
-        if (result.result === "wrong_event") return { status: "wrong_event", barcode: normalizedBarcode };
+        if (result.result === "wrong_event") return { status: "wrong_event", barcode: normalizedBarcode, eventName: result.ticketEventName ?? null, message: result.message ?? null };
         return { status: "not_found", barcode: normalizedBarcode };
       }
       return {

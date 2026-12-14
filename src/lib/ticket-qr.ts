@@ -36,3 +36,23 @@ export function isTicketExpired(expiresAt?: string | null, now = Date.now()) {
   const timestamp = Date.parse(expiresAt);
   return Number.isFinite(timestamp) && now >= timestamp;
 }
+
+/**
+ * Staff can type the ticket number printed under the QR code instead of
+ * scanning it. Return every spelling that may match the stored barcode:
+ * as typed, without spaces, upper-cased, and with or without the "TKT-"
+ * prefix. The exact value always comes first.
+ */
+export function ticketNumberCandidates(value: string): string[] {
+  const typed = value.trim();
+  if (!typed) return [];
+  const compact = typed.replace(/\s+/g, "");
+  const upper = compact.toUpperCase();
+  const bare = upper.replace(/^TKT[-_]?/, "");
+  const candidates = [typed, compact, upper];
+  if (bare && /^[0-9A-F]{8,64}$/.test(bare)) candidates.push(`TKT-${bare}`, bare);
+  // Quotes and backslashes cannot be part of a printed ticket number and
+  // would need escaping in the lookup filter; the exact value still reaches
+  // the scan workflow unchanged.
+  return [...new Set(candidates)].filter((candidate) => candidate && !/["\\]/.test(candidate));
+}
