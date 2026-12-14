@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { authenticateMobileScanRequest, processScanWorkflowSupabase } from "@/server/services/checkin";
+import { EVENT_FINISHED_MESSAGE, scannerAccessEnded } from "@/server/services/checkin/scanner-access";
 import { ensureMobileV2Enabled, jsonError } from "../../../utils";
 
 const bodySchema = z.object({
@@ -32,12 +33,16 @@ export async function POST(
     const companyId = auth.kind === "device" ? auth.claims.companyId : auth.companyId;
     const { data: event } = await supabase
       .from("events")
-      .select("id")
+      .select("id, starts_at, ends_at")
       .eq("id", eventId)
       .eq("company_id", companyId)
       .is("deleted_at", null)
       .maybeSingle();
     if (!event) return jsonError("Event not found", 404, "not_found");
+    // Door scanners paired with the event code stop working once the event is over.
+    if (auth.kind === "device" && scannerAccessEnded(event.starts_at, event.ends_at)) {
+      return jsonError(EVENT_FINISHED_MESSAGE, 401, "event_finished");
+    }
 
     let deviceName: string | null = null;
     let deviceId: string | null = null;
