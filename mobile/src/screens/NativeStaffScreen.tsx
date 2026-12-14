@@ -18,7 +18,11 @@ type ScanApiResult = { status: string; result: string; attendeeName: string | nu
 type EventInfo = { title: string; startsAt?: string | null; accessEndsAt?: string | null };
 type BootstrapResult = { event?: { title?: string; startsAt?: string | null }; scannerAccessEndsAt?: string | null };
 
-export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExit: () => void }) {
+/**
+ * With organizerEventId the signed-in organiser opened the scanner from one of
+ * their own events: it opens straight away for that event, with no code or PIN.
+ */
+export function NativeStaffScreen({ locale, onExit, organizerEventId = null }: { locale: AppLocale; onExit: () => void; organizerEventId?: string | null }) {
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const c = useScanColors();
@@ -50,7 +54,8 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
           if (active) setSession(null);
           return;
         }
-        setSession(next);
+        // Organiser mode never shows a scanner that is open for a different event.
+        setSession(organizerEventId && next?.eventId !== organizerEventId ? null : next);
       })
       .catch(() => undefined)
       .finally(() => { if (active) setLoaded(true); });
@@ -111,6 +116,40 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
     finally { setBusy(false); }
   }
 
+  async function deviceInfo() {
+    let installationId = await secureGet("iticket.installation.id");
+    if (!installationId) { installationId = Crypto.randomUUID(); await secureSet("iticket.installation.id", installationId); }
+    return { installationId, name: Device.deviceName || "iTicket scanner", platform: Platform.OS, model: Device.modelName || undefined };
+  }
+
+  /** Organiser mode: the server checks the event is theirs and returns a scanner for it. */
+  async function openForEvent() {
+    if (!organizerEventId || !ownerId) return;
+    setBusy(true); setError("");
+    try {
+      const result = await nativeRequest<{ token: string; device: { id: string; eventId: string; companyId: string; name: string } }>(
+        `/api/mobile/v1/organizer/events/${encodeURIComponent(organizerEventId)}/scanner`,
+        await customer.token(),
+        { method: "POST", body: JSON.stringify({ device: await deviceInfo() }) },
+      );
+      const next = { token: result.token, eventId: result.device.eventId, companyId: result.device.companyId, deviceId: result.device.id, deviceName: result.device.name, ownerUserId: ownerId };
+      await saveSession(next); setSession(next);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "";
+      setError(/finished/i.test(message)
+        ? tr("This event has finished, so the scanner is closed.", "انتهت هذه الفعالية، لذلك تم إغلاق الماسح")
+        : message || tr("Unable to open the scanner.", "تعذر فتح الماسح"));
+    } finally { setBusy(false); }
+  }
+
+  // Organiser mode opens once on arrival; a scanner already open for this event is reused.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!organizerEventId || !loaded || !ownerId || opened.current) return;
+    opened.current = true;
+    if (session?.eventId !== organizerEventId) void openForEvent();
+  }, [organizerEventId, loaded, ownerId, session]);
+
   function logOut(reason?: string) {
     setSession(null);
     setEvent(null);
@@ -122,6 +161,12 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
   }
 
   function confirmLogOut() {
+    if (organizerEventId) {
+      // Organisers reopen it from the event at any time, so just close it.
+      logOut();
+      onExit();
+      return;
+    }
     Alert.alert(
       tr("Log out of scanner?", "تسجيل الخروج من الماسح؟"),
       tr("You can then enter the code and PIN for another event.", "يمكنك بعدها إدخال رمز ورقم سري لفعالية أخرى"),
@@ -170,9 +215,29 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
         <Ionicons name={ar ? "chevron-forward" : "chevron-back"} size={20} color={c.text} />
         <Text style={[styles.backText, { color: c.text }]}>{tr("Back", "رجوع")}</Text>
       </Pressable>
-      <Text style={[styles.topTitle, { color: c.text }]}>{tr("Staff scanner", "ماسح الموظفين")}</Text>
+      <Text style={[styles.topTitle, { color: c.text }]}>{organizerEventId ? tr("Door scanner", "ماسح الدخول") : tr("Staff scanner", "ماسح الموظفين")}</Text>
     </View>
   );
+
+  if (organizerEventId && !session) {
+    return <View style={[styles.root, { backgroundColor: c.bg }]}>
+      {header}
+      <View style={styles.pairContent}>
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <View style={[styles.iconBubble, { backgroundColor: c.cardAlt, borderColor: c.border }]}><Ionicons name="scan-outline" size={24} color={c.text} /></View>
+          {error ? <>
+            <Text accessibilityRole="alert" style={[styles.error, { color: c.text, backgroundColor: c.redSoft }, text]}>{error}</Text>
+            {!/finished|انتهت/.test(error) ? <Pressable accessibilityRole="button" onPress={() => void openForEvent()} style={({ pressed }) => [styles.primary, { backgroundColor: c.accent }, pressed && { opacity: 0.85 }]}>
+              <Text style={styles.primaryText}>{tr("Try again", "حاول مرة أخرى")}</Text>
+            </Pressable> : null}
+          </> : <>
+            <Text style={[styles.cardTitle, { color: c.text }, text]}>{tr("Opening the scanner…", "جار فتح الماسح…")}</Text>
+            <ActivityIndicator color={c.text} />
+          </>}
+        </View>
+      </View>
+    </View>;
+  }
 
   if (customer.ready && !ownerId) {
     return <View style={[styles.root, { backgroundColor: c.bg }]}>
@@ -222,9 +287,11 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
       </View>
       <Pressable accessibilityRole="button" onPress={confirmLogOut} hitSlop={6} style={({ pressed }) => [styles.logOut, { flexDirection: row, borderColor: c.red }, pressed && { opacity: 0.7 }]}>
         <Ionicons name="log-out-outline" size={18} color={c.red} />
-        <Text style={[styles.link, { color: c.red }]}>{tr("Log out of scanner", "تسجيل الخروج من الماسح")}</Text>
+        <Text style={[styles.link, { color: c.red }]}>{organizerEventId ? tr("Close scanner", "إغلاق الماسح") : tr("Log out of scanner", "تسجيل الخروج من الماسح")}</Text>
       </Pressable>
-      <Text style={[styles.cardBody, { color: c.muted }, text]}>{tr("Log out to enter another event code. The scanner also logs out by itself when the event ends.", "سجّل الخروج لإدخال رمز فعالية أخرى. يسجّل الماسح الخروج تلقائياً عند انتهاء الفعالية")}</Text>
+      <Text style={[styles.cardBody, { color: c.muted }, text]}>{organizerEventId
+        ? tr("Opened from your organizer account. It scans tickets for this event only and closes by itself when the event ends.", "تم الفتح من حساب المنظم. يمسح تذاكر هذه الفعالية فقط ويُغلق تلقائياً عند انتهائها")
+        : tr("Log out to enter another event code. The scanner also logs out by itself when the event ends.", "سجّل الخروج لإدخال رمز فعالية أخرى. يسجّل الماسح الخروج تلقائياً عند انتهاء الفعالية")}</Text>
     </View>
     <ModeSwitch checkout={checkout} onChange={setCheckout} c={c} tr={tr} row={row} />
   </>;

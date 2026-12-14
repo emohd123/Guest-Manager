@@ -50,6 +50,10 @@ export function NativeMarketplaceScreen() {
   const [cartDrafts, setCartDrafts] = useState<Record<string, Record<string, number>>>({});
   const [webUrl, setWebUrl] = useState<string | null>(null);
   const [screen, setScreen] = useState<"account" | "wallet" | "conference" | "staff" | "organizer" | null>(null);
+  // Set when an organiser opens the door scanner from one of their events.
+  const [scannerEventId, setScannerEventId] = useState<string | null>(null);
+  // Other ways into the scanner (Profile > Staff scanner) use the event code.
+  useEffect(() => { if (screen !== "staff" && screen !== "organizer") setScannerEventId(null); }, [screen]);
   // Set after a payment so My tickets opens that event's tickets straight away.
   const [walletEventId, setWalletEventId] = useState<string | null>(null);
   useEffect(() => { if (screen !== "wallet") setWalletEventId(null); }, [screen]);
@@ -154,9 +158,9 @@ export function NativeMarketplaceScreen() {
 
   useEffect(() => {
     if (!screen || webUrl) return;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => { setScreen(null); return true; });
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => { setScreen(screen === "staff" && scannerEventId ? "organizer" : null); return true; });
     return () => subscription.remove();
-  }, [screen, webUrl]);
+  }, [screen, webUrl, scannerEventId]);
 
   function openPage(path: string) {
     if (path === "/") { setScreen(null); return; }
@@ -194,8 +198,8 @@ export function NativeMarketplaceScreen() {
     <PublicWebsiteScreen key={webUrl} initialUrl={webUrl} onExit={() => setWebUrl(null)} session={null} onSignIn={() => undefined} onSignOut={() => undefined} />
   </View>;
 
-  if (screen === "organizer") return <NativeOrganizerScreen locale={locale} onBack={() => setScreen("account")} onStaff={() => setScreen("staff")} />;
-  if (screen === "staff") return <NativeStaffScreen locale={locale} onExit={() => setScreen(null)} />;
+  if (screen === "organizer") return <NativeOrganizerScreen locale={locale} initialEventId={scannerEventId} onBack={() => { setScannerEventId(null); setScreen("account"); }} onStaff={(eventId) => { setScannerEventId(eventId); setScreen("staff"); }} />;
+  if (screen === "staff") return <NativeStaffScreen key={scannerEventId ?? "staff"} locale={locale} organizerEventId={scannerEventId} onExit={() => setScreen(scannerEventId ? "organizer" : null)} />;
   if (screen === "conference") return <NativeConferenceScreen locale={locale} onExit={() => setScreen(null)} onSignIn={() => setScreen("account")} />;
   if (screen === "account" || screen === "wallet") return <View style={s.root}>
     <View style={s.header}><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => setScreen(null)}><Text style={s.link}>‹ {c.back}</Text></Pressable><BrandWordmark /></View>
