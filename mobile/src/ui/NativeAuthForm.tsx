@@ -39,6 +39,8 @@ export type NativeAuthFormProps = {
   onSocial: (provider: SocialProvider) => void;
   onToggleMode: () => void;
   onForgot: () => void;
+  /** Door staff with an event code and PIN can open the scanner without an account. */
+  onStaff?: () => void;
 };
 
 export function NativeAuthForm(props: NativeAuthFormProps) {
@@ -116,6 +118,12 @@ export function NativeAuthForm(props: NativeAuthFormProps) {
           <Text style={{ color: c.text, fontWeight: "900" }}>{signup ? tr("Sign in", "سجّل الدخول") : tr("Create account", "أنشئ حساباً")}</Text>
         </Text>
       </Pressable>
+      {props.onStaff ? (
+        <Pressable accessibilityRole="button" onPress={props.onStaff} hitSlop={8} style={({ pressed }) => ({ marginTop: 22, minHeight: 52, borderRadius: 999, borderWidth: 1, borderColor: c.border, backgroundColor: pressed ? "#1C1C20" : c.field, flexDirection: row, alignItems: "center", justifyContent: "center", gap: 10 })}>
+          <Feather name="maximize" size={18} color={c.text} />
+          <Text style={{ color: c.text, fontSize: 15, fontWeight: "800" }}>{tr("Door staff? Open Staff scanner", "موظف دخول؟ افتح ماسح الموظفين")}</Text>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }
