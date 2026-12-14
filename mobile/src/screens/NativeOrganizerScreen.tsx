@@ -216,7 +216,7 @@ function EmptyState({ icon, title, note }: { icon: keyof typeof Feather.glyphMap
 
 type DetailTab = "overview" | "attendees" | "orders" | "guest" | "info";
 
-function EventDetails({ event, phase, now, locale, onStaff }: { event: OrganizerEvent; phase: Phase; now: number; locale: AppLocale; onStaff: () => void }) {
+function EventDetails({ event, phase, now, locale, onStaff }: { event: OrganizerEvent; phase: Phase; now: number; locale: AppLocale; onStaff: (eventId: string) => void }) {
   const s = useNativeStyles();
   const p = usePalette();
   const customer = useCustomer();
@@ -273,11 +273,11 @@ function EventDetails({ event, phase, now, locale, onStaff }: { event: Organizer
       </View>
       <StatStrip stats={event.stats} ar={ar} />
       {!closed ? (
-        <Pressable accessibilityRole="button" onPress={onStaff} style={({ pressed }) => [{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, backgroundColor: p.brandSoft, opacity: pressed ? 0.8 : 1 }]}>
+        <Pressable accessibilityRole="button" onPress={() => onStaff(event.id)} style={({ pressed }) => [{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, backgroundColor: p.brandSoft, opacity: pressed ? 0.8 : 1 }]}>
           <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: BRAND, alignItems: "center", justifyContent: "center" }}><Feather name="maximize" size={18} color="white" /></View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontWeight: "900", color: p.text, fontSize: 15 }}>{tr("Open door scanner", "فتح ماسح الدخول")}</Text>
-            <Text style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>{tr("Check guests in at the entrance", "تسجيل دخول الضيوف عند البوابة")}</Text>
+            <Text style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>{tr("Scan tickets for this event, no code needed", "امسح تذاكر هذه الفعالية بدون رمز")}</Text>
           </View>
           <Feather name={ar ? "chevron-left" : "chevron-right"} size={18} color={BRAND} />
         </Pressable>
@@ -326,7 +326,7 @@ function EventDetails({ event, phase, now, locale, onStaff }: { event: Organizer
   );
 }
 
-export function NativeOrganizerScreen({ locale, onBack, onStaff }: { locale: AppLocale; onBack: () => void; onStaff: () => void }) {
+export function NativeOrganizerScreen({ locale, onBack, onStaff, initialEventId = null }: { locale: AppLocale; onBack: () => void; onStaff: (eventId: string) => void; initialEventId?: string | null }) {
   const s = useNativeStyles();
   const customer = useCustomer();
   const ar = locale === "ar";
@@ -335,7 +335,8 @@ export function NativeOrganizerScreen({ locale, onBack, onStaff }: { locale: App
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Coming back from the door scanner reopens the same event.
+  const [selectedId, setSelectedId] = useState<string | null>(initialEventId);
   const [tab, setTab] = useState<"upcoming" | "finished" | null>(null);
   const [query, setQuery] = useState("");
   const [now, setNow] = useState(Date.now());
