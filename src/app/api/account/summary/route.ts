@@ -20,6 +20,29 @@ export async function GET(request: NextRequest) {
   const admin = createSupabaseAdminClient();
   const email = user.email.toLowerCase();
 
+  // Start loading tickets, orders and messages now, while the account checks
+  // below run, instead of waiting for them one after another.
+  const listsPromise = Promise.all([
+    admin
+      .from("orders")
+      .select("id,order_number,status,email,name,total,currency,completed_at,created_at,events(id,title,slug,starts_at,ends_at,cover_image_url,settings,companies(slug,name))")
+      .ilike("email", email)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    admin
+      .from("tickets")
+      .select("id,barcode,status,attendee_name,attendee_email,checked_in,metadata,created_at,events(id,title,slug,starts_at,ends_at,cover_image_url,settings,companies(slug,name)),ticket_types(name,currency,price)")
+      .ilike("attendee_email", email)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    admin
+      .from("visitor_messages")
+      .select("id,event_id,subject,body,admin_reply,replied_at,created_at,events(id,title,slug,companies(slug,name))")
+      .ilike("guest_email", email)
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+
   // Provision/link a customer contact before checking dashboard access. This
   // makes the account button work on the very first visit, not only after the
   // customer has already opened the dashboard.
@@ -57,26 +80,7 @@ export async function GET(request: NextRequest) {
     { data: orders, error: ordersError },
     { data: tickets, error: ticketsError },
     { data: messages, error: messagesError },
-  ] = await Promise.all([
-    admin
-      .from("orders")
-      .select("id,order_number,status,email,name,total,currency,completed_at,created_at,events(id,title,slug,starts_at,ends_at,cover_image_url,settings,companies(slug,name))")
-      .ilike("email", email)
-      .order("created_at", { ascending: false })
-      .limit(50),
-    admin
-      .from("tickets")
-      .select("id,barcode,status,attendee_name,attendee_email,checked_in,metadata,created_at,events(id,title,slug,starts_at,ends_at,cover_image_url,settings,companies(slug,name)),ticket_types(name,currency,price)")
-      .ilike("attendee_email", email)
-      .order("created_at", { ascending: false })
-      .limit(100),
-    admin
-      .from("visitor_messages")
-      .select("id,event_id,subject,body,admin_reply,replied_at,created_at,events(id,title,slug,companies(slug,name))")
-      .ilike("guest_email", email)
-      .order("created_at", { ascending: false })
-      .limit(50),
-  ]);
+  ] = await listsPromise;
 
   const attendedEventIds = Array.from(
     new Set(
@@ -118,36 +122,76 @@ export async function GET(request: NextRequest) {
   }
 
   // Backfill the display label and price for older Seats.io tickets that were
-  // created before category metadata was persisted on each ticket.
-  const enrichedTickets = await Promise.all((tickets ?? []).map(async (ticket: any) => {
+  // created before category metadata was persisted on each ticket. Only tickets
+  // still missing them are looked up, with one Seats.io call per event and a
+  // short time limit, so the ticket list never waits long on Seats.io.
+  const needsSeatInfo = (ticket: any) => {
     const metadata = ticket.metadata && typeof ticket.metadata === "object" ? ticket.metadata : {};
-    if (metadata.seatingProvider !== "seats.io" || typeof metadata.selectedSeatId !== "string") return ticket;
+    return metadata.seatingProvider === "seats.io" && typeof metadata.selectedSeatId === "string" &&
+      (typeof metadata.ticketTypeName !== "string" || metadata.price == null);
+  };
+  const seatLookups = new Map<string, { settings: any; seatIds: Set<string> }>();
+  for (const ticket of (tickets ?? []) as any[]) {
+    if (!needsSeatInfo(ticket)) continue;
     const eventRecord = Array.isArray(ticket.events) ? ticket.events[0] : ticket.events;
     const settings = eventRecord?.settings ?? {};
     const chartKey = readSeatsIoChartKey(settings);
     const eventKey = readSeatsIoEventKey(settings) ?? (chartKey && eventRecord?.id ? seatsIoEventKeyFor(eventRecord.id, chartKey) : null);
-    if (!eventKey) return ticket;
+    if (!eventKey) continue;
+    const entry = seatLookups.get(eventKey) ?? { settings, seatIds: new Set<string>() };
+    entry.seatIds.add(ticket.metadata.selectedSeatId);
+    seatLookups.set(eventKey, entry);
+  }
+  const seatInfoByEvent = new Map<string, Record<string, Record<string, unknown>>>();
+  await Promise.all([...seatLookups].map(async ([eventKey, entry]) => {
     try {
-      const infos = await readSeatsIoObjectInfos(eventKey, [metadata.selectedSeatId]);
-      const info = infos[metadata.selectedSeatId] ?? {};
-      const nestedCategory = info.category && typeof info.category === "object" ? info.category as Record<string, unknown> : null;
-      const categoryKey = info.categoryKey ?? nestedCategory?.key;
-      const categoryLabel = info.categoryLabel ?? nestedCategory?.label ?? (typeof categoryKey === "string" ? categoryKey : null);
-      const configured = readSeatsIoPricing(settings).find((entry) => String(entry.category) === String(categoryKey));
-      return {
-        ...ticket,
-        metadata: {
-          ...metadata,
-          ...(typeof metadata.ticketTypeName !== "string" && typeof categoryLabel === "string" && categoryLabel.trim()
-            ? { ticketTypeName: categoryLabel.trim() }
-            : {}),
-          ...(metadata.price == null && configured ? { price: configured.price } : {}),
-        },
-      };
+      const infos = await Promise.race([
+        readSeatsIoObjectInfos(eventKey, [...entry.seatIds]),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Seats.io timeout")), 2500)),
+      ]);
+      seatInfoByEvent.set(eventKey, infos);
     } catch {
-      return ticket;
+      // Show the ticket with what is stored; Seats.io details are optional.
     }
   }));
+  const enrichedTickets = ((tickets ?? []) as any[]).map((ticket: any) => {
+    if (!needsSeatInfo(ticket)) return ticket;
+    const metadata = ticket.metadata;
+    const eventRecord = Array.isArray(ticket.events) ? ticket.events[0] : ticket.events;
+    const settings = eventRecord?.settings ?? {};
+    const chartKey = readSeatsIoChartKey(settings);
+    const eventKey = readSeatsIoEventKey(settings) ?? (chartKey && eventRecord?.id ? seatsIoEventKeyFor(eventRecord.id, chartKey) : null);
+    const info = (eventKey ? seatInfoByEvent.get(eventKey)?.[metadata.selectedSeatId] : undefined) ?? {};
+    const nestedCategory = info.category && typeof info.category === "object" ? info.category as Record<string, unknown> : null;
+    const categoryKey = info.categoryKey ?? nestedCategory?.key;
+    const categoryLabel = info.categoryLabel ?? nestedCategory?.label ?? (typeof categoryKey === "string" ? categoryKey : null);
+    const configured = readSeatsIoPricing(settings).find((entry) => String(entry.category) === String(categoryKey));
+    return {
+      ...ticket,
+      metadata: {
+        ...metadata,
+        ...(typeof metadata.ticketTypeName !== "string" && typeof categoryLabel === "string" && categoryLabel.trim()
+          ? { ticketTypeName: categoryLabel.trim() }
+          : {}),
+        ...(metadata.price == null && configured ? { price: configured.price } : {}),
+      },
+    };
+  });
+
+  // Phones and the account pages only use these event page fields, so send
+  // just those instead of each event's full settings (much smaller response).
+  const slimEvent = (eventRecord: any) => {
+    if (!eventRecord || typeof eventRecord !== "object") return eventRecord;
+    const page = eventRecord.settings?.publicPage ?? {};
+    return {
+      ...eventRecord,
+      settings: { publicPage: { venueName: page.venueName, locationText: page.locationText, coverImage: page.coverImage, heroImage: page.heroImage, isPaidEvent: page.isPaidEvent } },
+    };
+  };
+  const slimEvents = (record: any) => ({
+    ...record,
+    events: Array.isArray(record.events) ? record.events.map(slimEvent) : slimEvent(record.events),
+  });
 
   return NextResponse.json({
     profile: {
@@ -170,8 +214,8 @@ export async function GET(request: NextRequest) {
             company: adminProfile?.companies ?? null,
           }
         : null,
-    orders: orders ?? [],
-    tickets: enrichedTickets,
+    orders: (orders ?? []).map(slimEvents),
+    tickets: enrichedTickets.map(slimEvents),
     notifications,
     messages: messages ?? [],
     unreadCount: (notifications ?? []).filter((notification: any) => !notification.is_read).length,
