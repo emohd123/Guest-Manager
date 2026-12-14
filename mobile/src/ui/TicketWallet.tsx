@@ -78,6 +78,11 @@ function Slider<T>({ items, itemWidth, render, keyOf, label, showCounter, ar }: 
       inverted={ar}
       data={items}
       keyExtractor={keyOf}
+      // Each ticket card draws a QR code, so draw only the cards near the screen
+      // instead of the first ten at once (much faster to open on phones).
+      initialNumToRender={2}
+      maxToRenderPerBatch={2}
+      windowSize={3}
       renderItem={({ item }) => <View style={{ width: itemWidth }}>{render(item)}</View>}
       ItemSeparatorComponent={() => <View style={{ width: GAP }} />}
       showsHorizontalScrollIndicator={false}

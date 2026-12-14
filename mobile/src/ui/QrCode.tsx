@@ -7,7 +7,7 @@ import qrcodegen from "qrcode-generator";
  * and paints the module matrix as plain Views — no SVG/native modules, so it
  * works in every build without a rebuild and renders offline.
  */
-export function QrCode({
+export const QrCode = React.memo(function QrCode({
   value,
   size = 220,
 }: {
@@ -85,4 +85,4 @@ export function QrCode({
       })}
     </View>
   );
-}
+});
