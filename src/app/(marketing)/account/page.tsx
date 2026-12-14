@@ -1,5 +1,6 @@
 "use client";
 
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { parseDbTimestamp } from "@/lib/timezones";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
@@ -44,6 +45,8 @@ export default function AccountPage() {
   const reload = () => {
     fetch("/api/account/summary", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((data) => { if (data) setSummary(data); }).catch(() => undefined);
   };
+
+  useAutoRefresh(reload);
 
   useEffect(() => {
     setFavorites(JSON.parse(localStorage.getItem("events-hub-favorites") ?? "[]") as string[]);
