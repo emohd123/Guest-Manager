@@ -6,6 +6,8 @@ export type PairingSession = {
   companyId: string;
   deviceId: string;
   deviceName: string;
+  /** The signed-in account that opened the scanner. Other accounts never see it. */
+  ownerUserId?: string;
 };
 
 /** Session for an authenticated visitor/attendee */
