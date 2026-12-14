@@ -95,3 +95,25 @@ export async function sendTransferDeclinedEmail(data: { to: string; toEmail: str
     text: `${data.toEmail} declined the ticket you sent for ${data.eventTitle}. The ticket is still yours and your QR code still works.`,
   });
 }
+
+/** 6-digit code to confirm an "Email for receiving tickets". */
+export async function sendReceiveEmailCode(data: { to: string; code: string }) {
+  const { resend, from } = client();
+  const html = layout({
+    heading: "Confirm your email",
+    lines: [
+      "Use this code in iTicket to receive tickets at this email:",
+      `<span style="display:inline-block;font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;">${escapeHtml(data.code)}</span>`,
+      `<span style="color:#6b7280;font-size:13px;">The code works for 15 minutes. If you didn't ask for it, you can ignore this email.</span>`,
+    ],
+  });
+  const result = await resend.emails.send({
+    from,
+    to: data.to,
+    subject: `Your iTicket code: ${data.code}`,
+    html,
+    text: `Your iTicket code is ${data.code}. Use it in iTicket to receive tickets at this email. It works for 15 minutes. If you didn't ask for it, ignore this email.`,
+  });
+  if (result.error) throw new Error(result.error.message);
+  return result;
+}

@@ -14,9 +14,10 @@ import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/marketplace";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
 import { EventSummaryCard, groupTicketsByEvent, isTransferredOut } from "@/components/account/event-ticket-groups";
+import { ReceiveEmailCard } from "@/components/account/receive-email-card";
 
 type AccountSummary = {
-  profile: { email: string; name: string };
+  profile: { email: string; name: string; receiveEmail?: string | null; privateRelay?: boolean };
   orders: Array<Record<string, any>>;
   tickets: Array<Record<string, any>>;
   incomingTransfers?: Array<Record<string, any>>;
@@ -38,6 +39,10 @@ export default function AccountPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);
+
+  const reload = () => {
+    fetch("/api/account/summary", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((data) => { if (data) setSummary(data); }).catch(() => undefined);
+  };
 
   useEffect(() => {
     setFavorites(JSON.parse(localStorage.getItem("events-hub-favorites") ?? "[]") as string[]);
@@ -119,6 +124,10 @@ export default function AccountPage() {
                {tr("Sign out")} </Button>
           </div>
         </div>
+
+        {summary?.profile.privateRelay || summary?.profile.receiveEmail ? (
+          <ReceiveEmailCard accountEmail={summary.profile.email} receiveEmail={summary.profile.receiveEmail ?? null} onChanged={reload} />
+        ) : null}
 
         {summary?.incomingTransfers?.length ? (
           <Link href={tr.href("/account/tickets")} className="mt-8 flex items-center gap-3 rounded-3xl border-2 border-cyan-500 bg-cyan-50 px-5 py-4 font-black text-cyan-900">

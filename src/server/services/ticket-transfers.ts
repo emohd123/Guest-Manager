@@ -1,12 +1,13 @@
 import crypto from "crypto";
 import type { NextRequest } from "next/server";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { createClient } from "@/lib/supabase/server";
 import { getDb } from "@/server/db";
 import { events, guests, reservedSeats, tickets, ticketTransfers, ticketTypes, orders } from "@/server/db/schema";
 import { generateAndSendTicket } from "@/server/actions/generateAndSendTicket";
 import { getAppUrl } from "@/lib/app-urls";
 import { sendTransferAcceptedEmail, sendTransferDeclinedEmail, sendTransferRequestEmail } from "@/lib/transfer-emails";
+import { receiveEmailOf } from "@/server/services/receive-email";
 
 /** A transfer request stays open this long, or until the event ends if sooner. */
 const TRANSFER_TTL_MS = 3 * 24 * 60 * 60 * 1000;
@@ -18,7 +19,19 @@ export class TransferError extends Error {
   }
 }
 
-export type TransferUser = { id: string; email: string; name: string; emailConfirmed: boolean };
+export type TransferUser = {
+  id: string;
+  email: string;
+  name: string;
+  emailConfirmed: boolean;
+  /** Confirmed "Email for receiving tickets" (for Apple Hide My Email accounts). */
+  receiveEmail: string | null;
+};
+
+/** Emails that tickets can be sent to for this person. */
+export function receivingEmails(user: Pick<TransferUser, "email" | "receiveEmail">) {
+  return [user.email, user.receiveEmail].filter((value): value is string => Boolean(value));
+}
 
 /** The signed-in customer from the website cookie or the app's Bearer token. */
 export async function getTransferUser(request: NextRequest): Promise<TransferUser> {
@@ -29,7 +42,7 @@ export async function getTransferUser(request: NextRequest): Promise<TransferUse
   const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
   const name = [metadata.name, metadata.full_name, [metadata.first_name, metadata.last_name].filter(Boolean).join(" ")]
     .find((value): value is string => typeof value === "string" && value.trim().length > 0)?.trim();
-  return { id: user.id, email: user.email.toLowerCase(), name: name || user.email.split("@")[0], emailConfirmed: Boolean(user.email_confirmed_at) };
+  return { id: user.id, email: user.email.toLowerCase(), name: name || user.email.split("@")[0], emailConfirmed: Boolean(user.email_confirmed_at), receiveEmail: receiveEmailOf(user) };
 }
 
 /** Event settings: organizers can switch transfers off per event (on by default). */
@@ -67,7 +80,7 @@ async function expireStale(ticketId?: string) {
 export async function createTransfer(user: TransferUser, ticketId: string, rawEmail: string) {
   const toEmail = rawEmail.trim().toLowerCase();
   if (!EMAIL_PATTERN.test(toEmail) || toEmail.length > 255) throw new TransferError("Enter a valid email address.");
-  if (toEmail === user.email) throw new TransferError("This ticket is already in your account. Enter the other person's email.");
+  if (receivingEmails(user).includes(toEmail)) throw new TransferError("This ticket is already in your account. Enter the other person's email.");
 
   const db = getDb();
   await expireStale(ticketId);
@@ -146,7 +159,7 @@ export async function cancelTransfer(user: TransferUser, transferId: string) {
 
 export async function declineTransfer(user: TransferUser, transferId: string) {
   const transfer = await loadPending(transferId);
-  if (transfer.toEmail.toLowerCase() !== user.email) throw new TransferError("Transfer not found.", 404);
+  if (!receivingEmails(user).includes(transfer.toEmail.toLowerCase())) throw new TransferError("Transfer not found.", 404);
   const db = getDb();
   const now = new Date();
   const updated = await db
@@ -173,7 +186,7 @@ export async function declineTransfer(user: TransferUser, transferId: string) {
  */
 export async function acceptTransfer(user: TransferUser, transferId: string) {
   const pending = await loadPending(transferId);
-  if (pending.toEmail.toLowerCase() !== user.email) throw new TransferError("Transfer not found.", 404);
+  if (!receivingEmails(user).includes(pending.toEmail.toLowerCase())) throw new TransferError("Transfer not found.", 404);
   // Only someone who proved they own this email address can take the ticket.
   if (!user.emailConfirmed) throw new TransferError("Confirm your email address first, then accept the ticket.", 403);
 
@@ -212,7 +225,7 @@ export async function acceptTransfer(user: TransferUser, transferId: string) {
     if (old.guestId) {
       await tx
         .update(guests)
-        .set({ firstName: firstName || "Guest", lastName: rest.join(" "), email: user.email, updatedAt: now })
+        .set({ firstName: firstName || "Guest", lastName: rest.join(" "), email: transfer.toEmail.toLowerCase(), updatedAt: now })
         .where(eq(guests.id, old.guestId));
     }
 
@@ -243,7 +256,7 @@ export async function acceptTransfer(user: TransferUser, transferId: string) {
       .set({
         status: "voided",
         updatedAt: now,
-        metadata: { ...oldMeta, transferredTo: { email: user.email, name: user.name }, transferredAt: now.toISOString(), transferId: transfer.id, newTicketId: created.id },
+        metadata: { ...oldMeta, transferredTo: { email: transfer.toEmail.toLowerCase(), name: user.name }, transferredAt: now.toISOString(), transferId: transfer.id, newTicketId: created.id },
       })
       .where(eq(tickets.id, old.id));
 
@@ -268,7 +281,9 @@ export async function acceptTransfer(user: TransferUser, transferId: string) {
   await Promise.allSettled([
     generateAndSendTicket({
       ticketId: result.ticket.id,
-      toEmail: user.email,
+      // The address the sender typed: for Apple Hide My Email accounts that
+      // is their confirmed real email.
+      toEmail: result.transfer.toEmail.toLowerCase(),
       attendeeName: user.name,
       ticketTypeName: label,
       orderNumber: result.orderNumber,
@@ -283,7 +298,7 @@ export async function acceptTransfer(user: TransferUser, transferId: string) {
     sendTransferAcceptedEmail({
       to: result.transfer.fromEmail,
       toName: user.name,
-      toEmail: user.email,
+      toEmail: result.transfer.toEmail.toLowerCase(),
       eventTitle: result.event.title,
       link: `${getAppUrl()}/account/tickets`,
     }),
@@ -295,7 +310,8 @@ export async function acceptTransfer(user: TransferUser, transferId: string) {
 }
 
 /** Open requests sent to this email (to show in the receiver's My Tickets). */
-export async function incomingTransfers(email: string) {
+export async function incomingTransfers(emails: string[]) {
+  const wanted = [...new Set(emails.map((value) => value.toLowerCase()))];
   const db = getDb();
   const rows = await db
     .select({
@@ -317,7 +333,7 @@ export async function incomingTransfers(email: string) {
     .innerJoin(events, eq(events.id, ticketTransfers.eventId))
     .leftJoin(ticketTypes, eq(ticketTypes.id, tickets.ticketTypeId))
     .where(and(
-      sql`lower(${ticketTransfers.toEmail}) = ${email.toLowerCase()}`,
+      inArray(sql`lower(${ticketTransfers.toEmail})`, wanted),
       eq(ticketTransfers.status, "pending"),
       sql`${ticketTransfers.expiresAt} > now()`,
     ))
