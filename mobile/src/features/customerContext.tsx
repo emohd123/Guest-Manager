@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { customerLogin, customerRegister, NativeApiError, refreshCustomer } from "../api/nativeCustomer";
 import { clearCustomer, loadCustomer, storeCustomer } from "../storage/customerSession";
+import { clearSession as clearScannerSession } from "../storage/session";
 import { clearWallet } from "../storage/nativeWallet";
 import type { VisitorSession } from "../types";
 import { disconnectNativePush } from "./nativePush";
@@ -23,6 +24,8 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
     setSession(null);
     await clearCustomer();
     if (previous) await clearWallet(previous.userId);
+    // The staff scanner belongs to the account that opened it.
+    await clearScannerSession().catch(() => undefined);
   }, []);
   const token = useCallback(async () => {
     const current = sessionRef.current;

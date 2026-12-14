@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, TextInput } from "../ui/typography";
 import * as Crypto from "expo-crypto";
@@ -11,15 +11,20 @@ import { clearSession, loadSession, saveSession } from "../storage/session";
 import type { PairingSession } from "../types";
 import type { AppLocale } from "../features/nativeMarketplace";
 import { normalizeNativeBarcode } from "../features/nativeMarketplace";
+import { useCustomer } from "../features/customerContext";
 import { ScanScreen, useKeyboardInset, useScanColors, type ScanColors, type ScanFeedback } from "./ScanScreen";
 
 type ScanApiResult = { status: string; result: string; attendeeName: string | null; message?: string | null; ticketEventName?: string | null };
-type EventInfo = { title: string; startsAt?: string | null };
+type EventInfo = { title: string; startsAt?: string | null; accessEndsAt?: string | null };
+type BootstrapResult = { event?: { title?: string; startsAt?: string | null }; scannerAccessEndsAt?: string | null };
 
 export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExit: () => void }) {
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const c = useScanColors();
+  const customer = useCustomer();
+  // The scanner belongs to the signed-in account that opened it.
+  const ownerId = customer.session?.userId ?? null;
   const [session, setSession] = useState<PairingSession | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [event, setEvent] = useState<EventInfo | null>(null);
@@ -33,37 +38,98 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
   const row = ar ? "row-reverse" as const : "row" as const;
 
   useEffect(() => {
+    if (!customer.ready) return;
     let active = true;
-    void loadSession().then((next) => { if (active) setSession(next); }).catch(() => undefined).finally(() => { if (active) setLoaded(true); });
+    setLoaded(false);
+    void loadSession()
+      .then(async (next) => {
+        if (!active) return;
+        if (next && (!ownerId || next.ownerUserId !== ownerId)) {
+          // Opened by another account (or before sign-in): never show it here.
+          await clearSession().catch(() => undefined);
+          if (active) setSession(null);
+          return;
+        }
+        setSession(next);
+      })
+      .catch(() => undefined)
+      .finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
-  }, []);
+  }, [customer.ready, ownerId]);
 
-  // Show the event's name instead of its id.
+  // Show the event's name instead of its id, and learn when scanner access ends.
+  // A scanner whose event has finished is logged out by the server (401).
   useEffect(() => {
     if (!session) { setEvent(null); return; }
     let active = true;
-    void nativeRequest<{ event?: { title?: string; startsAt?: string | null } }>(`/api/mobile/v1/events/${session.eventId}/bootstrap`, session.token)
-      .then((payload) => { if (active && payload.event?.title) setEvent({ title: payload.event.title, startsAt: payload.event.startsAt }); })
-      .catch(() => undefined);
+    void nativeRequest<BootstrapResult>(`/api/mobile/v1/events/${session.eventId}/bootstrap`, session.token)
+      .then((payload) => { if (active && payload.event?.title) setEvent({ title: payload.event.title, startsAt: payload.event.startsAt, accessEndsAt: payload.scannerAccessEndsAt ?? null }); })
+      .catch((cause) => { if (active && cause instanceof NativeApiError && cause.status === 401) logOut(signedOutMessage(cause.message)); });
     return () => { active = false; };
   }, [session]);
 
+  // Log out automatically when the event is over, also after the phone wakes up.
+  const eventRef = useRef<EventInfo | null>(null);
+  eventRef.current = event;
+  useEffect(() => {
+    const endsAt = event?.accessEndsAt ? Date.parse(event.accessEndsAt) : NaN;
+    if (!session || !Number.isFinite(endsAt)) return;
+    const check = () => { if (Date.now() >= endsAt) logOut(finishedMessage(eventRef.current?.title)); };
+    check();
+    const wait = Math.min(endsAt - Date.now() + 1000, 2_000_000_000);
+    const timer = wait > 0 ? setTimeout(check, wait) : null;
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") check(); });
+    return () => { if (timer) clearTimeout(timer); sub.remove(); };
+  }, [session, event?.accessEndsAt]);
+
+  function finishedMessage(title?: string | null) {
+    return title
+      ? tr(`${title} has finished, so the scanner logged out. Enter another event code to keep scanning.`, `انتهت فعالية ${title}، لذلك تم تسجيل خروج الماسح. أدخل رمز فعالية أخرى لمتابعة المسح`)
+      : tr("This event has finished, so the scanner logged out. Enter another event code to keep scanning.", "انتهت هذه الفعالية، لذلك تم تسجيل خروج الماسح. أدخل رمز فعالية أخرى لمتابعة المسح");
+  }
+
+  function signedOutMessage(serverMessage?: string) {
+    if (serverMessage && /finished/i.test(serverMessage)) return finishedMessage(eventRef.current?.title);
+    return tr("The scanner was logged out. Enter the event access code and PIN again.", "تم تسجيل خروج الماسح. أدخل رمز الفعالية والرقم السري مرة أخرى");
+  }
+
   async function pair() {
+    if (!ownerId) { setError(tr("Sign in to your account first.", "سجّل الدخول إلى حسابك أولاً")); return; }
     setBusy(true); setError("");
     try {
       let installationId = await secureGet("iticket.installation.id");
       if (!installationId) { installationId = Crypto.randomUUID(); await secureSet("iticket.installation.id", installationId); }
       const result = await pairByCodePin(code.trim().toUpperCase(), pin.trim(), { installationId, name: Device.deviceName || "iTicket scanner", platform: Platform.OS, model: Device.modelName || undefined });
-      const next = { token: result.token, eventId: result.device.eventId, companyId: result.device.companyId, deviceId: result.device.id, deviceName: result.device.name };
+      const next = { token: result.token, eventId: result.device.eventId, companyId: result.device.companyId, deviceId: result.device.id, deviceName: result.device.name, ownerUserId: ownerId };
       await saveSession(next); setSession(next); setPin("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : tr("Unable to open the scanner.", "تعذر فتح الماسح")); }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "";
+      setError(/finished/i.test(message)
+        ? tr("This event has finished, so its scanner code no longer works.", "انتهت هذه الفعالية، لذلك لم يعد رمز الماسح يعمل")
+        : message || tr("Unable to open the scanner.", "تعذر فتح الماسح"));
+    }
     finally { setBusy(false); }
   }
 
-  function disconnect() {
+  function logOut(reason?: string) {
     setSession(null);
+    setEvent(null);
     setCheckout(false);
-    void clearSession().catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+    setCode("");
+    setPin("");
+    setError(reason ?? "");
+    void clearSession().catch(() => undefined);
+  }
+
+  function confirmLogOut() {
+    Alert.alert(
+      tr("Log out of scanner?", "تسجيل الخروج من الماسح؟"),
+      tr("You can then enter the code and PIN for another event.", "يمكنك بعدها إدخال رمز ورقم سري لفعالية أخرى"),
+      [
+        { text: tr("Cancel", "إلغاء"), style: "cancel" },
+        { text: tr("Log out", "تسجيل الخروج"), style: "destructive", onPress: () => logOut() },
+      ],
+    );
   }
 
   async function scan(raw: string): Promise<ScanFeedback> {
@@ -90,9 +156,9 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
       return { outcome, attendeeName: result.attendeeName || undefined, message: message || (!ar && result.message) || tr("This ticket can't be accepted. Ask the organiser.", "تعذر قبول التذكرة. تواصل مع المنظم") };
     } catch (cause) {
       if (cause instanceof NativeApiError && [401, 403].includes(cause.status)) {
-        disconnect();
-        setError(tr("This scanner was signed out. Enter the event access code and PIN again.", "تم فصل الماسح. أدخل رمز الفعالية والرقم السري مرة أخرى"));
-        return { outcome: "invalid", message: tr("This scanner was signed out. Enter the event code and PIN again.", "تم فصل الماسح. أدخل رمز الفعالية والرقم السري مرة أخرى") };
+        const reason = signedOutMessage(cause.message);
+        logOut(reason);
+        return { outcome: "invalid", message: reason };
       }
       return { outcome: cause instanceof NativeApiError && cause.status < 500 ? "invalid" : "offline", message: tr("Could not check the ticket. Check the internet connection and try again.", "تعذر التحقق من التذكرة. تحقق من الاتصال بالإنترنت وحاول مرة أخرى") };
     }
@@ -108,7 +174,19 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
     </View>
   );
 
-  if (!loaded) return <View style={[styles.root, { backgroundColor: c.bg }]}>{header}<ActivityIndicator style={{ marginTop: 40 }} color={c.text} /></View>;
+  if (customer.ready && !ownerId) {
+    return <View style={[styles.root, { backgroundColor: c.bg }]}>
+      {header}
+      <View style={styles.pairContent}>
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.cardTitle, { color: c.text }, text]}>{tr("Sign in to use the scanner", "سجّل الدخول لاستخدام الماسح")}</Text>
+          <Text style={[styles.cardBody, { color: c.muted }, text]}>{tr("The staff scanner is in your account, under Profile.", "ماسح الموظفين موجود في حسابك ضمن الملف الشخصي")}</Text>
+        </View>
+      </View>
+    </View>;
+  }
+
+  if (!customer.ready || !loaded) return <View style={[styles.root, { backgroundColor: c.bg }]}>{header}<ActivityIndicator style={{ marginTop: 40 }} color={c.text} /></View>;
 
   if (!session) {
     return <View style={[styles.root, { backgroundColor: c.bg }]}>
@@ -142,10 +220,11 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
           {dateLabel ? <Text style={[styles.cardBody, { color: c.muted }, text]}>{dateLabel}</Text> : null}
         </View>
       </View>
-      <Pressable accessibilityRole="button" onPress={disconnect} hitSlop={6} style={({ pressed }) => [{ flexDirection: row, alignItems: "center", gap: 6, alignSelf: ar ? "flex-end" : "flex-start" }, pressed && { opacity: 0.7 }]}>
-        <Ionicons name="log-out-outline" size={16} color={c.muted} />
-        <Text style={[styles.link, { color: c.muted }]}>{tr("Disconnect scanner", "فصل الماسح")}</Text>
+      <Pressable accessibilityRole="button" onPress={confirmLogOut} hitSlop={6} style={({ pressed }) => [styles.logOut, { flexDirection: row, borderColor: c.red }, pressed && { opacity: 0.7 }]}>
+        <Ionicons name="log-out-outline" size={18} color={c.red} />
+        <Text style={[styles.link, { color: c.red }]}>{tr("Log out of scanner", "تسجيل الخروج من الماسح")}</Text>
       </Pressable>
+      <Text style={[styles.cardBody, { color: c.muted }, text]}>{tr("Log out to enter another event code. The scanner also logs out by itself when the event ends.", "سجّل الخروج لإدخال رمز فعالية أخرى. يسجّل الماسح الخروج تلقائياً عند انتهاء الفعالية")}</Text>
     </View>
     <ModeSwitch checkout={checkout} onChange={setCheckout} c={c} tr={tr} row={row} />
   </>;
@@ -206,7 +285,8 @@ const styles = StyleSheet.create({
   cardBody: { fontSize: 14, lineHeight: 20 },
   eyebrow: { fontSize: 11, fontWeight: "800", letterSpacing: 1 },
   eventTitle: { fontSize: 19, fontWeight: "900", lineHeight: 25 },
-  link: { fontSize: 14, fontWeight: "700" },
+  link: { fontSize: 15, fontWeight: "800" },
+  logOut: { minHeight: 46, borderRadius: 12, borderWidth: 1.5, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 14 },
   label: { fontSize: 14, fontWeight: "700" },
   input: { minHeight: 54, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 16, fontSize: 18, fontWeight: "700" },
   error: { fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12, overflow: "hidden" },
