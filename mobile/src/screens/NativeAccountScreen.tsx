@@ -41,8 +41,14 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
   const load = useCallback(async () => {
     if (!userId) return;
     setBusy(true); setError(""); setOffline(false);
+    // Show the tickets saved on this phone straight away; the fresh copy replaces them.
+    let fresh = false;
+    void readWallet(userId).then((saved) => {
+      if (!fresh && activeUser.current === userId && saved.length) setTickets(saved);
+    }).catch(() => undefined);
     try {
       const next = await customerSummary(await token());
+      fresh = true;
       if (activeUser.current !== userId) return;
       setData(next); setTickets(next.tickets);
       await storeWallet(userId, next.tickets).catch(() => undefined);
