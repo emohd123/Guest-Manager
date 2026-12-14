@@ -83,8 +83,8 @@ export function IncomingTransfers({ transfers, onChanged }: { transfers: Incomin
                   <p className="mt-0.5 text-sm font-bold text-blue-700 dark:text-cyan-300">{[tr(transfer.ticket_label), seat].filter(Boolean).join(" · ")}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-800">
-                <p className="me-auto flex items-center gap-1 text-xs text-slate-500">
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+                <p className="flex w-full items-center gap-1 text-xs text-slate-500 sm:me-auto sm:w-auto">
                   <Clock className="h-3.5 w-3.5" />
                   {tr("Expires")} {formatDate(transfer.expires_at, tr.locale)}
                 </p>
@@ -92,7 +92,7 @@ export function IncomingTransfers({ transfers, onChanged }: { transfers: Incomin
                   type="button"
                   disabled={Boolean(busy)}
                   onClick={() => void answer(transfer.id, "decline")}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-300 px-4 text-sm font-black text-slate-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300 px-4 text-sm sm:flex-none font-black text-slate-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
                 >
                   {busy === `${transfer.id}:decline` ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
                   {tr("Decline")}
@@ -101,7 +101,7 @@ export function IncomingTransfers({ transfers, onChanged }: { transfers: Incomin
                   type="button"
                   disabled={Boolean(busy)}
                   onClick={() => void answer(transfer.id, "accept")}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full bg-cyan-600 px-5 text-sm font-black text-white disabled:opacity-50"
+                  className="inline-flex h-11 flex-[1.4] items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-cyan-600 px-5 text-sm sm:flex-none font-black text-white disabled:opacity-50"
                 >
                   {busy === `${transfer.id}:accept` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                   {tr("Accept ticket")}
@@ -134,10 +134,11 @@ export function PendingTransferBar({ transfer, onChanged }: { transfer: { id: st
   };
   return (
     <div className="border-t border-amber-200 bg-amber-50 px-5 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/40">
-      <div className="flex flex-wrap items-center gap-2">
-        <Clock className="h-4 w-4 shrink-0 text-amber-600" />
-        <p className="me-auto min-w-0 text-amber-900 dark:text-amber-200">
-          {tr("Waiting for")} <strong dir="ltr" className="break-all">{transfer.to_email}</strong> {tr("to accept")}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="me-auto flex min-w-0 items-start gap-2 text-amber-900 dark:text-amber-200">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <span>
+          {tr("Waiting for")} <strong dir="ltr" className="break-all">{transfer.to_email}</strong> {tr("to accept")}</span>
         </p>
         <button type="button" onClick={() => void cancel()} disabled={busy} className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-black text-amber-800 disabled:opacity-50">
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}

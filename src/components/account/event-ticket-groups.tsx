@@ -490,7 +490,7 @@ function ClassicTicketCard({ ticket, event, expiresAt, onChanged }: { ticket: An
               <Download className="h-4 w-4" />
               <span className="hidden sm:inline">{tr("Download PDF")}</span>
             </a>
-          ) : (
+          ) : state === "transferred" ? null : (
             <span className="inline-flex shrink-0 items-center rounded-full bg-white/15 px-3 py-2 text-xs font-black text-amber-200">{statusLabel}</span>
           )}
         </div>
@@ -514,7 +514,7 @@ function ClassicTicketCard({ ticket, event, expiresAt, onChanged }: { ticket: An
             {transferredTo ? (
               <div className="col-span-2"><p className="text-slate-500 dark:text-slate-400">{tr("Transferred to")}</p><p className="break-all font-black">{[transferredTo.name, transferredTo.email ? `(${transferredTo.email})` : ""].filter(Boolean).join(" ")}</p></div>
             ) : null}
-            {validUntil ? <div className="col-span-2"><p className="text-slate-500 dark:text-slate-400">{tr("Valid until")}</p><p className="font-black">{validUntil}</p></div> : null}
+            {validUntil && state !== "transferred" ? <div className="col-span-2"><p className="text-slate-500 dark:text-slate-400">{tr("Valid until")}</p><p className="font-black">{validUntil}</p></div> : null}
           </div>
         </div>
         <button
