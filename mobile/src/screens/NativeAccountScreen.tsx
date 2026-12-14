@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, ScrollView, View } from "react-native";
+import { ActivityIndicator, AppState, BackHandler, ScrollView, View } from "react-native";
 import { Text } from "../ui/typography";
 import { answerTicketTransfer, customerSummary, NativeApiError, sendTicketTransfer, type AccountSummary, type WalletTicket } from "../api/nativeCustomer";
 import { useCustomer } from "../features/customerContext";
@@ -68,6 +68,30 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
     } finally { setBusy(false); }
   }, [userId, token, signOut]);
   useEffect(() => { activeUser.current = userId; void load(); return () => { activeUser.current = undefined; }; }, [load, userId]);
+  // Keep tickets current without closing the app: a scan at the door, a
+  // transfer or a new purchase shows within seconds. Quiet refresh (no
+  // spinner, errors ignored) every 10 s while the app is open, and at once
+  // when the app comes back to the front.
+  const refreshQuietly = useCallback(async () => {
+    if (!userId || activeUser.current !== userId) return;
+    try {
+      const next = await customerSummary(await token());
+      if (activeUser.current !== userId) return;
+      setData(next); setTickets(next.tickets); setOffline(false);
+      await storeWallet(userId, next.tickets).catch(() => undefined);
+    } catch { /* keep what is on screen; the next try may work */ }
+  }, [userId, token]);
+  useEffect(() => {
+    if (!userId) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => { if (!timer) timer = setInterval(() => void refreshQuietly(), 10_000); };
+    const stop = () => { if (timer) clearInterval(timer); timer = undefined; };
+    if (AppState.currentState === "active") start();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") { void refreshQuietly(); start(); } else stop();
+    });
+    return () => { stop(); sub.remove(); };
+  }, [userId, refreshQuietly]);
   // Signed in with Apple's Hide My Email and no real email added yet: ask once
   // (Skip remembers the choice on this phone for this account).
   const skipKey = userId ? `iticket-receive-email-asked:${userId}` : "";
