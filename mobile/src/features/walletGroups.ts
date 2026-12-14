@@ -1,6 +1,11 @@
 import type { WalletEvent, WalletTicket } from "../api/nativeCustomer";
 
-export type WalletEventGroup = { key: string; event: WalletEvent | null; tickets: WalletTicket[] };
+export type WalletEventGroup = { key: string; event: WalletEvent | null; tickets: WalletTicket[]; transferred?: boolean };
+
+/** A ticket this person sent to someone else (kept for their records, without a working QR). */
+export function isTransferredOut(ticket: WalletTicket) {
+  return ticket.status === "voided" && Boolean(ticket.metadata?.transferredTo);
+}
 
 // Group by identity, never by title: unrelated events can share the same name.
 // Preserve API order, and keep unlinked legacy tickets separate.
@@ -8,10 +13,12 @@ export function groupWalletTickets(tickets: WalletTicket[]): WalletEventGroup[] 
   const groups = new Map<string, WalletEventGroup>();
   for (const ticket of tickets) {
     const event = (Array.isArray(ticket.events) ? ticket.events[0] : ticket.events) || null;
-    const key = event?.id ? `event:${event.id}` : `ticket:${ticket.id}`;
+    // Transferred tickets get their own group under Past events.
+    const transferred = isTransferredOut(ticket);
+    const key = `${event?.id ? `event:${event.id}` : `ticket:${ticket.id}`}${transferred ? ":transferred" : ""}`;
     let group = groups.get(key);
     if (!group) {
-      group = { key, event, tickets: [] };
+      group = { key, event, tickets: [], ...(transferred ? { transferred: true } : {}) };
       groups.set(key, group);
     }
     group.tickets.push(ticket);
@@ -26,6 +33,7 @@ function eventTime(group: WalletEventGroup, field: "starts_at" | "ends_at") {
 }
 /** True once the event has finished (its end, or its start when no end is set, is in the past). */
 export function walletGroupEnded(group: WalletEventGroup, now = Date.now()) {
+  if (group.transferred) return true;
   const end = eventTime(group, "ends_at") ?? eventTime(group, "starts_at");
   return end !== null && end <= now;
 }

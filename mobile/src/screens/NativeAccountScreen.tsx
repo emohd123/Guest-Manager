@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, ScrollView, View } from "react-native";
 import { Text } from "../ui/typography";
-import { customerSummary, NativeApiError, type AccountSummary, type WalletTicket } from "../api/nativeCustomer";
+import { answerTicketTransfer, customerSummary, NativeApiError, sendTicketTransfer, type AccountSummary, type WalletTicket } from "../api/nativeCustomer";
 import { useCustomer } from "../features/customerContext";
 import type { SocialProvider } from "../features/socialLogin";
 import type { AppLocale } from "../features/nativeMarketplace";
-import { groupWalletTickets, splitWalletGroups } from "../features/walletGroups";
+import { groupWalletTickets, isTransferredOut, splitWalletGroups } from "../features/walletGroups";
 import { readWallet, storeWallet } from "../storage/nativeWallet";
-import { EventSliders, EventTicketsDetail } from "../ui/TicketWallet";
+import { EventSliders, EventTicketsDetail, type TransferActions } from "../ui/TicketWallet";
 import { direction, NativeButton, useNativeStyles } from "../ui/native-kit";
 import { AccountOverview } from "../ui/AccountOverview";
 import { NativeAuthForm } from "../ui/NativeAuthForm";
@@ -84,13 +84,18 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
     catch (cause) { setError(cause instanceof Error ? cause.message : tr("Sign in failed.", "تعذر تسجيل الدخول")); }
     finally { setBusy(false); }
   }
+  // Ticket transfers: each action reloads the tickets so the screen shows the new state.
+  const transferActions: TransferActions = {
+    send: async (ticketId, toEmail) => { await sendTicketTransfer(await token(), ticketId, toEmail); await load(); },
+    answer: async (transferId, action) => { await answerTicketTransfer(await token(), transferId, action); await load(); },
+  };
   // Sign in / create account always uses the dark look, like the rest of the screen around it.
   useForcedDark(customer.ready && !customer.session);
   if (!customer.ready) return <ActivityIndicator accessibilityLabel={tr("Loading", "جار التحميل")} />;
   const { upcoming, past } = splitWalletGroups(groupWalletTickets(tickets));
   const selected = customer.session ? [...upcoming, ...past].find((group) => group.key === openEvent) : undefined;
-  if (selected) return <EventTicketsDetail group={selected} locale={locale} offline={offline} onBack={() => setOpenEvent(null)} onOpenPage={onOpenPage} />;
-  if (customer.session && !wallet) return <AccountOverview locale={locale} name={data?.profile.name || customer.session.name} email={customer.session.email} tickets={tickets.length} data={data} busy={busy} error={error} offline={offline} token={token} onRefresh={() => void load()} onTickets={() => onOpenPage("/account/tickets")} onStaff={onStaff} onOpenPage={onOpenPage} onLocale={onLocale} onSignOut={() => void signOut().catch(cause => setError(String(cause)))} />;
+  if (selected) return <EventTicketsDetail group={selected} locale={locale} offline={offline} transfers={transferActions} onBack={() => setOpenEvent(null)} onOpenPage={onOpenPage} />;
+  if (customer.session && !wallet) return <AccountOverview locale={locale} name={data?.profile.name || customer.session.name} email={customer.session.email} tickets={tickets.filter((ticket) => !isTransferredOut(ticket)).length} data={data} busy={busy} error={error} offline={offline} token={token} onRefresh={() => void load()} onTickets={() => onOpenPage("/account/tickets")} onStaff={onStaff} onOpenPage={onOpenPage} onLocale={onLocale} onSignOut={() => void signOut().catch(cause => setError(String(cause)))} />;
   if (!customer.session) return <NativeAuthForm
     locale={locale} signup={signup} busy={busy} error={error}
     name={name} email={email} password={password} confirmPassword={confirmPassword}
@@ -107,7 +112,7 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
       {!wallet ? <View style={s.card}><Text style={s.heading}>{data?.profile.name || customer.session.name}</Text><Text style={s.body}>{customer.session.email}</Text><NativeButton secondary title={tr("Staff scanner", "ماسح تذاكر الموظفين")} onPress={onStaff} /><NativeButton secondary title={tr("Sign out", "تسجيل الخروج")} onPress={() => void signOut().catch((cause) => setError(String(cause)))} /></View> : null}
       <NativeButton secondary busy={busy} title={tr("Refresh", "تحديث")} onPress={() => void load()} />
       {offline ? <Text style={s.error}>{tr("Offline copy. Entry is always verified by the event scanner; ticket status may have changed.", "نسخة محفوظة دون اتصال. يتحقق الماسح من صلاحية الدخول وقد تكون حالة التذكرة تغيرت")}</Text> : null}
-      {wallet && (tickets.length > 0 || !busy) ? <EventSliders upcoming={upcoming} past={past} locale={locale} onOpen={setOpenEvent} onBrowse={() => onOpenPage("/")} /> : null}
+      {wallet && (tickets.length > 0 || !busy) ? <EventSliders upcoming={upcoming} past={past} incoming={data?.incomingTransfers ?? []} transfers={transferActions} locale={locale} onOpen={setOpenEvent} onBrowse={() => onOpenPage("/")} /> : null}
       {!wallet && !busy && tickets.length === 0 ? <Text style={s.body}>{tr("Your tickets will appear here after your booking is confirmed.", "ستظهر تذاكرك هنا بعد تأكيد الحجز")}</Text> : null}
       {!wallet ? <>
         {data?.adminAccess ? <NativeButton secondary title={tr("Open organiser dashboard (web)", "فتح لوحة تحكم المنظم (الويب)")} onPress={() => onOpenPage("/dashboard")} /> : null}
