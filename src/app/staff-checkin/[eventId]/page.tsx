@@ -14,6 +14,7 @@ type ScanPayload = {
   result: string;
   ticketType?: string | null;
   expiresAt?: string | null;
+  ticketEventName?: string | null;
   message?: string;
   error?: string;
   code?: string;
@@ -83,7 +84,7 @@ export default function StaffCheckinPage({ params }: { params: Promise<{ eventId
       if (payload.result === "voided") {
         return { status: "voided", attendeeName: payload.attendeeName ?? "Attendee", barcode: normalizedBarcode };
       }
-      if (payload.result === "wrong_event") return { status: "wrong_event", barcode: normalizedBarcode };
+      if (payload.result === "wrong_event") return { status: "wrong_event", barcode: normalizedBarcode, eventName: payload.ticketEventName ?? null, message: payload.message ?? null };
       if (!response.ok) {
         return {
           status: "error",

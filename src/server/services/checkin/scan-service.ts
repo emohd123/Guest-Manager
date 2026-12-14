@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
 import crypto from "crypto";
 import { getDb } from "@/server/db";
-import { isTicketExpired, parseTicketQrValue } from "@/lib/ticket-qr";
+import { isTicketExpired, parseTicketQrValue, ticketNumberCandidates } from "@/lib/ticket-qr";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import {
   checkIns,
@@ -44,7 +44,67 @@ type ScanWorkflowResult = {
   scanType: "check_in" | "checkout" | "invalid";
   scanId: string;
   expiresAt?: string | null;
+  /** Human-readable reason for an invalid scan, ready to show to staff. */
+  message?: string | null;
+  /** For a wrong_event result: the event this ticket actually belongs to. */
+  ticketEventId?: string | null;
+  ticketEventName?: string | null;
 };
+
+function invalidScanMessage(result: string, ticketEventName?: string | null) {
+  switch (result) {
+    case "wrong_event":
+      return ticketEventName
+        ? `This ticket is for another event: ${ticketEventName}`
+        : "This ticket is for another event.";
+    case "not_found":
+      return "Ticket not found. Check the ticket number under the QR code.";
+    case "expired":
+      return "This ticket has expired.";
+    case "voided":
+      return "This ticket was cancelled (voided).";
+    case "not_checked_in":
+      return "This guest is not checked in yet.";
+    case "invalid_status":
+      return "This ticket is not valid for entry.";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Resolve what staff scanned or typed to the exact stored barcode. Printed
+ * ticket numbers can be typed in any case, with spaces, or without "TKT-".
+ * A match in the selected event wins over a match in another event.
+ */
+async function resolveTicketBarcodeSupabase(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  eventId: string,
+  value: string
+): Promise<{ barcode: string; otherEventId: string | null }> {
+  const candidates = ticketNumberCandidates(value);
+  if (candidates.length === 0) return { barcode: value, otherEventId: null };
+  const { data, error } = await supabase
+    .from("tickets")
+    .select("barcode,event_id")
+    .in("barcode", candidates)
+    .limit(20);
+  if (error || !data?.length) return { barcode: value, otherEventId: null };
+  const rank = (barcode: string) => candidates.indexOf(barcode);
+  const sorted = [...data].sort((a, b) => rank(a.barcode) - rank(b.barcode));
+  const inEvent = sorted.find((row) => row.event_id === eventId);
+  if (inEvent) return { barcode: inEvent.barcode, otherEventId: null };
+  return { barcode: sorted[0].barcode, otherEventId: sorted[0].event_id ?? null };
+}
+
+async function eventTitleSupabase(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  eventId: string | null
+) {
+  if (!eventId) return null;
+  const { data } = await supabase.from("events").select("title").eq("id", eventId).maybeSingle();
+  return (data?.title as string | undefined) ?? null;
+}
 
 type WalkupResult = ScanWorkflowResult & {
   guest: typeof guests.$inferSelect;
@@ -201,7 +261,18 @@ export async function processScanWorkflow(db: Db, input: ScanWorkflowInput): Pro
   const response: ScanWorkflowResult = await db.transaction(
     async (tx): Promise<ScanWorkflowResult> => {
     const qr = parseTicketQrValue(input.barcode);
-    const barcode = qr.ticket;
+    let barcode = qr.ticket;
+    const candidates = ticketNumberCandidates(barcode);
+    if (candidates.length > 0) {
+      const matches = await tx
+        .select({ barcode: tickets.barcode, eventId: tickets.eventId })
+        .from(tickets)
+        .where(inArray(tickets.barcode, candidates))
+        .limit(20);
+      matches.sort((a, b) => candidates.indexOf(a.barcode) - candidates.indexOf(b.barcode));
+      const match = matches.find((row) => row.eventId === input.eventId) ?? matches[0];
+      if (match) barcode = match.barcode;
+    }
     // The caller is authorised for the selected event before this workflow
     // runs. Older ticket records may hold a legacy company id, so event id is
     // the boundary for resolving a ticket at the door.
@@ -246,11 +317,13 @@ export async function processScanWorkflow(db: Db, input: ScanWorkflowInput): Pro
 
     if (!ticket) {
       const [ticketInAnotherEvent] = await tx
-        .select({ id: tickets.id })
+        .select({ id: tickets.id, eventId: tickets.eventId, eventTitle: events.title })
         .from(tickets)
+        .leftJoin(events, eq(events.id, tickets.eventId))
         .where(eq(tickets.barcode, barcode))
         .limit(1);
       const result = ticketInAnotherEvent ? "wrong_event" : "not_found";
+      const ticketEventName = ticketInAnotherEvent?.eventTitle ?? null;
       const scanId = await writeScanLog(tx, {
         actor: input.actor,
         eventId: input.eventId,
@@ -270,6 +343,9 @@ export async function processScanWorkflow(db: Db, input: ScanWorkflowInput): Pro
         attendanceState: null,
         scanType: "invalid" as const,
         scanId,
+        message: invalidScanMessage(result, ticketEventName),
+        ticketEventId: ticketInAnotherEvent?.eventId ?? null,
+        ticketEventName,
       };
     }
 
@@ -537,10 +613,11 @@ export async function processScanWorkflowSupabase(input: ScanWorkflowInput): Pro
   if (!qr.ticket) throw new Error("The scanned QR code does not contain a ticket number.");
 
   const supabase = createSupabaseAdminClient();
+  const resolved = await resolveTicketBarcodeSupabase(supabase, input.eventId, qr.ticket);
   const { data, error } = await supabase.rpc("process_ticket_scan", {
     p_event_id: input.eventId,
     p_company_id: input.actor.companyId,
-    p_barcode: qr.ticket,
+    p_barcode: resolved.barcode,
     p_raw_barcode: input.barcode,
     p_action: input.action ?? "check_in",
     p_method: input.method ?? "scan",
@@ -563,7 +640,17 @@ export async function processScanWorkflowSupabase(input: ScanWorkflowInput): Pro
   if (!data || typeof data !== "object") {
     throw new Error("Ticket validation service returned an empty response.");
   }
-  return data as unknown as ScanWorkflowResult;
+  const result = data as unknown as ScanWorkflowResult;
+  if (result.status === "invalid") {
+    let ticketEventName: string | null = null;
+    if (result.result === "wrong_event") {
+      ticketEventName = await eventTitleSupabase(supabase, resolved.otherEventId).catch(() => null);
+      result.ticketEventId = resolved.otherEventId;
+      result.ticketEventName = ticketEventName;
+    }
+    result.message = invalidScanMessage(result.result, ticketEventName);
+  }
+  return result;
 }
 
 type WalkupInput = {

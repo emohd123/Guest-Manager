@@ -12,7 +12,7 @@ export type ScanResult =
   | { status: "success"; attendeeName: string; ticketType: string; barcode: string }
   | { status: "already_checked_in"; attendeeName: string; barcode: string }
   | { status: "not_found"; barcode: string }
-  | { status: "wrong_event"; barcode: string }
+  | { status: "wrong_event"; barcode: string; eventName?: string | null; message?: string | null }
   | { status: "error"; barcode: string; message: string }
   | { status: "voided"; attendeeName: string; barcode: string }
   | { status: "expired"; attendeeName: string; barcode: string; expiresAt?: string };
@@ -284,8 +284,12 @@ export function QRScannerModal({ open, onClose, onScan }: QRScannerModalProps) {
         ) : lastResult.status === "wrong_event" ? (
           <div className="flex flex-col items-center gap-2 text-center animate-in fade-in-0 duration-300">
             <XCircle className="h-10 w-10 text-amber-200" />
-            <p className="text-white font-bold text-lg">Wrong Event Selected</p>
-            <p className="text-amber-100 font-semibold">Select the event assigned to this ticket</p>
+            <p className="text-white font-bold text-lg">Wrong Event</p>
+            <p className="text-amber-100 font-semibold">
+              {lastResult.eventName
+                ? `This ticket is for another event: ${lastResult.eventName}`
+                : "This ticket is for another event."}
+            </p>
             <p className="text-xs text-white/70">Swipe or tap the scan icon for the next ticket</p>
           </div>
         ) : lastResult.status === "error" ? (
