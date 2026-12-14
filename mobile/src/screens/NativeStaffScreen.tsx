@@ -11,7 +11,7 @@ import { clearSession, loadSession, saveSession } from "../storage/session";
 import type { PairingSession } from "../types";
 import type { AppLocale } from "../features/nativeMarketplace";
 import { normalizeNativeBarcode } from "../features/nativeMarketplace";
-import { ScanScreen, useScanColors, type ScanColors, type ScanFeedback } from "./ScanScreen";
+import { ScanScreen, useKeyboardInset, useScanColors, type ScanColors, type ScanFeedback } from "./ScanScreen";
 
 type ScanApiResult = { status: string; result: string; attendeeName: string | null; message?: string | null; ticketEventName?: string | null };
 type EventInfo = { title: string; startsAt?: string | null };
@@ -28,6 +28,7 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [checkout, setCheckout] = useState(false);
+  const keyboardInset = useKeyboardInset();
   const text = { writingDirection: ar ? "rtl" as const : "ltr" as const, textAlign: ar ? "right" as const : "left" as const };
   const row = ar ? "row-reverse" as const : "row" as const;
 
@@ -90,6 +91,7 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
     } catch (cause) {
       if (cause instanceof NativeApiError && [401, 403].includes(cause.status)) {
         disconnect();
+        setError(tr("This scanner was signed out. Enter the event access code and PIN again.", "تم فصل الماسح. أدخل رمز الفعالية والرقم السري مرة أخرى"));
         return { outcome: "invalid", message: tr("This scanner was signed out. Enter the event code and PIN again.", "تم فصل الماسح. أدخل رمز الفعالية والرقم السري مرة أخرى") };
       }
       return { outcome: cause instanceof NativeApiError && cause.status < 500 ? "invalid" : "offline", message: tr("Could not check the ticket. Check the internet connection and try again.", "تعذر التحقق من التذكرة. تحقق من الاتصال بالإنترنت وحاول مرة أخرى") };
@@ -111,7 +113,7 @@ export function NativeStaffScreen({ locale, onExit }: { locale: AppLocale; onExi
   if (!session) {
     return <View style={[styles.root, { backgroundColor: c.bg }]}>
       {header}
-      <ScrollView contentContainerStyle={styles.pairContent} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag">
+      <ScrollView contentContainerStyle={[styles.pairContent, Platform.OS === "android" && keyboardInset > 1 ? { paddingBottom: keyboardInset + 24 } : null]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag">
         <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
           <View style={[styles.iconBubble, { backgroundColor: c.cardAlt, borderColor: c.border }]}><Ionicons name="scan-outline" size={24} color={c.text} /></View>
           <Text style={[styles.cardTitle, { color: c.text }, text]}>{tr("Open the door scanner", "افتح ماسح الدخول")}</Text>
@@ -174,7 +176,7 @@ function ModeSwitch({ checkout, onChange, c, tr, row }: { checkout: boolean; onC
       <Ionicons name={isCheckout ? "exit-outline" : "enter-outline"} size={20} color={active ? "#FFFFFF" : c.muted} />
       <View style={{ flexShrink: 1 }}>
         <Text style={[styles.modeTitle, { color: active ? "#FFFFFF" : c.text }]}>{isCheckout ? active ? tr("Check-out mode ON", "وضع الخروج مفعل") : tr("Check-out", "الخروج") : active ? tr("Check-in mode ON", "وضع الدخول مفعل") : tr("Check-in", "الدخول")}</Text>
-        <Text style={[styles.modeState, { color: active ? "#FFFFFF" : c.muted }]}>{active ? isCheckout ? tr("Guests are leaving", "تسجيل خروج الضيوف") : tr("Guests are entering", "تسجيل دخول الضيوف") : tr("Tap to switch", "اضغط للتبديل")}</Text>
+        {active ? null : <Text style={[styles.modeState, { color: c.muted }]}>{tr("Tap to switch", "اضغط للتبديل")}</Text>}
       </View>
     </Pressable>;
   };
