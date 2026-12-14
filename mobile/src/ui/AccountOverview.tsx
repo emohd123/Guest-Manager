@@ -270,7 +270,7 @@ export function AccountOverview(props: Props) {
           />
         </View>
       ) : null}
-      {(organizer || props.data?.adminAccess?.canScan) ? <AccountRow locale={props.locale} icon="maximize" label={tr("Staff scanner", "ماسح تذاكر الموظفين")} onPress={props.onStaff} /> : null}
+      <AccountRow locale={props.locale} icon="maximize" label={tr("Staff scanner", "ماسح تذاكر الموظفين")} onPress={props.onStaff} />
       <View style={{ gap: 10 }}>
         <NativeButton
           secondary
