@@ -9,7 +9,8 @@ function client() {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.RESEND_FROM_EMAIL?.trim();
   if (!apiKey || !from) throw new Error("Resend is not configured");
-  return { resend: new Resend(apiKey), from };
+  // Always show "iTicket" as the sender name.
+  return { resend: new Resend(apiKey), from: from.includes("<") ? from : `iTicket <${from}>` };
 }
 
 /** One simple branded email: heading, a few lines, one button. */

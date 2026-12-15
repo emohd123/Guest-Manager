@@ -12,6 +12,8 @@ import { PasswordInput } from "@/components/auth/password-input";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { isPlausiblePhone, splitPhone } from "@/lib/countries";
 import { Label } from "@/components/ui/label";
 
 function BuyerLoginPageContent() {
@@ -22,6 +24,7 @@ function BuyerLoginPageContent() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [phoneCountry, setPhoneCountry] = useState("BH");
   const [nationality, setNationality] = useState("");
   const [mode, setMode] = useState<"login" | "signup">(searchParams.get("mode") === "signup" ? "signup" : "login");
   const [loading, setLoading] = useState(false);
@@ -51,6 +54,10 @@ function BuyerLoginPageContent() {
   async function handleEmailAuth(event: React.FormEvent) {
     event.preventDefault();
     setMessage("");
+    if (mode === "signup" && !isPlausiblePhone(splitPhone(phone, phoneCountry).number)) {
+      showMessage(tr("Enter a valid mobile number."));
+      return;
+    }
     if (mode === "signup" && password !== confirmPassword) {
       showMessage(tr("The two passwords do not match."));
       return;
@@ -68,6 +75,8 @@ function BuyerLoginPageContent() {
               data: {
                 name: name || email.split("@")[0],
                 phone,
+                mobile: phone,
+                mobileCountry: phoneCountry,
                 nationality,
                 role: "visitor",
               },
@@ -218,7 +227,7 @@ function BuyerLoginPageContent() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="phone">{tr("Mobile number")}</Label>
-              <Input id="phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" required placeholder="+973..." className={authInputClass} />
+              <PhoneInput id="phone" value={phone} country={phoneCountry} onChange={setPhone} onCountry={setPhoneCountry} locale={tr.locale} required inputClassName="h-12 rounded-2xl border-slate-200 bg-slate-50 text-base dark:border-white/10 dark:bg-white/5 dark:text-white" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="nationality">{tr("Nationality")}</Label>

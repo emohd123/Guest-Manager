@@ -1,5 +1,6 @@
 "use client";
 
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { parseDbTimestamp } from "@/lib/timezones";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
@@ -15,9 +16,10 @@ import { formatMoney } from "@/lib/marketplace";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
 import { EventSummaryCard, groupTicketsByEvent, isTransferredOut } from "@/components/account/event-ticket-groups";
 import { ReceiveEmailCard } from "@/components/account/receive-email-card";
+import { ProfileMobile } from "@/components/account/profile-mobile";
 
 type AccountSummary = {
-  profile: { email: string; name: string; receiveEmail?: string | null; privateRelay?: boolean };
+  profile: { email: string; name: string; mobile?: string; mobileCountry?: string | null; receiveEmail?: string | null; privateRelay?: boolean };
   orders: Array<Record<string, any>>;
   tickets: Array<Record<string, any>>;
   incomingTransfers?: Array<Record<string, any>>;
@@ -43,6 +45,8 @@ export default function AccountPage() {
   const reload = () => {
     fetch("/api/account/summary", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((data) => { if (data) setSummary(data); }).catch(() => undefined);
   };
+
+  useAutoRefresh(reload);
 
   useEffect(() => {
     setFavorites(JSON.parse(localStorage.getItem("events-hub-favorites") ?? "[]") as string[]);
@@ -193,6 +197,7 @@ export default function AccountPage() {
             <div className="mt-5 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
               <p className="font-black text-slate-900">{summary?.profile.name}</p>
               <p>{summary?.profile.email}</p>
+              {summary ? <ProfileMobile key={summary.profile.mobile ?? ""} mobile={summary.profile.mobile ?? ""} mobileCountry={summary.profile.mobileCountry} onChanged={reload} /> : null}
             </div>
           </div>
           <div className="rounded-[1.5rem] border border-slate-200 bg-white p-6">

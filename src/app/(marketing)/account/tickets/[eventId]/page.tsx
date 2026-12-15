@@ -1,5 +1,6 @@
 "use client";
 
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -28,6 +29,13 @@ export default function EventTicketsPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // Quiet refresh: only replaces the list when the fresh copy arrives.
+  useAutoRefresh(() => {
+    fetch("/api/account/summary", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => { if (data) setTickets(data.tickets ?? []); })
+      .catch(() => undefined);
+  });
 
   const group = useMemo(() => {
     const { upcoming, past } = groupTicketsByEvent(tickets);
