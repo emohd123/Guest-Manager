@@ -63,6 +63,8 @@ export async function sendRegistrationConfirmation(data: RegistrationEmailData) 
         <table width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; width: 100%; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
           <tr>
             <td style="background: linear-gradient(135deg, #377DFF, #2563eb); padding: 32px 40px; text-align: center;">
+              <img src="https://www.iticket.info/iticket-mark.png" width="56" height="56" alt="iTicket" style="display: block; margin: 0 auto 6px; border: 0; width: 56px; height: 56px;" />
+              <span style="display: block; margin: 0 0 16px; color: white; font-size: 20px; font-weight: 900;">iTicket</span>
               <h1 style="margin: 0; color: white; font-size: 24px; font-weight: 700;">You're registered!</h1>
               <p style="margin: 8px 0 0; color: rgba(255,255,255,0.85); font-size: 15px;">
                 Your spot is confirmed for <strong>${data.eventTitle}</strong>

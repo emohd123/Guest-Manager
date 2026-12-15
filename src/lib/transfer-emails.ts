@@ -13,7 +13,10 @@ function client() {
   return { resend: new Resend(apiKey), from: from.includes("<") ? from : `iTicket <${from}>` };
 }
 
-/** One simple branded email: heading, a few lines, one button. */
+/** Hosted on the live site so every mail app can load it. */
+const LOGO_URL = "https://www.iticket.info/iticket-mark.png";
+
+/** One simple branded email: logo, heading, a few lines, one button. */
 function layout({ heading, lines, button }: { heading: string; lines: string[]; button?: { label: string; href: string } }) {
   const appUrl = getAppUrl();
   return `<!DOCTYPE html>
@@ -22,6 +25,7 @@ function layout({ heading, lines, button }: { heading: string; lines: string[]; 
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;padding:40px 20px;"><tr><td align="center">
     <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.1);">
       <tr><td style="background:#0f172a;padding:28px 40px;text-align:center;">
+        <a href="${appUrl}" style="text-decoration:none;"><img src="${LOGO_URL}" width="56" height="56" alt="iTicket" style="display:block;margin:0 auto 6px;border:0;width:56px;height:56px;" /><span style="display:block;margin:0 0 18px;color:#fff;font-size:20px;font-weight:900;letter-spacing:-.3px;">iTicket</span></a>
         <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">${heading}</h1>
       </td></tr>
       <tr><td style="padding:32px 40px;color:#374151;font-size:15px;line-height:1.6;">
