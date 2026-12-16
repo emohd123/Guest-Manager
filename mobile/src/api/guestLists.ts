@@ -2,10 +2,12 @@ import { nativeRequest } from "./nativeCustomer";
 
 export type GuestListState = "open" | "full" | "closed";
 export type PublicGuestList = {
-  code: string; title: string; description: string; benefit: string; venue: string; imageUrl: string | null;
-  startsAt: string | null; closesAt: string; maxGuests: number; maxPerPerson: number; spotsLeft: number; state: GuestListState; audience: "mixed" | "female";
+  code: string; title: string; description: string; benefit: string; venue: string; venueInstagram?: string; venueMapUrl?: string; imageUrl: string | null;
+  startsAt: string | null; closesAt: string; maxPerPerson: number; state: GuestListState; audience: "mixed" | "female";
+  /** null = unlimited */
+  maxGuests: number | null; maxFemale?: number | null; maxMale?: number | null; spotsLeft: number | null; femaleLeft?: number | null; maleLeft?: number | null;
 };
-export type HostGuestList = PublicGuestList & { id: string; status: "open" | "closed"; guestCount: number; createdAt: string };
+export type HostGuestList = PublicGuestList & { id: string; status: "open" | "closed"; guestCount: number; femaleCount?: number; maleCount?: number; createdAt: string };
 export type Gender = "male" | "female";
 export type MyEntry = { id: string; name: string; phone: string; gender: Gender | null; createdAt: string };
 export type HostEntry = MyEntry & { addedBy: string };
