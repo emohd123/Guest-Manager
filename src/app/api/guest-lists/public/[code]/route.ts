@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
-import { countEntries, getGuestListViewer, GUEST_LIST_COLUMNS, publicGuestList, type GuestListRow } from "@/server/guest-lists";
+import { countEntries, getGuestListViewer, NO_GUESTS, GUEST_LIST_COLUMNS, publicGuestList, type GuestListRow } from "@/server/guest-lists";
 
 /** One guest list's public details, plus the names the signed-in visitor already added. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     myEntries = (mine ?? []).map((entry) => ({ id: entry.id, name: entry.name, phone: entry.phone, gender: entry.gender, createdAt: entry.created_at }));
   }
   return NextResponse.json({
-    guestList: publicGuestList(row, counts.get(row.id) ?? 0),
+    guestList: publicGuestList(row, counts.get(row.id) ?? NO_GUESTS),
     signedIn: Boolean(viewer),
     isHost: Boolean(viewer && (viewer.userId === row.host_id || viewer.isAdmin)),
     hostListId: viewer && (viewer.userId === row.host_id || viewer.isAdmin) ? row.id : null,

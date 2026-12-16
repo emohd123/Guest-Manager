@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
-import { GUEST_LIST_FIELD_KEYS, GUEST_LIST_COLUMNS, hostGuestList, readGuestListFields, uploadGuestListImage, type GuestListRow } from "@/server/guest-lists";
+import { GUEST_LIST_FIELD_KEYS, GUEST_LIST_COLUMNS, countEntries, NO_GUESTS, hostGuestList, readGuestListFields, uploadGuestListImage, type GuestListRow } from "@/server/guest-lists";
 import { accountLabels, loadOwnedList } from "./access";
 
 type Params = { params: Promise<{ id: string }> };
@@ -14,7 +14,8 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const accounts = await accountLabels((data ?? []).map((entry) => entry.added_by));
   const entries = (data ?? []).map((entry) => ({ id: entry.id, name: entry.name, phone: entry.phone, gender: entry.gender as "male" | "female" | null, createdAt: entry.created_at, addedBy: accounts.get(entry.added_by) ?? "" }));
-  return NextResponse.json({ guestList: hostGuestList(found.row, entries.length), entries });
+  const counts = { total: entries.length, female: entries.filter((e) => e.gender === "female").length, male: entries.filter((e) => e.gender === "male").length };
+  return NextResponse.json({ guestList: hostGuestList(found.row, counts), entries });
 }
 
 /** Edit details (multipart form) or open/close the list (JSON { status }). */
@@ -37,8 +38,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     }
     const { data, error } = await found.admin.from("guest_lists").update({ ...update, updated_at: new Date().toISOString() }).eq("id", found.row.id).select(GUEST_LIST_COLUMNS).single();
     if (error) throw new Error(error.message);
-    const { count } = await found.admin.from("guest_list_entries").select("id", { count: "exact", head: true }).eq("guest_list_id", found.row.id);
-    return NextResponse.json({ guestList: hostGuestList(data as GuestListRow, count ?? 0) });
+    const counts = await countEntries([found.row.id]);
+    return NextResponse.json({ guestList: hostGuestList(data as GuestListRow, counts.get(found.row.id) ?? NO_GUESTS) });
   } catch (cause) {
     return NextResponse.json({ error: cause instanceof Error ? cause.message : "Please try again." }, { status: 400 });
   }

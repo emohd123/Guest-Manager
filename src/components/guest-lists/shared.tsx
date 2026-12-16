@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, Clock3, Gift, MapPin, Users } from "lucide-react";
+import { CalendarDays, Clock3, Gift, Instagram, MapPin, Navigation, Users } from "lucide-react";
 
 export type PublicGuestList = {
   code: string;
@@ -9,17 +9,24 @@ export type PublicGuestList = {
   description: string;
   benefit: string;
   venue: string;
+  venueInstagram: string;
+  venueMapUrl: string;
   imageUrl: string | null;
   startsAt: string | null;
   closesAt: string;
-  maxGuests: number;
+  /** null = unlimited */
+  maxGuests: number | null;
+  maxFemale: number | null;
+  maxMale: number | null;
   maxPerPerson: number;
   audience: "mixed" | "female";
-  spotsLeft: number;
+  spotsLeft: number | null;
+  femaleLeft: number | null;
+  maleLeft: number | null;
   state: "open" | "full" | "closed";
 };
 
-export type HostGuestList = PublicGuestList & { id: string; status: "open" | "closed"; guestCount: number; createdAt: string };
+export type HostGuestList = PublicGuestList & { id: string; status: "open" | "closed"; guestCount: number; femaleCount: number; maleCount: number; createdAt: string };
 
 export type Translate = ((text: string) => string) & { locale: string; href: (path: string) => string };
 
@@ -45,14 +52,54 @@ export function LadiesBadge({ tr }: { tr: Translate }) {
 }
 
 /** Male / Female choice shown for each person. */
-export function GenderPicker({ value, onChange, tr, ladiesOnly }: { value: "male" | "female" | ""; onChange: (value: "male" | "female") => void; tr: Translate; ladiesOnly?: boolean }) {
+export function GenderPicker({ value, onChange, tr, ladiesOnly, full }: { value: "male" | "female" | ""; onChange: (value: "male" | "female") => void; tr: Translate; ladiesOnly?: boolean; full?: { male?: boolean; female?: boolean } }) {
   const options = ladiesOnly ? (["female"] as const) : (["male", "female"] as const);
   return (
     <div className="grid grid-cols-2 gap-2" role="radiogroup">
       {options.map((option) => {
         const selected = value === option;
-        return <button key={option} type="button" role="radio" aria-checked={selected} onClick={() => onChange(option)} className={`h-11 rounded-xl border text-sm font-black transition ${selected ? (option === "female" ? "border-pink-400 bg-pink-50 text-pink-800 dark:bg-pink-400/15 dark:text-pink-100" : "border-cyan-400 bg-cyan-50 text-cyan-900 dark:bg-cyan-400/15 dark:text-cyan-100") : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.06]"}`}>{option === "male" ? tr("Male") : tr("Female")}</button>;
+        const isFull = Boolean(full?.[option]);
+        return <button key={option} type="button" role="radio" aria-checked={selected} disabled={isFull} onClick={() => onChange(option)} className={`h-11 rounded-xl border text-sm font-black transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? (option === "female" ? "border-pink-400 bg-pink-50 text-pink-800 dark:bg-pink-400/15 dark:text-pink-100" : "border-cyan-400 bg-cyan-50 text-cyan-900 dark:bg-cyan-400/15 dark:text-cyan-100") : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.06]"}`}>{option === "male" ? tr("Male") : tr("Female")}{isFull ? ` · ${tr("Full")}` : ""}</button>;
       })}
+    </div>
+  );
+}
+
+/** Shows the whole picture (never cropped), on a blurred copy of itself. */
+export function FullPicture({ src, className = "", children }: { src: string; className?: string; children?: React.ReactNode }) {
+  return (
+    <div className={`relative overflow-hidden bg-[#0b0d14] ${className}`}>
+      <div aria-hidden className="absolute inset-0 scale-110 bg-cover bg-center opacity-60 blur-2xl" style={{ backgroundImage: `url(${src})` }} />
+      <img src={src} alt="" className="relative mx-auto block h-full max-h-full w-full object-contain" />
+      {children}
+    </div>
+  );
+}
+
+/** "12 spots left", or nothing when there is no limit. */
+export function spotsText(list: Pick<PublicGuestList, "spotsLeft" | "femaleLeft" | "maleLeft" | "audience">, tr: Translate) {
+  if (list.audience === "mixed" && list.femaleLeft !== null && list.maleLeft !== null && (list.spotsLeft === null || list.spotsLeft >= list.femaleLeft + list.maleLeft)) {
+    return `${list.femaleLeft} ${tr("for ladies")} · ${list.maleLeft} ${tr("for men")}`;
+  }
+  if (list.audience === "mixed" && (list.femaleLeft !== null || list.maleLeft !== null) && list.spotsLeft === null) {
+    return list.femaleLeft !== null ? `${list.femaleLeft} ${tr("spots left for ladies")}` : `${list.maleLeft} ${tr("spots left for men")}`;
+  }
+  return list.spotsLeft === null ? "" : `${list.spotsLeft} ${tr("spots left")}`;
+}
+
+/** Place name with Instagram and Google Maps buttons when the host added them. */
+export function VenueLinks({ list, tr, compact }: { list: Pick<PublicGuestList, "venue" | "venueInstagram" | "venueMapUrl">; tr: Translate; compact?: boolean }) {
+  if (!list.venue && !list.venueInstagram && !list.venueMapUrl) return null;
+  const chip = "inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-black transition";
+  return (
+    <div className="space-y-2">
+      {list.venue ? <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" /><span className={compact ? "truncate" : ""}>{list.venue}</span></p> : null}
+      {list.venueInstagram || list.venueMapUrl ? (
+        <div className="flex flex-wrap gap-2">
+          {list.venueInstagram ? <a href={list.venueInstagram} target="_blank" rel="noopener noreferrer" className={`${chip} border-pink-200 bg-pink-50 text-pink-800 hover:bg-pink-100 dark:border-pink-400/30 dark:bg-pink-400/10 dark:text-pink-100`}><Instagram className="h-4 w-4" />{tr("Instagram")}</a> : null}
+          {list.venueMapUrl ? <a href={list.venueMapUrl} target="_blank" rel="noopener noreferrer" className={`${chip} border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-100`}><Navigation className="h-4 w-4" />{tr("Open in Google Maps")}</a> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -61,17 +108,22 @@ export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestLis
   return (
     <article className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-200/60 transition hover:-translate-y-1 hover:shadow-xl dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/20">
       <Link href={href} className="block">
-        <div className="relative h-44 bg-gradient-to-br from-[#13263b] to-[#151222] bg-cover bg-center" style={list.imageUrl ? { backgroundImage: `linear-gradient(180deg, rgba(8,8,8,0.02), rgba(8,8,8,0.6)), url(${list.imageUrl})` } : undefined}>
-          <div className="absolute start-4 top-4 flex gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</div>
-          {list.benefit ? <div className="absolute inset-x-0 bottom-0 p-4"><span className="inline-flex max-w-full items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-xs font-bold text-white backdrop-blur"><Gift className="h-3.5 w-3.5 shrink-0 text-cyan-200" /><span className="truncate">{list.benefit}</span></span></div> : null}
-        </div>
+        {(() => {
+          const overlay = (
+            <>
+              <div className="absolute start-4 top-4 flex gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</div>
+              {list.benefit ? <div className="absolute inset-x-0 bottom-0 p-4"><span className="inline-flex max-w-full items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-bold text-white backdrop-blur"><Gift className="h-3.5 w-3.5 shrink-0 text-cyan-200" /><span className="truncate">{list.benefit}</span></span></div> : null}
+            </>
+          );
+          return list.imageUrl ? <FullPicture src={list.imageUrl} className="h-56">{overlay}</FullPicture> : <div className="relative h-44 bg-gradient-to-br from-[#13263b] to-[#151222]">{overlay}</div>;
+        })()}
         <div className="p-5">
           {list.startsAt ? <p className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-200"><CalendarDays className="h-4 w-4" /> {formatWhen(list.startsAt, tr.locale)}</p> : null}
           <h3 className="mt-2 text-xl font-black leading-tight">{list.title}</h3>
           {list.venue ? <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><MapPin className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" /><span className="truncate">{list.venue}</span></p> : null}
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-slate-500 dark:text-slate-400">
             <span className="flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5" />{tr("Closes")} {formatWhen(list.closesAt, tr.locale)}</span>
-            {list.state === "open" ? <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{list.spotsLeft} {tr("spots left")}</span> : null}
+            {list.state === "open" && spotsText(list, tr) ? <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{spotsText(list, tr)}</span> : null}
           </div>
         </div>
       </Link>
