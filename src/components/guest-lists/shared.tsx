@@ -85,14 +85,16 @@ export function overallLeft(list: Pick<PublicGuestList, "spotsLeft" | "spotsUnli
 }
 
 export function spotsText(full: Pick<PublicGuestList, "spotsLeft" | "spotsUnlimited" | "femaleLeft" | "maleLeft" | "audience">, tr: Translate) {
-  const list = { ...full, spotsLeft: overallLeft(full) };
-  if (list.audience === "mixed" && list.femaleLeft !== null && list.maleLeft !== null && (list.spotsLeft === null || list.spotsLeft >= list.femaleLeft + list.maleLeft)) {
-    return `${list.femaleLeft} ${tr("for ladies")} · ${list.maleLeft} ${tr("for men")}`;
+  const o = overallLeft(full), f = full.femaleLeft ?? null, m = full.maleLeft ?? null;
+  if (full.audience === "female") {
+    const v = f === null ? o : o === null ? f : Math.min(f, o);
+    return v === null ? tr("Unlimited spots") : `${v} ${tr("spots left")}`;
   }
-  if (list.audience === "mixed" && (list.femaleLeft !== null || list.maleLeft !== null) && list.spotsLeft === null) {
-    return list.femaleLeft !== null ? `${list.femaleLeft} ${tr("spots left for ladies")}` : `${list.maleLeft} ${tr("spots left for men")}`;
-  }
-  return list.spotsLeft === null ? "" : `${list.spotsLeft} ${tr("spots left")}`;
+  if (o !== null && (f === null || m === null || o < f + m)) return `${o} ${tr("spots left")}`;
+  if (f === null && m === null) return tr("Unlimited spots");
+  const ladies = f === null ? tr("Unlimited for ladies") : `${f} ${tr("for ladies")}`;
+  const men = m === null ? tr("Unlimited for men") : `${m} ${tr("for men")}`;
+  return `${ladies} · ${men}`;
 }
 
 /** Place name with Instagram and Google Maps buttons when the host added them. */
