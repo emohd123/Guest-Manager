@@ -5,7 +5,7 @@ export type PublicGuestList = {
   code: string; title: string; description: string; benefit: string; venue: string; venueInstagram?: string; venueMapUrl?: string; imageUrl: string | null;
   startsAt: string | null; closesAt: string; maxPerPerson: number; state: GuestListState; audience: "mixed" | "female";
   /** null = unlimited */
-  maxGuests: number | null; maxFemale?: number | null; maxMale?: number | null; spotsLeft: number | null; femaleLeft?: number | null; maleLeft?: number | null;
+  maxGuests: number | null; maxFemale?: number | null; maxMale?: number | null; spotsLeft: number | null; spotsUnlimited?: boolean; femaleLeft?: number | null; maleLeft?: number | null;
 };
 export type HostGuestList = PublicGuestList & { id: string; status: "open" | "closed"; guestCount: number; femaleCount?: number; maleCount?: number; createdAt: string };
 export type Gender = "male" | "female";

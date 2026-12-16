@@ -46,7 +46,13 @@ function FullImage({ uri, height, radius = 24 }: { uri: string; height?: number;
 }
 
 /** "28 for ladies · 11 for men", "12 spots left", or "" when there is no limit. */
-function spotsText(list: PublicGuestList, tr: Tr) {
+/** Overall spots left, or null when there is no overall limit. */
+function overallLeft(list: PublicGuestList) {
+  return list.spotsUnlimited ? null : list.spotsLeft;
+}
+
+function spotsText(full: PublicGuestList, tr: Tr) {
+  const list = { ...full, spotsLeft: overallLeft(full) };
   const f = list.femaleLeft ?? null, m = list.maleLeft ?? null;
   if (list.audience === "mixed" && f !== null && m !== null && (list.spotsLeft === null || list.spotsLeft >= f + m)) return `${f} ${tr("for ladies", "للسيدات")} · ${m} ${tr("for men", "للرجال")}`;
   if (list.audience === "mixed" && list.spotsLeft === null && (f !== null || m !== null)) return f !== null ? `${f} ${tr("spots left for ladies", "أماكن متبقية للسيدات")}` : `${m} ${tr("spots left for men", "أماكن متبقية للرجال")}`;
@@ -185,7 +191,7 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
   useEffect(() => { void load(); }, [load]);
   if (!data) return error ? <Text style={[s.error, { margin: 16 }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} />;
   const list = data.guestList;
-  const canAdd = Math.min(list.maxPerPerson - data.myEntries.length, list.spotsLeft ?? Infinity);
+  const canAdd = Math.min(list.maxPerPerson - data.myEntries.length, overallLeft(list) ?? Infinity);
   async function submit() {
     setBusy(true); setError(""); setMessage("");
     try {
