@@ -6,7 +6,7 @@ import { getGuestListViewer, isValidPhone, listState, phoneKey } from "@/server/
 
 async function findList(code: string) {
   const admin = createSupabaseAdminClient();
-  const { data } = await admin.from("guest_lists").select("id,status,closes_at,max_guests").eq("share_code", code.toLowerCase().slice(0, 16)).maybeSingle();
+  const { data } = await admin.from("guest_lists").select("id,status,closes_at").eq("share_code", code.toLowerCase().slice(0, 16)).maybeSingle();
   return { admin, list: data };
 }
 
@@ -46,6 +46,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       gender: "Please choose male or female for every person.",
       ladies_only: "This guest list is for ladies only.",
       per_person: left > 0 ? `You can add ${left} more ${left === 1 ? "name" : "names"} to this list.` : "You have already added the most names allowed for one person.",
+      full_female: left > 0 ? `Only ${left} ${left === 1 ? "spot is" : "spots are"} left for ladies.` : "Sorry, there are no more spots for ladies.",
+      full_male: left > 0 ? `Only ${left} ${left === 1 ? "spot is" : "spots are"} left for men.` : "Sorry, there are no more spots for men.",
       full: left > 0 ? `Only ${left} ${left === 1 ? "spot is" : "spots are"} left.` : "Sorry, this guest list is full.",
     }[result.error] ?? "Please try again.";
     return NextResponse.json({ error: message, reason: result.error, left }, { status: result.error === "not_found" ? 404 : 409 });
@@ -62,7 +64,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const { code } = await params;
   const { admin, list } = await findList(code);
   if (!list) return NextResponse.json({ error: "This guest list was not found." }, { status: 404 });
-  if (listState({ status: list.status, closes_at: list.closes_at, max_guests: Number.MAX_SAFE_INTEGER }, 0) === "closed") {
+  if (listState({ status: list.status, closes_at: list.closes_at }, null) === "closed") {
     return NextResponse.json({ error: "The guest list is closed, so names can't be changed." }, { status: 409 });
   }
   const { error } = await admin.from("guest_list_entries").delete().eq("id", body.entryId).eq("guest_list_id", list.id).eq("added_by", viewer.userId);

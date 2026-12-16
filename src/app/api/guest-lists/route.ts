@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
-import { countEntries, GUEST_LIST_COLUMNS, publicGuestList, type GuestListRow } from "@/server/guest-lists";
+import { countEntries, GUEST_LIST_COLUMNS, NO_GUESTS, publicGuestList, type GuestListRow } from "@/server/guest-lists";
 
 /** Open guest lists shown in the Private events section. */
 export async function GET() {
@@ -18,7 +18,7 @@ export async function GET() {
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as GuestListRow[];
     const counts = await countEntries(rows.map((row) => row.id));
-    return NextResponse.json({ guestLists: rows.map((row) => publicGuestList(row, counts.get(row.id) ?? 0)) });
+    return NextResponse.json({ guestLists: rows.map((row) => publicGuestList(row, counts.get(row.id) ?? NO_GUESTS)) });
   } catch {
     return NextResponse.json({ guestLists: [] });
   }

@@ -39,7 +39,7 @@ export default function MyGuestListsPage() {
             <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
               {mine.guestLists.map((list) => (
                 <GuestListCard key={list.id} list={list} tr={tr} href={tr.href(`/private-event/guest-lists/${list.id}`)} footer={
-                  <div className="flex items-center justify-between text-sm font-bold"><span className="flex items-center gap-2"><Users className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{list.guestCount} / {list.maxGuests} {tr("registered")}</span><Link href={tr.href(`/private-event/guest-lists/${list.id}`)} className="text-cyan-700 hover:underline dark:text-cyan-300">{tr("Manage")}</Link></div>
+                  <div className="flex items-center justify-between text-sm font-bold"><span className="flex items-center gap-2"><Users className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{list.guestCount}{list.maxGuests !== null ? ` / ${list.maxGuests}` : ""} {tr("registered")}</span><Link href={tr.href(`/private-event/guest-lists/${list.id}`)} className="text-cyan-700 hover:underline dark:text-cyan-300">{tr("Manage")}</Link></div>
                 } />
               ))}
             </div>

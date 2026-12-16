@@ -11,10 +11,14 @@ export type GuestListRow = {
   description: string;
   benefit: string;
   venue: string;
+  venue_instagram: string;
+  venue_map_url: string;
   image_url: string | null;
   starts_at: string | null;
   closes_at: string;
-  max_guests: number;
+  max_guests: number | null;
+  max_female: number | null;
+  max_male: number | null;
   max_per_person: number;
   audience: "mixed" | "female";
   status: "open" | "closed";
@@ -22,11 +26,11 @@ export type GuestListRow = {
   updated_at: string;
 };
 
-export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,image_url,starts_at,closes_at,max_guests,max_per_person,audience,status,created_at,updated_at";
+export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,venue_instagram,venue_map_url,image_url,starts_at,closes_at,max_guests,max_female,max_male,max_per_person,audience,status,created_at,updated_at";
 
 export type GuestListViewer = { userId: string; email: string; name: string; isAdmin: boolean; canHost: boolean };
 
-export const GUEST_LIST_FIELD_KEYS = ["title", "description", "benefit", "venue", "startsAt", "closesAt", "maxGuests", "maxPerPerson", "audience"] as const;
+export const GUEST_LIST_FIELD_KEYS = ["title", "description", "benefit", "venue", "venueInstagram", "venueMapUrl", "startsAt", "closesAt", "maxGuests", "maxFemale", "maxMale", "maxPerPerson", "audience"] as const;
 
 /** Signed-in user from the website cookie or the app's Bearer token, plus their guest list rights. */
 export async function getGuestListViewer(request: NextRequest): Promise<GuestListViewer | null> {
@@ -69,42 +73,72 @@ export function isValidPhone(phone: string) {
   return digits.length >= 7 && digits.length <= 15 && /^[+\d\s()-]+$/.test(phone.trim());
 }
 
-export function listState(row: Pick<GuestListRow, "status" | "closes_at" | "max_guests">, count: number) {
+export type GuestCounts = { total: number; female: number; male: number };
+type LimitRow = Pick<GuestListRow, "max_guests" | "max_female" | "max_male" | "audience">;
+
+const leftOf = (max: number | null | undefined, used: number) => (max === null || max === undefined ? null : Math.max(0, max - used));
+
+/** Spots left overall and per gender; null means unlimited. */
+export function spotsLeft(row: LimitRow, counts: GuestCounts) {
+  const total = leftOf(row.max_guests, counts.total);
+  const cap = (value: number | null) => (value === null ? total : total === null ? value : Math.min(value, total));
+  const female = cap(leftOf(row.max_female, counts.female));
+  const male = row.audience === "female" ? 0 : cap(leftOf(row.max_male, counts.male));
+  const any = female === null || male === null ? total : Math.min(total ?? Infinity, female + male);
+  return { total: any, female, male };
+}
+
+export function listState(row: Pick<GuestListRow, "status" | "closes_at"> & Partial<LimitRow>, counts: GuestCounts | null) {
   if (row.status === "closed") return "closed" as const;
   if (Date.parse(row.closes_at) <= Date.now()) return "closed" as const;
-  if (count >= row.max_guests) return "full" as const;
+  if (counts && spotsLeft({ max_guests: row.max_guests ?? null, max_female: row.max_female ?? null, max_male: row.max_male ?? null, audience: row.audience ?? "mixed" }, counts).total === 0) return "full" as const;
   return "open" as const;
 }
 
 export async function countEntries(listIds: string[]) {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, GuestCounts>();
   if (listIds.length === 0) return counts;
   const admin = createSupabaseAdminClient();
-  const { data } = await admin.from("guest_list_entries").select("guest_list_id").in("guest_list_id", listIds);
-  for (const row of data ?? []) counts.set(row.guest_list_id, (counts.get(row.guest_list_id) ?? 0) + 1);
+  const { data } = await admin.from("guest_list_entries").select("guest_list_id,gender").in("guest_list_id", listIds);
+  for (const row of data ?? []) {
+    const current = counts.get(row.guest_list_id) ?? { total: 0, female: 0, male: 0 };
+    current.total += 1;
+    if (row.gender === "female") current.female += 1;
+    if (row.gender === "male") current.male += 1;
+    counts.set(row.guest_list_id, current);
+  }
   return counts;
 }
 
-export function publicGuestList(row: GuestListRow, count: number) {
+export const NO_GUESTS: GuestCounts = { total: 0, female: 0, male: 0 };
+
+export function publicGuestList(row: GuestListRow, counts: GuestCounts) {
+  const left = spotsLeft(row, counts);
   return {
     code: row.share_code,
     title: row.title,
     description: row.description,
     benefit: row.benefit,
     venue: row.venue,
+    venueInstagram: row.venue_instagram ?? "",
+    venueMapUrl: row.venue_map_url ?? "",
     imageUrl: row.image_url,
     startsAt: row.starts_at,
     closesAt: row.closes_at,
     maxGuests: row.max_guests,
+    maxFemale: row.max_female,
+    maxMale: row.audience === "female" ? 0 : row.max_male,
     maxPerPerson: row.max_per_person,
     audience: row.audience ?? "mixed",
-    spotsLeft: Math.max(0, row.max_guests - count),
-    state: listState(row, count),
+    spotsLeft: left.total,
+    femaleLeft: left.female,
+    maleLeft: left.male,
+    state: listState(row, counts),
   };
 }
 
-export function hostGuestList(row: GuestListRow, count: number) {
-  return { id: row.id, ...publicGuestList(row, count), status: row.status, guestCount: count, createdAt: row.created_at };
+export function hostGuestList(row: GuestListRow, counts: GuestCounts) {
+  return { id: row.id, ...publicGuestList(row, counts), status: row.status, guestCount: counts.total, femaleCount: counts.female, maleCount: counts.male, createdAt: row.created_at };
 }
 
 const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -120,7 +154,45 @@ export async function uploadGuestListImage(listId: string, file: File) {
   return admin.storage.from("events").getPublicUrl(path).data.publicUrl;
 }
 
-type FieldInput = { title?: unknown; description?: unknown; benefit?: unknown; venue?: unknown; startsAt?: unknown; closesAt?: unknown; maxGuests?: unknown; maxPerPerson?: unknown; audience?: unknown };
+type FieldInput = { title?: unknown; description?: unknown; benefit?: unknown; venue?: unknown; venueInstagram?: unknown; venueMapUrl?: unknown; startsAt?: unknown; closesAt?: unknown; maxGuests?: unknown; maxFemale?: unknown; maxMale?: unknown; maxPerPerson?: unknown; audience?: unknown };
+
+/** "@club", "club" or an instagram.com link -> https://www.instagram.com/club/ ("" clears it). */
+export function normalizeInstagram(value: string) {
+  const raw = value.trim();
+  if (!raw) return "";
+  let handle = raw;
+  const link = raw.match(/^(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\/([^/?#\s]+)/i);
+  if (link) handle = link[1];
+  handle = handle.replace(/^@/, "");
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(handle)) throw new Error("Please enter the place's Instagram name (like @placename) or its Instagram link.");
+  return `https://www.instagram.com/${handle}/`;
+}
+
+const GOOGLE = "google\\.(?:com|co)(?:\\.[a-z]{2})?|google\\.[a-z]{2}";
+const MAP_HOSTS = new RegExp(`^(?:maps\\.app\\.goo\\.gl|goo\\.gl|maps\\.(?:${GOOGLE})|(?:www\\.)?(?:${GOOGLE}))$`, "i");
+
+/** Only Google Maps links are accepted, so guests are never sent somewhere unexpected. */
+export function normalizeMapUrl(value: string) {
+  const raw = value.trim();
+  if (!raw) return "";
+  let url: URL;
+  try { url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { throw new Error("Please paste the Google Maps link of the place."); }
+  const host = url.hostname.toLowerCase();
+  const googleSite = /^(?:www\.)?google\./.test(host);
+  if (!MAP_HOSTS.test(host) || (googleSite && !url.pathname.startsWith("/maps")) || (host === "goo.gl" && !url.pathname.startsWith("/maps"))) {
+    throw new Error("Please paste the Google Maps link of the place (from Share > Copy link in Google Maps).");
+  }
+  url.protocol = "https:";
+  return url.toString();
+}
+
+/** "" or "unlimited" -> null (no limit), otherwise a whole number 0..10000. */
+function readLimit(value: unknown, label: string) {
+  if (value === null || value === "" || value === "unlimited") return null;
+  const max = Number(value);
+  if (!Number.isInteger(max) || max < 0 || max > 10000) throw new Error(`${label} must be between 0 and 10,000, or Unlimited.`);
+  return max;
+}
 
 /** Validates host form fields. `partial` allows leaving fields out when editing. */
 export function readGuestListFields(input: FieldInput, partial = false) {
@@ -133,6 +205,8 @@ export function readGuestListFields(input: FieldInput, partial = false) {
   const description = text(input.description, 4000); if (description !== undefined) out.description = description;
   const benefit = text(input.benefit, 240); if (benefit !== undefined) out.benefit = benefit;
   const venue = text(input.venue, 160); if (venue !== undefined) out.venue = venue;
+  const instagram = text(input.venueInstagram, 300); if (instagram !== undefined) out.venue_instagram = normalizeInstagram(instagram);
+  const mapUrl = text(input.venueMapUrl, 600); if (mapUrl !== undefined) out.venue_map_url = normalizeMapUrl(mapUrl);
   if (input.startsAt !== undefined) {
     const value = text(input.startsAt, 40);
     if (value) { const date = new Date(value); if (Number.isNaN(date.getTime())) throw new Error("The event date is not valid."); out.starts_at = date.toISOString(); }
@@ -143,20 +217,32 @@ export function readGuestListFields(input: FieldInput, partial = false) {
     if (Number.isNaN(date.getTime())) throw new Error("Please choose when the guest list closes.");
     out.closes_at = date.toISOString();
   }
-  if (input.maxGuests !== undefined || !partial) {
-    const max = Number(input.maxGuests);
-    if (!Number.isInteger(max) || max < 1 || max > 10000) throw new Error("The max number of guests must be between 1 and 10,000.");
+  const audience = input.audience === undefined ? undefined : input.audience === "" ? "mixed" : input.audience;
+  if (input.maxFemale !== undefined || input.maxMale !== undefined) {
+    // New form: a limit for ladies and one for men, each can be Unlimited.
+    const female = readLimit(input.maxFemale, "The number of ladies");
+    const male = audience === "female" ? 0 : readLimit(input.maxMale, "The number of men");
+    if (female === 0 && (male === 0 || audience === "female")) throw new Error("Please allow at least 1 guest.");
+    out.max_female = female;
+    out.max_male = male;
+    out.max_guests = female === null || male === null ? null : female + male;
+  } else if (input.maxGuests !== undefined || !partial) {
+    // Older app versions send one total.
+    const max = readLimit(input.maxGuests, "The max number of guests");
+    if (max === 0) throw new Error("Please allow at least 1 guest.");
     out.max_guests = max;
+    out.max_female = null;
+    out.max_male = audience === "female" ? 0 : null;
   }
   if (input.maxPerPerson !== undefined || !partial) {
     const per = input.maxPerPerson === undefined || input.maxPerPerson === "" ? 5 : Number(input.maxPerPerson);
     if (!Number.isInteger(per) || per < 1 || per > 50) throw new Error("Names per person must be between 1 and 50.");
     out.max_per_person = per;
   }
-  if (input.audience !== undefined || !partial) {
-    const audience = input.audience === undefined || input.audience === "" ? "mixed" : input.audience;
-    if (audience !== "mixed" && audience !== "female") throw new Error("Choose Mixed or Ladies only.");
-    out.audience = audience;
+  if (audience !== undefined || !partial) {
+    const value = audience ?? "mixed";
+    if (value !== "mixed" && value !== "female") throw new Error("Choose Mixed or Ladies only.");
+    out.audience = value;
   }
   return out;
 }

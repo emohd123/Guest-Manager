@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
-import { GUEST_LIST_FIELD_KEYS, countEntries, getGuestListViewer, GUEST_LIST_COLUMNS, hostGuestList, newShareCode, readGuestListFields, uploadGuestListImage, type GuestListRow } from "@/server/guest-lists";
+import { GUEST_LIST_FIELD_KEYS, countEntries, NO_GUESTS, getGuestListViewer, GUEST_LIST_COLUMNS, hostGuestList, newShareCode, readGuestListFields, uploadGuestListImage, type GuestListRow } from "@/server/guest-lists";
 
 /** The signed-in host's guest lists, and whether they may create new ones. */
 export async function GET(request: NextRequest) {
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   if (error) return NextResponse.json({ error: error.message, canHost: viewer.canHost, guestLists: [] }, { status: 500 });
   const rows = (data ?? []) as GuestListRow[];
   const counts = await countEntries(rows.map((row) => row.id));
-  return NextResponse.json({ canHost: viewer.canHost, isAdmin: viewer.isAdmin, guestLists: rows.map((row) => hostGuestList(row, counts.get(row.id) ?? 0)) });
+  return NextResponse.json({ canHost: viewer.canHost, isAdmin: viewer.isAdmin, guestLists: rows.map((row) => hostGuestList(row, counts.get(row.id) ?? NO_GUESTS)) });
 }
 
 /** Create a guest list (multipart form: fields + optional "image" file). */
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     const admin = createSupabaseAdminClient();
     const { data, error } = await admin.from("guest_lists").insert({ id, host_id: viewer.userId, share_code: newShareCode(), image_url: imageUrl, ...fields }).select(GUEST_LIST_COLUMNS).single();
     if (error) throw new Error(error.message);
-    return NextResponse.json({ guestList: hostGuestList(data as GuestListRow, 0) }, { status: 201 });
+    return NextResponse.json({ guestList: hostGuestList(data as GuestListRow, NO_GUESTS) }, { status: 201 });
   } catch (cause) {
     return NextResponse.json({ error: cause instanceof Error ? cause.message : "Please try again." }, { status: 400 });
   }

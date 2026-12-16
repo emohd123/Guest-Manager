@@ -3,8 +3,8 @@
 import { usePublicCopy } from "@/lib/use-public-copy";
 import { FormEvent, use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, LogIn, MapPin, Plus, Settings2, Trash2, Users, X } from "lucide-react";
-import { formatWhen, GenderPicker, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, StateBadge, type PublicGuestList } from "@/components/guest-lists/shared";
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, LogIn, Plus, Settings2, Trash2, Users, X } from "lucide-react";
+import { formatWhen, GenderPicker, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
 
 type Entry = { id: string; name: string; phone: string; gender: "male" | "female" | null; createdAt: string };
 type Payload = { guestList: PublicGuestList; signedIn: boolean; isHost: boolean; hostListId: string | null; myEntries: Entry[] };
@@ -28,7 +28,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
   useEffect(() => { void load(); }, [load]);
 
   const list = data?.guestList;
-  const canAddMore = list ? Math.min(list.maxPerPerson - (data?.myEntries.length ?? 0), list.spotsLeft) : 0;
+  const canAddMore = list ? Math.min(list.maxPerPerson - (data?.myEntries.length ?? 0), list.spotsLeft ?? Infinity) : 0;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -69,17 +69,22 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
         <Link href={tr.href("/private-event")} className="inline-flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"><ArrowLeft className="h-4 w-4 rtl:rotate-180" />{tr("Private events")}</Link>
 
         <section className="mt-4 overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl shadow-slate-200/70 dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/25">
-          {list.imageUrl ? <img src={list.imageUrl} alt="" className="max-h-[28rem] w-full object-cover" /> : <div className="h-40 bg-[radial-gradient(circle_at_20%_0%,rgba(34,211,238,0.25),transparent_37%),linear-gradient(135deg,#13263b,#090c14_66%,#151222)]" />}
+          {list.imageUrl ? (
+            <div className="relative overflow-hidden bg-[#0b0d14]">
+              <div aria-hidden className="absolute inset-0 scale-110 bg-cover bg-center opacity-60 blur-2xl" style={{ backgroundImage: `url(${list.imageUrl})` }} />
+              <img src={list.imageUrl} alt="" className="relative mx-auto block h-auto max-h-[85vh] w-auto max-w-full" />
+            </div>
+          ) : <div className="h-40 bg-[radial-gradient(circle_at_20%_0%,rgba(34,211,238,0.25),transparent_37%),linear-gradient(135deg,#13263b,#090c14_66%,#151222)]" />}
           <div className="p-6 sm:p-8">
             <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}<span className="text-xs font-black uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{tr("Guest list")}</span></div>
             <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{list.title}</h1>
             {list.benefit ? <div className="mt-5 flex items-start gap-3 rounded-2xl bg-cyan-50 p-4 text-cyan-950 dark:bg-cyan-300/10 dark:text-cyan-50"><Gift className="mt-0.5 h-5 w-5 shrink-0 text-cyan-600 dark:text-cyan-300" /><div><p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300">{tr("Guest list benefit")}</p><p className="mt-1 text-lg font-black">{list.benefit}</p></div></div> : null}
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
               {list.startsAt ? <p className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{formatWhen(list.startsAt, tr.locale)}</p> : null}
-              {list.venue ? <p className="flex items-center gap-2"><MapPin className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{list.venue}</p> : null}
               <p className="flex items-center gap-2"><Clock3 className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{tr("List closes")} {formatWhen(list.closesAt, tr.locale)}</p>
-              <p className="flex items-center gap-2"><Users className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{list.state === "open" ? `${list.spotsLeft} ${tr("spots left")}` : list.state === "full" ? tr("The guest list is full") : tr("The guest list is closed")}</p>
+              <p className="flex items-center gap-2"><Users className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{list.state === "open" ? (spotsText(list, tr) || tr("Open now")) : list.state === "full" ? tr("The guest list is full") : tr("The guest list is closed")}</p>
             </div>
+            <div className="mt-5 text-sm"><VenueLinks list={list} tr={tr} /></div>
             {list.description ? <p className="mt-5 whitespace-pre-line text-sm leading-7 text-slate-600 dark:text-slate-300">{list.description}</p> : null}
             {data.isHost && data.hostListId ? <Link href={tr.href(`/private-event/guest-lists/${data.hostListId}`)} className={`${secondaryButton} mt-6`}><Settings2 className="h-4 w-4" />{tr("Manage this guest list")}</Link> : null}
           </div>
@@ -127,7 +132,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
                       <input className={inputClass} placeholder={tr("Full name")} value={row.name} autoComplete={index === 0 ? "name" : "off"} onChange={(event) => setRows((all) => all.map((item, i) => i === index ? { ...item, name: event.target.value } : item))} />
                       <input className={inputClass} placeholder={tr("Phone number")} inputMode="tel" dir="ltr" value={row.phone} autoComplete={index === 0 ? "tel" : "off"} onChange={(event) => setRows((all) => all.map((item, i) => i === index ? { ...item, phone: event.target.value } : item))} />
                     </div>
-                    {list.audience === "female" ? null : <div className="mt-2"><GenderPicker value={row.gender} tr={tr} onChange={(gender) => setRows((all) => all.map((item, i) => i === index ? { ...item, gender } : item))} /></div>}
+                    {list.audience === "female" ? null : <div className="mt-2"><GenderPicker value={row.gender} tr={tr} full={{ male: list.maleLeft === 0, female: list.femaleLeft === 0 }} onChange={(gender) => setRows((all) => all.map((item, i) => i === index ? { ...item, gender } : item))} /></div>}
                   </div>
                 ))}
               </div>

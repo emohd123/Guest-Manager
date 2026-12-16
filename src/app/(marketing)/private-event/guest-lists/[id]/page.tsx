@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, Copy, Download, ExternalLink, Lock, Pencil, Search, Share2, Trash2, Unlock, Users } from "lucide-react";
 import { GuestListForm } from "@/components/guest-lists/guest-list-form";
-import { formatWhen, inputClass, LadiesBadge, primaryButton, secondaryButton, StateBadge, type HostGuestList } from "@/components/guest-lists/shared";
+import { formatWhen, FullPicture, inputClass, LadiesBadge, primaryButton, secondaryButton, StateBadge, VenueLinks, type HostGuestList } from "@/components/guest-lists/shared";
 
 type Entry = { id: string; name: string; phone: string; gender: "male" | "female" | null; createdAt: string; addedBy: string };
 
@@ -67,7 +67,10 @@ export default function ManageGuestListPage({ params }: { params: Promise<{ id: 
   if (error) return <main className="min-h-screen bg-slate-50 px-4 py-24 text-center text-slate-900 dark:bg-[#080b12] dark:text-white"><p className="text-xl font-black">{error}</p><Link href={tr.href("/private-event/guest-lists")} className={`${secondaryButton} mt-6`}>{tr("My guest lists")}</Link></main>;
   if (!list) return <main className="min-h-screen bg-slate-50 px-4 py-16 dark:bg-[#080b12]"><div className="mx-auto h-96 max-w-5xl animate-pulse rounded-[2rem] bg-slate-200 dark:bg-white/10" /></main>;
 
-  const percent = Math.min(100, Math.round((list.guestCount / list.maxGuests) * 100));
+  const bars = [
+    { key: "female", label: tr("Ladies"), count: list.femaleCount, max: list.maxFemale, color: "bg-pink-400" },
+    ...(list.audience === "female" ? [] : [{ key: "male", label: tr("Men"), count: list.maleCount, max: list.maxMale, color: "bg-cyan-400" }]),
+  ];
   return (
     <main className="min-h-screen bg-slate-50 px-4 pb-28 pt-20 text-slate-900 dark:bg-[#080b12] dark:text-white sm:px-6 sm:pt-24">
       <div className="mx-auto max-w-5xl">
@@ -76,13 +79,22 @@ export default function ManageGuestListPage({ params }: { params: Promise<{ id: 
         {justCreated ? <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 font-bold text-emerald-900 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-100">{tr("Your guest list is live! Share the link below so people can join.")}</div> : null}
 
         <section className="mt-4 overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl shadow-slate-200/70 dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/25 sm:flex">
-          <div className="h-48 shrink-0 bg-gradient-to-br from-[#13263b] to-[#151222] bg-cover bg-center sm:h-auto sm:w-72" style={list.imageUrl ? { backgroundImage: `url(${list.imageUrl})` } : undefined} />
+          {list.imageUrl ? <FullPicture src={list.imageUrl} className="h-64 shrink-0 sm:h-auto sm:min-h-64 sm:w-72" /> : <div className="h-48 shrink-0 bg-gradient-to-br from-[#13263b] to-[#151222] sm:h-auto sm:w-72" />}
           <div className="flex-1 p-6">
             <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.benefit ? <span className="text-sm font-bold text-cyan-700 dark:text-cyan-300">{list.benefit}</span> : null}</div>
             <h1 className="mt-2 text-2xl font-black sm:text-3xl">{list.title}</h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{[formatWhen(list.startsAt, tr.locale), list.venue].filter(Boolean).join(" · ")}</p>
+            {list.startsAt ? <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{formatWhen(list.startsAt, tr.locale)}</p> : null}
+            <div className="mt-2 text-sm text-slate-600 dark:text-slate-300"><VenueLinks list={list} tr={tr} /></div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{tr("List closes")} {formatWhen(list.closesAt, tr.locale)} · {tr("Up to")} {list.maxPerPerson} {tr("names per person")}</p>
-            <div className="mt-4"><div className="flex justify-between text-sm font-black"><span className="flex items-center gap-2"><Users className="h-4 w-4" />{list.guestCount} / {list.maxGuests} {tr("registered")}</span><span>{list.spotsLeft} {tr("spots left")}</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10"><div className="h-full rounded-full bg-cyan-400" style={{ width: `${percent}%` }} /></div></div>
+            <div className="mt-4 space-y-3">
+              <p className="flex items-center gap-2 text-sm font-black"><Users className="h-4 w-4" />{list.guestCount}{list.maxGuests !== null ? ` / ${list.maxGuests}` : ""} {tr("registered")}</p>
+              {bars.map((bar) => (
+                <div key={bar.key}>
+                  <div className="flex justify-between text-sm font-bold"><span>{bar.label}</span><span>{bar.count} / {bar.max === null ? tr("Unlimited") : bar.max}</span></div>
+                  {bar.max ? <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10"><div className={`h-full rounded-full ${bar.color}`} style={{ width: `${Math.min(100, Math.round((bar.count / bar.max) * 100))}%` }} /></div> : null}
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
