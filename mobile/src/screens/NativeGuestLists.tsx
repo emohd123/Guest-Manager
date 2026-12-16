@@ -7,6 +7,7 @@ import { Text, TextInput } from "../ui/typography";
 import { LinearGradient } from "expo-linear-gradient";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
 import { useCustomer } from "../features/customerContext";
+import { useAppAppearance } from "../features/appAppearance";
 import { getApiBaseUrl } from "../config";
 import type { AppLocale } from "../features/nativeMarketplace";
 import {
@@ -180,20 +181,24 @@ function GuestListModal({ view, setView, locale, tr, onSignIn, onChanged }: { vi
   </Modal>;
 }
 
-/** Dark and gold palette for the guest list page. */
-const LUX = { bg: "#07070A", card: "#101014", text: "#F8F5EC", muted: "#A39F94", gold: "#D4AF37", goldLight: "#F3D98B", goldDeep: "#8C6B1F", goldSoft: "rgba(212,175,55,0.45)", hairline: "rgba(255,255,255,0.08)" };
+/** Guest list page colours: the app's own cyan accent on white (bright mode) or black (dark mode). */
+const LUX_DARK = { dark: true, bg: "#000000", card: "#111111", text: "#F1F5F9", muted: "#A4B4CB", label: "#22D3EE", accent: "#67E8F9", gold: "#06B6D4", goldLight: "#67E8F9", goldDeep: "#0E7490", goldSoft: "rgba(34,211,238,0.4)", hairline: "#292929", iconBg: "rgba(34,211,238,0.1)", chipBg: "#161616", rowBg: "#0A0A0A", inputBg: "#161616", inputBorder: "#525252", placeholder: "#7E8EA7", benefitBg: ["#06303A", "#0B1A1F"] as readonly [string, string], selBg: "rgba(34,211,238,0.14)", live: "#34D399", pink: "#F9A8D4", pinkOn: "#FBCFE8", pinkBorder: "rgba(244,114,182,0.6)", okBg: "rgba(52,211,153,0.1)", okBorder: "rgba(52,211,153,0.4)", okIcon: "#34D399", okText: "#A7F3D0", errBg: "rgba(248,113,113,0.1)", errBorder: "rgba(248,113,113,0.4)", errText: "#FECACA" };
+const LUX_LIGHT: typeof LUX_DARK = { dark: false, bg: "#F8FAFC", card: "#FFFFFF", text: "#0F172A", muted: "#64748B", label: "#0891B2", accent: "#0E7490", gold: "#0891B2", goldLight: "#22D3EE", goldDeep: "#0E7490", goldSoft: "rgba(8,145,178,0.35)", hairline: "#E2E8F0", iconBg: "#ECFEFF", chipBg: "#FFFFFF", rowBg: "#F8FAFC", inputBg: "#FFFFFF", inputBorder: "#E2E8F0", placeholder: "#7E8EA7", benefitBg: ["#ECFEFF", "#CFFAFE"], selBg: "rgba(8,145,178,0.1)", live: "#10B981", pink: "#DB2777", pinkOn: "#BE185D", pinkBorder: "rgba(219,39,119,0.5)", okBg: "rgba(16,185,129,0.1)", okBorder: "rgba(16,185,129,0.4)", okIcon: "#059669", okText: "#047857", errBg: "#FFF1E5", errBorder: "rgba(220,38,38,0.25)", errText: "#8C2D13" };
+const useLux = () => (useAppAppearance().dark ? LUX_DARK : LUX_LIGHT);
 
 function LuxButton({ title, onPress, busy, outline }: { title: string; onPress: () => void; busy?: boolean; outline?: boolean }) {
-  if (outline) return <Pressable accessibilityRole="button" onPress={onPress} style={{ minHeight: 52, borderRadius: 999, borderWidth: 1, borderColor: LUX.gold, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 }}><Text style={{ color: LUX.goldLight, fontWeight: "900", fontSize: 15, letterSpacing: 0.3 }}>{title}</Text></Pressable>;
+  const L = useLux();
+  if (outline) return <Pressable accessibilityRole="button" onPress={onPress} style={{ minHeight: 52, borderRadius: 999, borderWidth: 1, borderColor: L.gold, backgroundColor: L.card, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 }}><Text style={{ color: L.accent, fontWeight: "900", fontSize: 15, letterSpacing: 0.3 }}>{title}</Text></Pressable>;
   return <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={{ borderRadius: 999, overflow: "hidden", opacity: busy ? 0.7 : 1 }}>
-    <LinearGradient colors={[LUX.goldLight, LUX.gold, LUX.goldDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ minHeight: 54, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 }}>
-      {busy ? <ActivityIndicator color="#1A1406" /> : <Text style={{ color: "#1A1406", fontWeight: "900", fontSize: 16, letterSpacing: 0.3 }}>{title}</Text>}
+    <LinearGradient colors={[L.gold, L.goldDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ minHeight: 54, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 }}>
+      {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 16, letterSpacing: 0.3 }}>{title}</Text>}
     </LinearGradient>
   </Pressable>;
 }
 
 function LuxInput({ locale, ...props }: React.ComponentProps<typeof TextInput> & { locale: AppLocale }) {
-  return <TextInput placeholderTextColor="#6E6A61" style={[{ color: LUX.text, fontSize: 15, minHeight: 50, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", backgroundColor: "#0A0A0D" }, direction(locale)]} {...props} />;
+  const L = useLux();
+  return <TextInput placeholderTextColor={L.placeholder} style={[{ color: L.text, fontSize: 15, minHeight: 50, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: L.inputBorder, backgroundColor: L.inputBg }, direction(locale)]} {...props} />;
 }
 
 function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; locale: AppLocale; tr: Tr; onSignIn: () => void; onManage: (id: string) => void }) {
@@ -232,12 +237,12 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
       { text: tr("Remove", "إزالة"), style: "destructive", onPress: () => void customer.token().then((token) => removeMyName(code, token, entryId)).then(load).catch((cause) => setError(cause.message)) },
     ]);
   }
-  const L = LUX;
+  const L = useLux();
   const spots = list.state === "open" ? (spotsText(list, tr) || tr("Open now", "مفتوحة")) : list.state === "full" ? tr("The guest list is full", "قائمة الضيوف مكتملة") : tr("The guest list is closed", "قائمة الضيوف مغلقة");
   const stateLabel = { open: tr("OPEN NOW", "مفتوحة الآن"), full: tr("FULL", "مكتملة"), closed: tr("CLOSED", "مغلقة") }[list.state];
   const infoRow = (icon: React.ComponentProps<typeof Feather>["name"], label: string, value: string, last?: boolean) =>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 14, borderBottomWidth: last ? 0 : 1, borderColor: L.hairline }}>
-      <View style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: L.goldSoft, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(212,175,55,0.08)" }}><Feather name={icon} size={16} color={L.gold} /></View>
+      <View style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: L.goldSoft, alignItems: "center", justifyContent: "center", backgroundColor: L.iconBg }}><Feather name={icon} size={16} color={L.gold} /></View>
       <View style={{ flex: 1 }}><Text style={[{ color: L.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.4 }, direction(locale)]}>{label}</Text><Text style={[{ color: L.text, fontSize: 16, fontWeight: "700", marginTop: 2 }, direction(locale)]}>{value}</Text></View>
     </View>;
   return <ScrollView style={{ flex: 1, backgroundColor: L.bg }} contentContainerStyle={{ padding: 18, paddingBottom: 110, gap: 18 }} keyboardShouldPersistTaps="handled">
@@ -247,22 +252,22 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
     </View> : null}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderColor: list.state === "open" ? L.gold : L.hairline, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: list.state === "open" ? "#34D399" : L.muted }} />
-        <Text style={{ color: list.state === "open" ? L.goldLight : L.muted, fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }}>{stateLabel}</Text>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: list.state === "open" ? L.live : L.muted }} />
+        <Text style={{ color: list.state === "open" ? L.accent : L.muted, fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }}>{stateLabel}</Text>
       </View>
-      {list.audience === "female" ? <View style={{ borderWidth: 1, borderColor: "rgba(244,114,182,0.6)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: "#F9A8D4", fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }}>{tr("LADIES ONLY", "للسيدات فقط")}</Text></View> : null}
+      {list.audience === "female" ? <View style={{ borderWidth: 1, borderColor: L.pinkBorder, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: L.pink, fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }}>{tr("LADIES ONLY", "للسيدات فقط")}</Text></View> : null}
     </View>
     <View style={{ gap: 10 }}>
-      <Text style={[{ color: L.gold, fontSize: 11, fontWeight: "900", letterSpacing: 3 }, direction(locale)]}>{tr("EXCLUSIVE GUEST LIST", "قائمة ضيوف حصرية")}</Text>
+      <Text style={[{ color: L.label, fontSize: 11, fontWeight: "900", letterSpacing: 3 }, direction(locale)]}>{tr("EXCLUSIVE GUEST LIST", "قائمة ضيوف حصرية")}</Text>
       <Text style={[{ color: L.text, fontSize: 34, lineHeight: 42, fontWeight: "900", letterSpacing: -0.5 }, direction(locale)]}>{list.title}</Text>
-      <LinearGradient colors={[L.gold, "rgba(212,175,55,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 2, width: 90, borderRadius: 2 }} />
+      <LinearGradient colors={[L.gold, "rgba(8,145,178,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 2, width: 90, borderRadius: 2 }} />
     </View>
     {list.benefit ? <View style={{ borderRadius: 24, padding: 1.5, overflow: "hidden" }}>
       <LinearGradient colors={[L.goldLight, L.goldDeep, L.gold]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
-      <LinearGradient colors={["#1C1608", "#0E0C07"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 23, padding: 20, flexDirection: "row", gap: 14, alignItems: "center" }}>
-        <LinearGradient colors={[L.goldLight, L.gold]} style={{ width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" }}><Feather name="gift" size={21} color="#1A1406" /></LinearGradient>
+      <LinearGradient colors={L.benefitBg} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 23, padding: 20, flexDirection: "row", gap: 14, alignItems: "center" }}>
+        <LinearGradient colors={[L.gold, L.goldDeep]} style={{ width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" }}><Feather name="gift" size={21} color="#FFFFFF" /></LinearGradient>
         <View style={{ flex: 1 }}>
-          <Text style={[{ color: L.gold, fontSize: 11, fontWeight: "900", letterSpacing: 2 }, direction(locale)]}>{tr("GUEST LIST BENEFIT", "ميزة قائمة الضيوف")}</Text>
+          <Text style={[{ color: L.label, fontSize: 11, fontWeight: "900", letterSpacing: 2 }, direction(locale)]}>{tr("GUEST LIST BENEFIT", "ميزة قائمة الضيوف")}</Text>
           <Text style={[{ color: L.text, fontSize: 21, lineHeight: 28, fontWeight: "900", marginTop: 4 }, direction(locale)]}>{list.benefit}</Text>
         </View>
       </LinearGradient>
@@ -273,22 +278,22 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
       {infoRow("users", tr("SPOTS", "الأماكن"), spots, !list.venue && !list.venueInstagram && !list.venueMapUrl)}
       {list.venue || list.venueInstagram || list.venueMapUrl ? <View style={{ paddingVertical: 14, gap: 12 }}>
         {list.venue ? <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <View style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: L.goldSoft, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(212,175,55,0.08)" }}><Feather name="map-pin" size={16} color={L.gold} /></View>
+          <View style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: L.goldSoft, alignItems: "center", justifyContent: "center", backgroundColor: L.iconBg }}><Feather name="map-pin" size={16} color={L.gold} /></View>
           <View style={{ flex: 1 }}><Text style={[{ color: L.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.4 }, direction(locale)]}>{tr("PLACE", "المكان")}</Text><Text style={[{ color: L.text, fontSize: 16, fontWeight: "700", marginTop: 2 }, direction(locale)]}>{list.venue}</Text></View>
         </View> : null}
         {list.venueInstagram || list.venueMapUrl ? <View style={{ flexDirection: "row", gap: 10 }}>
-          {list.venueInstagram ? <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(list.venueInstagram!)} style={{ flex: 1, minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: L.goldSoft, backgroundColor: "rgba(255,255,255,0.03)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}><Feather name="instagram" size={17} color={L.goldLight} /><Text style={{ color: L.text, fontWeight: "800" }}>{tr("Instagram", "إنستغرام")}</Text></Pressable> : null}
-          {list.venueMapUrl ? <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(list.venueMapUrl!)} style={{ flex: 1, minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: L.goldSoft, backgroundColor: "rgba(255,255,255,0.03)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}><Feather name="navigation" size={17} color={L.goldLight} /><Text style={{ color: L.text, fontWeight: "800" }}>{tr("Directions", "الاتجاهات")}</Text></Pressable> : null}
+          {list.venueInstagram ? <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(list.venueInstagram!)} style={{ flex: 1, minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: L.goldSoft, backgroundColor: L.chipBg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}><Feather name="instagram" size={17} color={L.accent} /><Text style={{ color: L.text, fontWeight: "800" }}>{tr("Instagram", "إنستغرام")}</Text></Pressable> : null}
+          {list.venueMapUrl ? <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(list.venueMapUrl!)} style={{ flex: 1, minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: L.goldSoft, backgroundColor: L.chipBg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}><Feather name="navigation" size={17} color={L.accent} /><Text style={{ color: L.text, fontWeight: "800" }}>{tr("Directions", "الاتجاهات")}</Text></Pressable> : null}
         </View> : null}
       </View> : null}
     </View>
     {list.description ? <Text style={[{ color: L.muted, fontSize: 15, lineHeight: 25 }, direction(locale)]}>{list.description}</Text> : null}
     {data.isHost && data.hostListId ? <LuxButton outline title={tr("Manage this guest list", "إدارة قائمة الضيوف هذه")} onPress={() => onManage(data.hostListId!)} /> : null}
-    {message ? <View style={{ flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: "rgba(52,211,153,0.1)", borderWidth: 1, borderColor: "rgba(52,211,153,0.4)", padding: 14, borderRadius: 16 }}><Feather name="check-circle" size={18} color="#34D399" /><Text style={{ color: "#A7F3D0", fontWeight: "800", flex: 1 }}>{message}</Text></View> : null}
+    {message ? <View style={{ flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: L.okBg, borderWidth: 1, borderColor: L.okBorder, padding: 14, borderRadius: 16 }}><Feather name="check-circle" size={18} color={L.okIcon} /><Text style={{ color: L.okText, fontWeight: "800", flex: 1 }}>{message}</Text></View> : null}
     {data.myEntries.length > 0 ? <View style={{ backgroundColor: L.card, borderRadius: 24, borderWidth: 1, borderColor: L.hairline, padding: 18, gap: 4 }}>
-      <Text style={[{ color: L.gold, fontSize: 11, fontWeight: "900", letterSpacing: 2, marginBottom: 6 }, direction(locale)]}>{tr("NAMES YOU ADDED", "الأسماء التي أضفتها")}</Text>
+      <Text style={[{ color: L.label, fontSize: 11, fontWeight: "900", letterSpacing: 2, marginBottom: 6 }, direction(locale)]}>{tr("NAMES YOU ADDED", "الأسماء التي أضفتها")}</Text>
       {data.myEntries.map((entry, i) => <View key={entry.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderColor: L.hairline }}>
-        <View style={{ flex: 1 }}><Text style={{ fontWeight: "800", color: L.text, fontSize: 15 }}>{entry.name}{entry.gender ? <Text style={{ color: entry.gender === "female" ? "#F9A8D4" : L.goldLight, fontWeight: "700" }}>{`  ·  ${entry.gender === "female" ? tr("Female", "أنثى") : tr("Male", "ذكر")}`}</Text> : null}</Text><Text style={{ color: L.muted, fontSize: 13, marginTop: 2 }}>{entry.phone}</Text></View>
+        <View style={{ flex: 1 }}><Text style={{ fontWeight: "800", color: L.text, fontSize: 15 }}>{entry.name}{entry.gender ? <Text style={{ color: entry.gender === "female" ? L.pink : L.accent, fontWeight: "700" }}>{`  ·  ${entry.gender === "female" ? tr("Female", "أنثى") : tr("Male", "ذكر")}`}</Text> : null}</Text><Text style={{ color: L.muted, fontSize: 13, marginTop: 2 }}>{entry.phone}</Text></View>
         {list.state !== "closed" ? <Pressable accessibilityRole="button" accessibilityLabel={tr("Remove", "إزالة")} onPress={() => removeMine(entry.id)} style={{ padding: 8 }}><Feather name="trash-2" size={18} color={L.muted} /></Pressable> : null}
       </View>)}
     </View> : null}
@@ -302,9 +307,9 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
         : <>
           <Text style={[{ color: L.text, fontSize: 22, fontWeight: "900" }, direction(locale)]}>{data.myEntries.length > 0 ? tr("Add more names", "أضف أسماء أخرى") : tr("Join the guest list", "انضم إلى قائمة الضيوف")}</Text>
           <Text style={[{ color: L.muted, fontSize: 13, lineHeight: 21 }, direction(locale)]}>{list.audience === "female" ? `${tr("This guest list is for ladies only.", "قائمة الضيوف هذه للسيدات فقط.")} ` : ""}{tr("Add a name and phone number for each person.", "أضف اسماً ورقم هاتف لكل شخص.")} {Number.isFinite(canAdd) ? `${tr("You can add up to", "يمكنك إضافة حتى")} ${canAdd}.` : ""}</Text>
-          {rows.map((row, index) => <View key={index} style={{ gap: 10, borderWidth: 1, borderColor: L.hairline, backgroundColor: "rgba(255,255,255,0.02)", borderRadius: 20, padding: 14 }}>
+          {rows.map((row, index) => <View key={index} style={{ gap: 10, borderWidth: 1, borderColor: L.hairline, backgroundColor: L.rowBg, borderRadius: 20, padding: 14 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ fontSize: 11, fontWeight: "900", color: L.gold, letterSpacing: 2 }}>{tr("GUEST", "الضيف")} {index + 1}</Text>
+              <Text style={{ fontSize: 11, fontWeight: "900", color: L.label, letterSpacing: 2 }}>{tr("GUEST", "الضيف")} {index + 1}</Text>
               {rows.length > 1 ? <Pressable onPress={() => setRows((all) => all.filter((_, i) => i !== index))} style={{ padding: 4 }}><Text style={{ fontSize: 12, fontWeight: "800", color: L.muted }}>✕ {tr("Remove", "إزالة")}</Text></Pressable> : null}
             </View>
             <LuxInput placeholder={tr("Full name", "الاسم الكامل")} locale={locale} value={row.name} onChangeText={(value) => setRows((all) => all.map((item, i) => i === index ? { ...item, name: value } : item))} />
@@ -313,14 +318,14 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
               {(["male", "female"] as const).map((g) => {
                 const on = row.gender === g;
                 const isFull = (g === "male" ? list.maleLeft : list.femaleLeft) === 0;
-                return <Pressable key={g} disabled={isFull} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: isFull }} onPress={() => setRows((all) => all.map((item, i) => i === index ? { ...item, gender: g } : item))} style={{ flex: 1, minHeight: 46, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center", opacity: isFull ? 0.4 : 1, borderColor: on ? (g === "female" ? "#F472B6" : L.gold) : L.hairline, backgroundColor: on ? (g === "female" ? "rgba(244,114,182,0.14)" : "rgba(212,175,55,0.14)") : "transparent" }}>
-                  <Text style={{ fontWeight: "900", color: on ? (g === "female" ? "#FBCFE8" : L.goldLight) : L.muted }}>{g === "male" ? tr("Male", "ذكر") : tr("Female", "أنثى")}{isFull ? ` · ${tr("Full", "مكتمل")}` : ""}</Text>
+                return <Pressable key={g} disabled={isFull} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: isFull }} onPress={() => setRows((all) => all.map((item, i) => i === index ? { ...item, gender: g } : item))} style={{ flex: 1, minHeight: 46, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center", opacity: isFull ? 0.4 : 1, borderColor: on ? (g === "female" ? "#F472B6" : L.gold) : L.hairline, backgroundColor: on ? (g === "female" ? "rgba(244,114,182,0.14)" : L.selBg) : "transparent" }}>
+                  <Text style={{ fontWeight: "900", color: on ? (g === "female" ? L.pinkOn : L.accent) : L.muted }}>{g === "male" ? tr("Male", "ذكر") : tr("Female", "أنثى")}{isFull ? ` · ${tr("Full", "مكتمل")}` : ""}</Text>
                 </Pressable>;
               })}
             </View>}
           </View>)}
-          {rows.length < canAdd ? <Pressable onPress={() => setRows((all) => [...all, { name: "", phone: "", gender: "" }])} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 46, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: L.goldSoft }}><Feather name="plus" size={16} color={L.goldLight} /><Text style={{ color: L.goldLight, fontWeight: "800" }}>{tr("Add another guest", "أضف ضيفاً آخر")}</Text></Pressable> : null}
-          {error ? <Text style={{ backgroundColor: "rgba(248,113,113,0.1)", borderWidth: 1, borderColor: "rgba(248,113,113,0.4)", color: "#FECACA", padding: 14, borderRadius: 14, lineHeight: 22 }}>{error}</Text> : null}
+          {rows.length < canAdd ? <Pressable onPress={() => setRows((all) => [...all, { name: "", phone: "", gender: "" }])} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 46, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: L.goldSoft }}><Feather name="plus" size={16} color={L.accent} /><Text style={{ color: L.accent, fontWeight: "800" }}>{tr("Add another guest", "أضف ضيفاً آخر")}</Text></Pressable> : null}
+          {error ? <Text style={{ backgroundColor: L.errBg, borderWidth: 1, borderColor: L.errBorder, color: L.errText, padding: 14, borderRadius: 14, lineHeight: 22 }}>{error}</Text> : null}
           <LuxButton title={rows.length > 1 ? `${tr("Add", "أضف")} ${rows.length} ${tr("names", "أسماء")}` : tr("Add me to the guest list", "أضفني إلى قائمة الضيوف")} busy={busy} onPress={() => void submit()} />
         </>}
     </View>
