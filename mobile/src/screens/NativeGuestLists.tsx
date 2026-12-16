@@ -52,11 +52,16 @@ function overallLeft(list: PublicGuestList) {
 }
 
 function spotsText(full: PublicGuestList, tr: Tr) {
-  const list = { ...full, spotsLeft: overallLeft(full) };
-  const f = list.femaleLeft ?? null, m = list.maleLeft ?? null;
-  if (list.audience === "mixed" && f !== null && m !== null && (list.spotsLeft === null || list.spotsLeft >= f + m)) return `${f} ${tr("for ladies", "للسيدات")} · ${m} ${tr("for men", "للرجال")}`;
-  if (list.audience === "mixed" && list.spotsLeft === null && (f !== null || m !== null)) return f !== null ? `${f} ${tr("spots left for ladies", "أماكن متبقية للسيدات")}` : `${m} ${tr("spots left for men", "أماكن متبقية للرجال")}`;
-  return list.spotsLeft === null || list.spotsLeft === undefined ? "" : `${list.spotsLeft} ${tr("spots left", "أماكن متبقية")}`;
+  const o = overallLeft(full), f = full.femaleLeft ?? null, m = full.maleLeft ?? null;
+  if (full.audience === "female") {
+    const v = f === null ? o : o === null ? f : Math.min(f, o);
+    return v === null ? tr("Unlimited spots", "أماكن غير محدودة") : `${v} ${tr("spots left", "أماكن متبقية")}`;
+  }
+  if (o !== null && (f === null || m === null || o < f + m)) return `${o} ${tr("spots left", "أماكن متبقية")}`;
+  if (f === null && m === null) return tr("Unlimited spots", "أماكن غير محدودة");
+  const ladies = f === null ? tr("Unlimited for ladies", "غير محدود للسيدات") : `${f} ${tr("for ladies", "للسيدات")}`;
+  const men = m === null ? tr("Unlimited for men", "غير محدود للرجال") : `${m} ${tr("for men", "للرجال")}`;
+  return `${ladies} · ${men}`;
 }
 
 /** Place name plus Instagram and Google Maps buttons. */
