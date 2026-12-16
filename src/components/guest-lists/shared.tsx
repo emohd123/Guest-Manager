@@ -21,6 +21,8 @@ export type PublicGuestList = {
   maxPerPerson: number;
   audience: "mixed" | "female";
   spotsLeft: number | null;
+  /** true = no overall limit (spotsLeft is then only a placeholder for older apps) */
+  spotsUnlimited?: boolean;
   femaleLeft: number | null;
   maleLeft: number | null;
   state: "open" | "full" | "closed";
@@ -77,7 +79,13 @@ export function FullPicture({ src, className = "", children }: { src: string; cl
 }
 
 /** "12 spots left", or nothing when there is no limit. */
-export function spotsText(list: Pick<PublicGuestList, "spotsLeft" | "femaleLeft" | "maleLeft" | "audience">, tr: Translate) {
+/** Overall spots left, or null when there is no overall limit. */
+export function overallLeft(list: Pick<PublicGuestList, "spotsLeft" | "spotsUnlimited">) {
+  return list.spotsUnlimited ? null : list.spotsLeft;
+}
+
+export function spotsText(full: Pick<PublicGuestList, "spotsLeft" | "spotsUnlimited" | "femaleLeft" | "maleLeft" | "audience">, tr: Translate) {
+  const list = { ...full, spotsLeft: overallLeft(full) };
   if (list.audience === "mixed" && list.femaleLeft !== null && list.maleLeft !== null && (list.spotsLeft === null || list.spotsLeft >= list.femaleLeft + list.maleLeft)) {
     return `${list.femaleLeft} ${tr("for ladies")} · ${list.maleLeft} ${tr("for men")}`;
   }
