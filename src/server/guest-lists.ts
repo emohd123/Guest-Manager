@@ -110,6 +110,9 @@ export async function countEntries(listIds: string[]) {
   return counts;
 }
 
+/** What older apps see as "spots left" when a list has no overall limit. */
+export const UNLIMITED_SPOTS = 999;
+
 export const NO_GUESTS: GuestCounts = { total: 0, female: 0, male: 0 };
 
 export function publicGuestList(row: GuestListRow, counts: GuestCounts) {
@@ -130,7 +133,10 @@ export function publicGuestList(row: GuestListRow, counts: GuestCounts) {
     maxMale: row.audience === "female" ? 0 : row.max_male,
     maxPerPerson: row.max_per_person,
     audience: row.audience ?? "mixed",
-    spotsLeft: left.total,
+    // Older app versions do math with spotsLeft, so it is always a number;
+    // spotsUnlimited tells newer clients there is no overall limit.
+    spotsLeft: left.total ?? UNLIMITED_SPOTS,
+    spotsUnlimited: left.total === null,
     femaleLeft: left.female,
     maleLeft: left.male,
     state: listState(row, counts),
@@ -226,7 +232,7 @@ export function readGuestListFields(input: FieldInput, partial = false) {
     out.max_female = female;
     out.max_male = male;
     out.max_guests = female === null || male === null ? null : female + male;
-  } else if (input.maxGuests !== undefined || !partial) {
+  } else if (!partial) {
     // Older app versions send one total.
     const max = readLimit(input.maxGuests, "The max number of guests");
     if (max === 0) throw new Error("Please allow at least 1 guest.");

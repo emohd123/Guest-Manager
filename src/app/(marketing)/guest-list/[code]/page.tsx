@@ -4,7 +4,7 @@ import { usePublicCopy } from "@/lib/use-public-copy";
 import { FormEvent, use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, LogIn, Plus, Settings2, Trash2, Users, X } from "lucide-react";
-import { formatWhen, GenderPicker, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
+import { formatWhen, GenderPicker, overallLeft, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
 
 type Entry = { id: string; name: string; phone: string; gender: "male" | "female" | null; createdAt: string };
 type Payload = { guestList: PublicGuestList; signedIn: boolean; isHost: boolean; hostListId: string | null; myEntries: Entry[] };
@@ -28,7 +28,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
   useEffect(() => { void load(); }, [load]);
 
   const list = data?.guestList;
-  const canAddMore = list ? Math.min(list.maxPerPerson - (data?.myEntries.length ?? 0), list.spotsLeft ?? Infinity) : 0;
+  const canAddMore = list ? Math.min(list.maxPerPerson - (data?.myEntries.length ?? 0), overallLeft(list) ?? Infinity) : 0;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
