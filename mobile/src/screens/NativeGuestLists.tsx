@@ -34,6 +34,54 @@ function LadiesBadge({ tr }: { tr: Tr }) {
   return <View style={{ alignSelf: "flex-start", backgroundColor: "#FCE7F3", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}><Text style={{ color: "#9D174D", fontSize: 12, fontWeight: "900" }}>{tr("Ladies only", "للسيدات فقط")}</Text></View>;
 }
 
+/** The whole picture, never cropped: its own shape, on a blurred copy of itself. */
+function FullImage({ uri, height, radius = 24 }: { uri: string; height?: number; radius?: number }) {
+  const [ratio, setRatio] = useState<number | null>(null);
+  useEffect(() => { let live = true; Image.getSize(uri, (w, h) => { if (live && w > 0 && h > 0) setRatio(w / h); }, () => undefined); return () => { live = false; }; }, [uri]);
+  const box = height ? { height } : { aspectRatio: Math.max(ratio ?? 16 / 9, 0.6) };
+  return <View style={[{ width: "100%", borderRadius: radius, overflow: "hidden", backgroundColor: "#0B0D14" }, box]}>
+    <Image source={{ uri }} blurRadius={24} style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.6 }} resizeMode="cover" />
+    <Image source={{ uri }} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
+  </View>;
+}
+
+/** "28 for ladies · 11 for men", "12 spots left", or "" when there is no limit. */
+function spotsText(list: PublicGuestList, tr: Tr) {
+  const f = list.femaleLeft ?? null, m = list.maleLeft ?? null;
+  if (list.audience === "mixed" && f !== null && m !== null && (list.spotsLeft === null || list.spotsLeft >= f + m)) return `${f} ${tr("for ladies", "للسيدات")} · ${m} ${tr("for men", "للرجال")}`;
+  if (list.audience === "mixed" && list.spotsLeft === null && (f !== null || m !== null)) return f !== null ? `${f} ${tr("spots left for ladies", "أماكن متبقية للسيدات")}` : `${m} ${tr("spots left for men", "أماكن متبقية للرجال")}`;
+  return list.spotsLeft === null || list.spotsLeft === undefined ? "" : `${list.spotsLeft} ${tr("spots left", "أماكن متبقية")}`;
+}
+
+/** Place name plus Instagram and Google Maps buttons. */
+function VenueLinks({ list, locale, tr }: { list: PublicGuestList; locale: AppLocale; tr: Tr }) {
+  const s = useNativeStyles();
+  if (!list.venue && !list.venueInstagram && !list.venueMapUrl) return null;
+  const chip = (key: string, label: string, icon: React.ComponentProps<typeof Feather>["name"], url: string, colors: [string, string, string]) =>
+    <Pressable key={key} accessibilityRole="link" onPress={() => void Linking.openURL(url)} style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, borderWidth: 1, borderColor: colors[0], backgroundColor: colors[1], paddingHorizontal: 14, minHeight: 40 }}>
+      <Feather name={icon} size={15} color={colors[2]} /><Text style={{ color: colors[2], fontWeight: "900" }}>{label}</Text>
+    </Pressable>;
+  return <View style={{ gap: 8 }}>
+    {list.venue ? <View style={s.row}><Feather name="map-pin" size={15} color="#0891B2" /><Text style={[s.body, direction(locale)]}>{list.venue}</Text></View> : null}
+    {list.venueInstagram || list.venueMapUrl ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {list.venueInstagram ? chip("ig", tr("Instagram", "إنستغرام"), "instagram", list.venueInstagram, ["#FBCFE8", "#FDF2F8", "#9D174D"]) : null}
+      {list.venueMapUrl ? chip("map", tr("Open in Google Maps", "افتح في خرائط Google"), "navigation", list.venueMapUrl, ["#A7F3D0", "#ECFDF5", "#065F46"]) : null}
+    </View> : null}
+  </View>;
+}
+
+/** A number of guests, or Unlimited (sent as "unlimited"). */
+function LimitField({ label, value, onChange, unlimited, onUnlimited, locale, tr, pink }: { label: string; value: string; onChange: (value: string) => void; unlimited: boolean; onUnlimited: (value: boolean) => void; locale: AppLocale; tr: Tr; pink?: boolean }) {
+  const s = useNativeStyles();
+  const on = pink ? ["#F472B6", "#FDF2F8", "#9D174D"] : ["#22D3EE", "#ECFEFF", "#164E63"];
+  return <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+    <View style={{ flex: 1 }}><NativeField label={label} locale={locale} value={unlimited ? "" : value} placeholder={unlimited ? tr("Unlimited", "بلا حد") : ""} editable={!unlimited} onChangeText={onChange} keyboardType="number-pad" /></View>
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: unlimited }} onPress={() => onUnlimited(!unlimited)} style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: unlimited ? on[0] : "#E2E8F0", backgroundColor: unlimited ? on[1] : "transparent", paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Text style={{ fontSize: 18, fontWeight: "900", color: unlimited ? on[2] : s.body.color }}>∞</Text><Text style={{ fontWeight: "900", color: unlimited ? on[2] : s.body.color }}>{tr("Unlimited", "بلا حد")}</Text>
+    </Pressable>
+  </View>;
+}
+
 function Choice<T extends string>({ options, value, onChange }: { options: Array<{ value: T; label: string; hint?: string; pink?: boolean }>; value: T | ""; onChange: (value: T) => void }) {
   const s = useNativeStyles();
   return <View style={{ flexDirection: "row", gap: 8 }}>
@@ -51,8 +99,8 @@ function Choice<T extends string>({ options, value, onChange }: { options: Array
 function ListCard({ list, locale, tr, onPress, footer }: { list: PublicGuestList; locale: AppLocale; tr: Tr; onPress: () => void; footer?: string }) {
   const s = useNativeStyles();
   return <Pressable accessibilityRole="button" onPress={onPress} style={[s.card, { padding: 0, overflow: "hidden", borderRadius: 24 }]}>
-    <View style={{ height: 170, backgroundColor: "#13263B" }}>
-      {list.imageUrl ? <Image source={{ uri: list.imageUrl }} style={{ width: "100%", height: 170 }} /> : null}
+    <View style={{ height: list.imageUrl ? 200 : 170, backgroundColor: "#13263B" }}>
+      {list.imageUrl ? <FullImage uri={list.imageUrl} height={200} radius={0} /> : null}
       <View style={{ position: "absolute", top: 12, left: 12, flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</View>
       {list.benefit ? <View style={{ position: "absolute", bottom: 12, left: 12, right: 12, flexDirection: "row" }}><View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, maxWidth: "100%" }}><Feather name="gift" size={13} color="#A5F3FC" /><Text numberOfLines={1} style={{ color: "white", fontSize: 12, fontWeight: "800" }}>{list.benefit}</Text></View></View> : null}
     </View>
@@ -60,7 +108,7 @@ function ListCard({ list, locale, tr, onPress, footer }: { list: PublicGuestList
       {list.startsAt ? <Text style={[{ color: "#0891B2", fontSize: 12, fontWeight: "800" }, direction(locale)]}>{when(list.startsAt, locale)}</Text> : null}
       <Text style={[s.heading, direction(locale)]}>{list.title}</Text>
       {list.venue ? <View style={s.row}><Feather name="map-pin" size={14} color="#0891B2" /><Text style={s.muted}>{list.venue}</Text></View> : null}
-      <Text style={[s.muted, direction(locale)]}>{tr("Closes", "تُغلق")} {when(list.closesAt, locale)}{list.state === "open" ? ` · ${list.spotsLeft} ${tr("spots left", "أماكن متبقية")}` : ""}</Text>
+      <Text style={[s.muted, direction(locale)]}>{tr("Closes", "تُغلق")} {when(list.closesAt, locale)}{list.state === "open" && spotsText(list, tr) ? ` · ${spotsText(list, tr)}` : ""}</Text>
       {footer ? <Text style={[{ fontWeight: "900", color: "#0891B2" }, direction(locale)]}>{footer}</Text> : null}
     </View>
   </Pressable>;
@@ -137,7 +185,7 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
   useEffect(() => { void load(); }, [load]);
   if (!data) return error ? <Text style={[s.error, { margin: 16 }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} />;
   const list = data.guestList;
-  const canAdd = Math.min(list.maxPerPerson - data.myEntries.length, list.spotsLeft);
+  const canAdd = Math.min(list.maxPerPerson - data.myEntries.length, list.spotsLeft ?? Infinity);
   async function submit() {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -157,16 +205,16 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
     ]);
   }
   return <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-    {list.imageUrl ? <Image source={{ uri: list.imageUrl }} style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 24 }} /> : null}
+    {list.imageUrl ? <FullImage uri={list.imageUrl} /> : null}
     <View style={{ flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</View>
     <Text style={[s.title, direction(locale)]}>{list.title}</Text>
     {list.benefit ? <View style={{ backgroundColor: "#ECFEFF", borderRadius: 18, padding: 16, flexDirection: "row", gap: 10, alignItems: "flex-start" }}><Feather name="gift" size={20} color="#0891B2" /><View style={{ flex: 1 }}><Text style={{ color: "#0E7490", fontSize: 11, fontWeight: "900" }}>{tr("GUEST LIST BENEFIT", "ميزة قائمة الضيوف")}</Text><Text style={{ color: "#083344", fontSize: 17, fontWeight: "900" }}>{list.benefit}</Text></View></View> : null}
     <View style={{ gap: 6 }}>
       {list.startsAt ? <View style={s.row}><Feather name="calendar" size={15} color="#0891B2" /><Text style={s.body}>{when(list.startsAt, locale)}</Text></View> : null}
-      {list.venue ? <View style={s.row}><Feather name="map-pin" size={15} color="#0891B2" /><Text style={s.body}>{list.venue}</Text></View> : null}
       <View style={s.row}><Feather name="clock" size={15} color="#0891B2" /><Text style={s.body}>{tr("List closes", "تُغلق القائمة")} {when(list.closesAt, locale)}</Text></View>
-      <View style={s.row}><Feather name="users" size={15} color="#0891B2" /><Text style={s.body}>{list.state === "open" ? `${list.spotsLeft} ${tr("spots left", "أماكن متبقية")}` : list.state === "full" ? tr("The guest list is full", "قائمة الضيوف مكتملة") : tr("The guest list is closed", "قائمة الضيوف مغلقة")}</Text></View>
+      <View style={s.row}><Feather name="users" size={15} color="#0891B2" /><Text style={s.body}>{list.state === "open" ? (spotsText(list, tr) || tr("Open now", "مفتوحة")) : list.state === "full" ? tr("The guest list is full", "قائمة الضيوف مكتملة") : tr("The guest list is closed", "قائمة الضيوف مغلقة")}</Text></View>
     </View>
+    <VenueLinks list={list} locale={locale} tr={tr} />
     {list.description ? <Text style={[s.body, direction(locale)]}>{list.description}</Text> : null}
     {data.isHost && data.hostListId ? <NativeButton secondary title={tr("Manage this guest list", "إدارة قائمة الضيوف هذه")} onPress={() => onManage(data.hostListId!)} /> : null}
     {message ? <Text style={{ backgroundColor: "#D1FAE5", color: "#065F46", padding: 14, borderRadius: 14, fontWeight: "800" }}>{message}</Text> : null}
@@ -216,7 +264,7 @@ function MineView({ locale, tr, onOpen, onCreate }: { locale: AppLocale; tr: Tr;
     {data?.canHost ? <NativeButton title={tr("+ Create guest list", "+ إنشاء قائمة ضيوف")} onPress={onCreate} /> : null}
     {data && !data.canHost ? <Text style={s.body}>{tr("Your account can't create guest lists yet. Ask iTicket to give you access.", "لا يمكن لحسابك إنشاء قوائم ضيوف بعد. اطلب من iTicket منحك الصلاحية.")}</Text> : null}
     {data && data.guestLists.length === 0 && data.canHost ? <Text style={s.body}>{tr("You haven't created a guest list yet.", "لم تنشئ قائمة ضيوف بعد.")}</Text> : null}
-    {data?.guestLists.map((list) => <ListCard key={list.id} list={list} locale={locale} tr={tr} onPress={() => onOpen(list.id)} footer={`${list.guestCount} / ${list.maxGuests} ${tr("registered", "مسجّل")} · ${tr("Manage", "إدارة")} ›`} />)}
+    {data?.guestLists.map((list) => <ListCard key={list.id} list={list} locale={locale} tr={tr} onPress={() => onOpen(list.id)} footer={`${list.guestCount}${list.maxGuests !== null ? ` / ${list.maxGuests}` : ""} ${tr("registered", "مسجّل")} · ${tr("Manage", "إدارة")} ›`} />)}
   </ScrollView>;
 }
 
@@ -244,16 +292,23 @@ function ManageView({ id, locale, tr, onEdit, onDeleted }: { id: string; locale:
   const female = entries.filter((entry) => entry.gender === "female");
   const male = entries.filter((entry) => entry.gender !== "female");
   const shown = tab === "female" ? female : male;
-  const percent = Math.min(100, Math.round((list.guestCount / list.maxGuests) * 100));
+  const bars = [
+    { key: "female", label: tr("Ladies", "السيدات"), count: list.femaleCount ?? female.length, max: list.maxFemale ?? null, color: "#F472B6" },
+    ...(list.audience === "female" ? [] : [{ key: "male", label: tr("Men", "الرجال"), count: list.maleCount ?? male.length, max: list.maxMale ?? null, color: "#22D3EE" }]),
+  ];
   return <ScrollView style={s.root} contentContainerStyle={s.content}>
-    {list.imageUrl ? <Image source={{ uri: list.imageUrl }} style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 24 }} /> : null}
+    {list.imageUrl ? <FullImage uri={list.imageUrl} /> : null}
     <View style={{ flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</View>
     <Text style={[s.title, direction(locale)]}>{list.title}</Text>
     {list.benefit ? <Text style={{ color: "#0891B2", fontWeight: "900" }}>{list.benefit}</Text> : null}
+    <VenueLinks list={list} locale={locale} tr={tr} />
     <Text style={s.muted}>{tr("List closes", "تُغلق القائمة")} {when(list.closesAt, locale)} · {tr("Up to", "حتى")} {list.maxPerPerson} {tr("names per person", "أسماء لكل شخص")}</Text>
     <View style={s.card}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}><Text style={{ fontWeight: "900", color: s.heading.color }}>{list.guestCount} / {list.maxGuests} {tr("registered", "مسجّل")}</Text><Text style={{ fontWeight: "900", color: s.heading.color }}>{list.spotsLeft} {tr("spots left", "أماكن متبقية")}</Text></View>
-      <View style={{ height: 8, borderRadius: 999, backgroundColor: "#E2E8F0", overflow: "hidden" }}><View style={{ width: `${percent}%`, height: 8, backgroundColor: "#22D3EE" }} /></View>
+      <Text style={{ fontWeight: "900", color: s.heading.color }}>{list.guestCount}{list.maxGuests !== null ? ` / ${list.maxGuests}` : ""} {tr("registered", "مسجّل")}</Text>
+      {bars.map((bar) => <View key={bar.key} style={{ gap: 6 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}><Text style={s.body}>{bar.label}</Text><Text style={{ fontWeight: "900", color: s.heading.color }}>{bar.count} / {bar.max === null ? tr("Unlimited", "بلا حد") : bar.max}</Text></View>
+        {bar.max ? <View style={{ height: 8, borderRadius: 999, backgroundColor: "#E2E8F0", overflow: "hidden" }}><View style={{ width: `${Math.min(100, Math.round((bar.count / bar.max) * 100))}%`, height: 8, backgroundColor: bar.color }} /></View> : null}
+      </View>)}
     </View>
     <NativeButton title={tr("Share link", "مشاركة الرابط")} onPress={() => void Share.share({ message: `${list.title}${list.benefit ? ` (${list.benefit})` : ""}\n${shareUrl}` })} />
     <NativeButton secondary title={tr("Download list (Excel)", "تنزيل القائمة (Excel)")} busy={action === "download"} onPress={() => void run("download", async (token) => { const { url } = await guestListDownloadLink(token, list.id); await Linking.openURL(url); })} />
@@ -314,7 +369,12 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
   const [description, setDescription] = useState(initial?.description ?? "");
   const [startsAt, setStartsAt] = useState<Date | null>(initial?.startsAt ? new Date(initial.startsAt) : null);
   const [closesAt, setClosesAt] = useState<Date | null>(initial?.closesAt ? new Date(initial.closesAt) : null);
-  const [maxGuests, setMaxGuests] = useState(String(initial?.maxGuests ?? 100));
+  const [venueInstagram, setVenueInstagram] = useState(initial?.venueInstagram ? initial.venueInstagram.replace(/^https:\/\/www\.instagram\.com\/([^/]+)\/?$/, "@$1") : "");
+  const [venueMapUrl, setVenueMapUrl] = useState(initial?.venueMapUrl ?? "");
+  const [maxFemale, setMaxFemale] = useState(String(initial?.maxFemale ?? 50));
+  const [femaleUnlimited, setFemaleUnlimited] = useState(initial ? initial.maxFemale === null || initial.maxFemale === undefined : false);
+  const [maxMale, setMaxMale] = useState(String(initial?.maxMale ?? 50));
+  const [maleUnlimited, setMaleUnlimited] = useState(initial ? initial.maxMale === null || initial.maxMale === undefined : false);
   const [maxPerPerson, setMaxPerPerson] = useState(String(initial?.maxPerPerson ?? 5));
   const [audience, setAudience] = useState<"mixed" | "female">(initial?.audience ?? "mixed");
   const [busy, setBusy] = useState(false);
@@ -331,9 +391,11 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
     setBusy(true); setError("");
     try {
       const form = new FormData();
-      form.append("title", title.trim()); form.append("benefit", benefit.trim()); form.append("venue", venue.trim()); form.append("description", description.trim());
+      form.append("title", title.trim()); form.append("benefit", benefit.trim()); form.append("venue", venue.trim()); form.append("venueInstagram", venueInstagram.trim()); form.append("venueMapUrl", venueMapUrl.trim()); form.append("description", description.trim());
       form.append("startsAt", startsAt ? startsAt.toISOString() : ""); form.append("closesAt", closesAt.toISOString());
-      form.append("maxGuests", maxGuests.trim()); form.append("maxPerPerson", maxPerPerson.trim()); form.append("audience", audience);
+      form.append("maxFemale", femaleUnlimited ? "unlimited" : maxFemale.trim());
+      if (audience === "mixed") form.append("maxMale", maleUnlimited ? "unlimited" : maxMale.trim());
+      form.append("maxPerPerson", maxPerPerson.trim()); form.append("audience", audience);
       if (image) {
         if (Platform.OS === "web" && image.file) form.append("image", image.file);
         else form.append("image", { uri: image.uri, name: image.name, type: image.type } as unknown as Blob);
@@ -347,20 +409,27 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
   const preview = image?.uri ?? initial?.imageUrl ?? null;
   return <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     <Pressable accessibilityRole="button" onPress={() => void pick().catch((cause) => setError(cause.message))} style={{ aspectRatio: 16 / 9, borderRadius: 20, borderWidth: 2, borderStyle: "dashed", borderColor: "#CBD5E1", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-      {preview ? <Image source={{ uri: preview }} style={{ position: "absolute", width: "100%", height: "100%" }} /> : <><Feather name="image" size={30} color="#94A3B8" /><Text style={s.muted}>{tr("Tap to add a picture", "اضغط لإضافة صورة")}</Text></>}
+      {preview ? <View style={{ position: "absolute", width: "100%", height: "100%", backgroundColor: "#0B0D14" }}><Image source={{ uri: preview }} blurRadius={24} resizeMode="cover" style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.6 }} /><Image source={{ uri: preview }} resizeMode="contain" style={{ width: "100%", height: "100%" }} /></View> : <><Feather name="image" size={30} color="#94A3B8" /><Text style={s.muted}>{tr("Tap to add a picture", "اضغط لإضافة صورة")}</Text></>}
     </Pressable>
     <Text style={[s.body, direction(locale)]}>{tr("Who can join", "من يمكنه الانضمام")}</Text>
     <Choice<"mixed" | "female"> value={audience} onChange={setAudience} options={[{ value: "mixed", label: tr("Mixed", "مختلط"), hint: tr("Men and women can join", "يمكن للرجال والنساء الانضمام") }, { value: "female", label: tr("Ladies only", "للسيدات فقط"), hint: tr("Only women can join", "يمكن للنساء فقط الانضمام"), pink: true }]} />
+    <LimitField label={tr("How many ladies", "عدد السيدات")} value={maxFemale} onChange={setMaxFemale} unlimited={femaleUnlimited} onUnlimited={setFemaleUnlimited} locale={locale} tr={tr} pink />
+    {audience === "mixed" ? <LimitField label={tr("How many men", "عدد الرجال")} value={maxMale} onChange={setMaxMale} unlimited={maleUnlimited} onUnlimited={setMaleUnlimited} locale={locale} tr={tr} /> : null}
     <NativeField label={tr("Event name", "اسم الفعالية")} locale={locale} value={title} onChangeText={setTitle} maxLength={160} />
     <NativeField label={tr("Guest list benefit", "ميزة قائمة الضيوف")} locale={locale} value={benefit} onChangeText={setBenefit} placeholder={tr("e.g. Free entry before 11pm", "مثال: دخول مجاني قبل الساعة 11 مساءً")} maxLength={240} />
     <Text style={[s.body, direction(locale)]}>{tr("Event date and time", "تاريخ ووقت الفعالية")}</Text>
     <DateTimeChips value={startsAt} onChange={setStartsAt} locale={locale} tr={tr} optional />
-    <NativeField label={tr("Place", "المكان")} locale={locale} value={venue} onChangeText={setVenue} maxLength={160} />
+    <View style={[s.card, { gap: 10 }]}>
+      <Text style={[s.heading, direction(locale)]}>{tr("Place", "المكان")}</Text>
+      <NativeField label={tr("Place name", "اسم المكان")} locale={locale} value={venue} onChangeText={setVenue} maxLength={160} />
+      <NativeField label={tr("Instagram page (optional)", "صفحة إنستغرام (اختياري)")} locale={locale} value={venueInstagram} onChangeText={setVenueInstagram} placeholder="@placename" autoCapitalize="none" autoCorrect={false} maxLength={300} />
+      <NativeField label={tr("Google Maps link (optional)", "رابط خرائط Google (اختياري)")} locale={locale} value={venueMapUrl} onChangeText={setVenueMapUrl} placeholder="https://maps.app.goo.gl/..." autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={600} />
+      <Text style={[s.muted, direction(locale)]}>{tr("In Google Maps, open the place, tap Share, then Copy link and paste it here.", "في خرائط Google افتح المكان، اضغط مشاركة ثم نسخ الرابط والصقه هنا.")}</Text>
+    </View>
     <NativeField label={tr("Description", "الوصف")} locale={locale} value={description} onChangeText={setDescription} multiline maxLength={4000} style={[s.input, direction(locale), { borderRadius: 18, minHeight: 100, textAlignVertical: "top" }]} />
     <Text style={[s.body, direction(locale)]}>{tr("List closes at", "وقت إغلاق القائمة")}</Text>
     <DateTimeChips value={closesAt} onChange={setClosesAt} locale={locale} tr={tr} />
     <View style={{ flexDirection: "row", gap: 10 }}>
-      <View style={{ flex: 1 }}><NativeField label={tr("Max people", "الحد الأقصى")} locale={locale} value={maxGuests} onChangeText={setMaxGuests} keyboardType="number-pad" /></View>
       <View style={{ flex: 1 }}><NativeField label={tr("Names per person", "أسماء لكل شخص")} locale={locale} value={maxPerPerson} onChangeText={setMaxPerPerson} keyboardType="number-pad" /></View>
     </View>
     {error ? <Text style={s.error}>{error}</Text> : null}
