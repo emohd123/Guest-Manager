@@ -863,11 +863,14 @@ export default function HallView3D({
             Math.hypot(item.x - stage.x, item.z - stage.z) > Math.hypot(best.x - stage.x, best.z - stage.z) ? item : best,
           chair);
       }
-      const eye = new THREE.Vector3(chair.x, chair.y + 1.25, chair.z);
       const look = (stageCenter ?? chair.focus).clone();
-      // Step the eye back a little, behind the chair's back, so the chair is in view.
-      const back = new THREE.Vector3(Math.sin(chair.yaw), 0, Math.cos(chair.yaw)).multiplyScalar(chair.scale * 0.6);
-      eye.add(back);
+      // Eyes of a seated person: over the seat cushion, a little above the
+      // top of the chair backs (chairs are about 2 units tall at scale 1),
+      // so the own chair and the row in front never fill the view.
+      const chairTop = chair.scale * 2.05;
+      const eye = new THREE.Vector3(chair.x, chair.y + chairTop + Math.max(0.35, chair.scale * 0.75), chair.z);
+      const towardStage = new THREE.Vector3(look.x - eye.x, 0, look.z - eye.z);
+      if (towardStage.lengthSq() > 1e-6) eye.add(towardStage.normalize().multiplyScalar(chair.scale * 0.25));
       const direction = look.clone().sub(eye).normalize();
       // Look around from a fixed spot: orbit around a point just in front of the eye.
       const pivot = eye.clone().add(direction.clone().multiplyScalar(0.05));
