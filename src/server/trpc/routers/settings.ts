@@ -113,7 +113,12 @@ export const settingsRouter = router({
     if (profileError) throw new Error(profileError.message);
     const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
     const hostIds = new Set((hosts ?? []).map((host) => host.user_id as string));
-    return (authData.users ?? []).filter((account) => profileById.has(account.id)).map((account) => {
+    // Sign-ups that never got a profile row are buyers too: list them so an
+    // admin can still find them and grant access (that creates the row).
+    const otherWorkspace = new Set(
+      ((await admin.from("users").select("id").not("company_id", "is", null).neq("company_id", ctx.companyId)).data ?? []).map((row) => row.id as string),
+    );
+    return (authData.users ?? []).filter((account) => profileById.has(account.id) || !otherWorkspace.has(account.id)).map((account) => {
       const profile = profileById.get(account.id);
       const access = profile?.dashboard_access ?? "none";
       return {
