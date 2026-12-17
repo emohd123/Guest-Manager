@@ -131,7 +131,7 @@ function chairFabricGeometry(style: RoomLook["chair"]) {
     const seat = new RoundedBoxGeometry(0.82, 0.16, 0.8, 3, 0.07);
     seat.translate(0, 0.92, -0.02);
     const back = new RoundedBoxGeometry(0.78, 1.05, 0.14, 3, 0.07);
-    back.rotateX(-0.08);
+    back.rotateX(0.08);
     back.translate(0, 1.52, 0.4);
     return mergeParts([seat, back]);
   }
@@ -139,17 +139,17 @@ function chairFabricGeometry(style: RoomLook["chair"]) {
     const shell = new RoundedBoxGeometry(0.86, 0.12, 0.82, 4, 0.06);
     shell.translate(0, 0.9, -0.02);
     const back = new RoundedBoxGeometry(0.86, 0.75, 0.1, 4, 0.05);
-    back.rotateX(-0.22);
+    back.rotateX(0.22);
     back.translate(0, 1.32, 0.42);
     return mergeParts([shell, back]);
   }
   const seat = new RoundedBoxGeometry(0.8, 0.2, 0.78, 3, 0.09);
   seat.translate(0, 0.98, -0.04);
   const back = new RoundedBoxGeometry(0.8, 0.98, 0.2, 3, 0.09);
-  back.rotateX(-0.12);
+  back.rotateX(0.12);
   back.translate(0, 1.55, 0.36);
   const headroll = new RoundedBoxGeometry(0.76, 0.16, 0.24, 3, 0.08);
-  headroll.rotateX(-0.12);
+  headroll.rotateX(0.12);
   headroll.translate(0, 2.0, 0.42);
   return mergeParts([seat, back, headroll]);
 }
@@ -168,7 +168,7 @@ function chairFrameGeometry(style: RoomLook["chair"]) {
     if (style === "banquet") {
       for (const sx of [-1, 1]) {
         const post = new THREE.CylinderGeometry(0.035, 0.035, 1.1, 8);
-        post.rotateX(-0.08);
+        post.rotateX(0.08);
         post.translate(sx * 0.36, 1.45, 0.44);
         parts.push(post);
       }
