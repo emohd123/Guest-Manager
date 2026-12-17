@@ -21,6 +21,7 @@ import { SeatsIoDashboard } from "@/components/seating/SeatsIoDashboard";
 import { LayoutEditor } from "@/components/seating/LayoutEditor";
 import { AiLayoutPanel } from "@/components/seating/AiLayoutPanel";
 import { SavedVenueList, SaveVenueButton } from "@/components/seating/SavedVenues";
+import { RoomLookPanel } from "@/components/seating/RoomLookPanel";
 import { createClient } from "@/lib/supabase/client";
 import {
   blankCustom,
@@ -290,8 +291,8 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
           make: () => clone(starter.input) as BuilderInput,
         }));
   const openDesigner = () => {
-    if (form.kind === "tables") setForm(customFromForm(form));
-    else if (form.kind === "theatre") setForm(customFromTheatre(form));
+    if (form.kind === "tables") setForm({ ...customFromForm(form), ...(form.look ? { look: form.look } : {}) });
+    else if (form.kind === "theatre") setForm({ ...customFromTheatre(form), ...(form.look ? { look: form.look } : {}) });
   };
   const uploadBackground = async (file: File) => {
     if (file.size > 8 * 1024 * 1024) {
@@ -716,6 +717,7 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-black">3. Preview, exactly as buyers will see it</p>
+              <p className="mt-1 text-xs text-slate-500">Press 3D on the map to see the room look below.</p>
               {built ? (
                 <p className="mt-1 text-sm text-slate-600 dark:text-white/60">
                   <Armchair className="mr-1 inline h-4 w-4" />
@@ -741,6 +743,8 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
             </div>
           ) : null}
         </section>
+
+        <RoomLookPanel value={form.look} onChange={(look) => setForm((current) => ({ ...clone(current), look }))} />
 
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-slate-900">
           <label className="flex items-center gap-2 text-sm font-bold">

@@ -32,8 +32,54 @@ export type TheatreZone = {
   color: string;
 };
 
+/** How the room looks in 3D. Chosen by the organizer, saved with the map. */
+export type RoomLook = {
+  chair: "theatre" | "banquet" | "modern";
+  /** "price" = each seat in its price colour; otherwise one fabric colour. */
+  chairColor: string;
+  floor: "carpet" | "wood" | "marble" | "concrete";
+  floorColor: string;
+  wallColor: string;
+  clothColor: string;
+  curtainColor: string;
+  lights: "warm" | "cool" | "party";
+  ceiling: boolean;
+};
+
+export const DEFAULT_LOOK: RoomLook = {
+  chair: "theatre",
+  chairColor: "price",
+  floor: "carpet",
+  floorColor: "#5a2430",
+  wallColor: "#3a2a24",
+  clothColor: "#f8fafc",
+  curtainColor: "#a3192e",
+  lights: "warm",
+  ceiling: true,
+};
+
+/** Fill in missing or bad values, so old maps keep working. */
+export function lookOf(value: unknown): RoomLook {
+  const raw = (value && typeof value === "object" ? value : {}) as Partial<Record<keyof RoomLook, unknown>>;
+  const hex = (v: unknown, fallback: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback);
+  const pick = <T extends string>(v: unknown, options: readonly T[], fallback: T) =>
+    options.includes(v as T) ? (v as T) : fallback;
+  return {
+    chair: pick(raw.chair, ["theatre", "banquet", "modern"] as const, DEFAULT_LOOK.chair),
+    chairColor: raw.chairColor === "price" ? "price" : hex(raw.chairColor, DEFAULT_LOOK.chairColor),
+    floor: pick(raw.floor, ["carpet", "wood", "marble", "concrete"] as const, DEFAULT_LOOK.floor),
+    floorColor: hex(raw.floorColor, DEFAULT_LOOK.floorColor),
+    wallColor: hex(raw.wallColor, DEFAULT_LOOK.wallColor),
+    clothColor: hex(raw.clothColor, DEFAULT_LOOK.clothColor),
+    curtainColor: hex(raw.curtainColor, DEFAULT_LOOK.curtainColor),
+    lights: pick(raw.lights, ["warm", "cool", "party"] as const, DEFAULT_LOOK.lights),
+    ceiling: typeof raw.ceiling === "boolean" ? raw.ceiling : DEFAULT_LOOK.ceiling,
+  };
+}
+
 export type TablesBuilderInput = {
   kind: "tables";
+  look?: RoomLook;
   stage: boolean;
   stageText: string;
   zones: TableZone[];
@@ -41,6 +87,7 @@ export type TablesBuilderInput = {
 
 export type TheatreBuilderInput = {
   kind: "theatre";
+  look?: RoomLook;
   stage: boolean;
   stageText: string;
   firstRow: string;
@@ -135,6 +182,7 @@ export type LayoutItem = LayoutTable | LayoutBlock | LayoutLabel;
 
 export type CustomBuilderInput = {
   kind: "custom";
+  look?: RoomLook;
   floors: LayoutFloor[];
   groups: LayoutGroup[];
   /** Size of tables and seats on the map, 1 = normal. */
