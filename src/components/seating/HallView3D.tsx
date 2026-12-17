@@ -31,6 +31,8 @@ export type HallView3DProps = {
   onHover?: (sectionId: string | null, seatId: string | null) => void;
   /** Compact controls for small previews. */
   compact?: boolean;
+  /** Called when this device cannot draw 3D, so the page can show the flat map. */
+  onUnsupported?: () => void;
   /** Rows that go up like stairs: section name -> cm per row and start height (cm). */
   rises?: Record<string, { rise: number; base: number; heights?: number[] }> | null;
   /** Chairs, floor, walls and lights chosen by the organizer. */
@@ -500,6 +502,7 @@ export default function HallView3D({
   onPick,
   onHover,
   compact = false,
+  onUnsupported,
   rises = null,
   look: lookInput = null,
 }: HallView3DProps) {
@@ -533,6 +536,7 @@ export default function HallView3D({
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     } catch {
       setFailed(true);
+      onUnsupported?.();
       return;
     }
     // Phones and small views get lighter settings so the room stays smooth.

@@ -47,6 +47,8 @@ type CustomerHallMapProps = {
    * screen when the buyer taps it.
    */
   launcher?: boolean;
+  /** Buyers: the full map opens straight in 3D with no flat-map switch. */
+  only3d?: boolean;
 };
 
 type TableInfo = {
@@ -72,6 +74,7 @@ export function CustomerHallMap({
   onContinue,
   continueDisabled = false,
   launcher = false,
+  only3d = false,
 }: CustomerHallMapProps) {
   const mapAreaRef = useRef<HTMLDivElement>(null);
   const [portalReady, setPortalReady] = useState(false);
@@ -88,7 +91,10 @@ export function CustomerHallMap({
   const [hoveredSeat, setHoveredSeat] = useState<any>(null);
   const [fullScreen, setFullScreen] = useState(startFullScreen);
   const [compactViewport, setCompactViewport] = useState(false);
-  const [view3d, setView3d] = useState(false);
+  const [view3d, setView3d] = useState(only3d);
+  // 3D only, unless this device cannot draw it.
+  const [no3d, setNo3d] = useState(false);
+  const lock3d = only3d && !no3d;
   // Free layouts (seating map maker) keep exact positions and can have floors.
   const floors: Array<{ id: string; name: string; background: string | null }> =
     Array.isArray(plan.metadata?.floors) ? plan.metadata.floors : [];
@@ -208,6 +214,8 @@ export function CustomerHallMap({
     const info = tables[section.name];
     if (info?.whole) toggleTable(section);
     else if (seatId) toggle(seatId);
+    // Phones have no hover: show what was just picked.
+    hoverFrom3d(sectionId, seatId);
   };
   const hoverFrom3d = (sectionId: string | null, seatId: string | null) => {
     const section = sectionId ? plan.sections.find((item: any) => item.id === sectionId) : null;
@@ -475,7 +483,7 @@ export function CustomerHallMap({
                 ))}
               </div>
             ) : null}
-            <div className={`absolute right-3 z-[60] flex rounded-full border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 p-1 shadow-lg ${fullScreen ? "top-[5.5rem] sm:top-28" : "top-3"}`}>
+            <div className={`${lock3d ? "hidden" : "flex"} absolute right-3 z-[60] rounded-full border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 p-1 shadow-lg ${fullScreen ? "top-[5.5rem] sm:top-28" : "top-3"}`}>
               <button
                 type="button"
                 onClick={() => { setView3d(false); setHoveredSeat(null); }}
@@ -494,7 +502,7 @@ export function CustomerHallMap({
             </div>
             {view3d ? (
               // Full map: the 3D room starts below the event card and Map/3D switch.
-              <div className={fullScreen ? "absolute inset-x-0 bottom-0 top-[8.25rem] sm:top-[9.5rem]" : "absolute inset-0"}>
+              <div className={fullScreen ? `absolute inset-x-0 bottom-0 ${lock3d && floors.length <= 1 ? "top-[5.25rem] sm:top-[6.5rem]" : "top-[8.25rem] sm:top-[9.5rem]"}` : "absolute inset-0"}>
                 <HallView3D
                   sections={fittedLayout.sections}
                   labels={fittedLayout.labels}
@@ -505,6 +513,7 @@ export function CustomerHallMap({
                   selectedSeatIds={selectedSeatIds}
                   onPick={pickFrom3d}
                   onHover={hoverFrom3d}
+                  onUnsupported={() => { setNo3d(true); setView3d(false); }}
                   compact={compactViewport}
                 />
               </div>
@@ -738,7 +747,7 @@ export function CustomerHallMap({
             </div>
             {hoveredSeat ? (
               <div
-                className={`pointer-events-none absolute z-40 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 py-3 text-xs shadow-xl ${hoveredSeat.pos && !view3d ? "" : `${view3d ? "top-14" : "bottom-4"} left-1/2 -translate-x-1/2`}`}
+                className={`pointer-events-none absolute z-40 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 py-3 text-xs shadow-xl ${hoveredSeat.pos && !view3d ? "" : `${view3d ? (fullScreen ? (lock3d && floors.length <= 1 ? "top-[6.25rem] sm:top-[7.5rem]" : "top-[9.25rem] sm:top-[10.5rem]") : "top-14") : "bottom-4"} left-1/2 -translate-x-1/2`}`}
                 style={hoveredSeat.pos && !view3d ? { left: hoveredSeat.pos.x, top: hoveredSeat.pos.y, transform: "translate(-50%, calc(-100% - 10px))" } : undefined}
               >
                 <p className="font-black">

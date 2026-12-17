@@ -125,7 +125,6 @@ async function nestedPlan(
   };
 }
 
-/** A seat's holds; a single hold comes back as one record, not a list. */
 function seatKey(section: string, row: string, seat: string) {
   return `${section.trim().toLowerCase()}|${row.trim().toLowerCase()}|${seat.trim().toLowerCase()}`;
 }
@@ -162,6 +161,7 @@ async function lockedSeatsFor(admin: ReturnType<typeof createSupabaseAdminClient
   return result;
 }
 
+/** A seat's holds; a single hold comes back as one record, not a list. */
 function holdList(value: unknown): any[] {
   return Array.isArray(value) ? value : value ? [value] : [];
 }
@@ -511,6 +511,11 @@ export const seatingRouter = router({
         }
       }
       if (oldSectionIds.length) {
+        // Old seats can still be named on cancelled tickets; unlink them first.
+        const { data: oldRows } = await admin.from("seat_rows").select("reserved_seats(id)").in("section_id", oldSectionIds);
+        const oldSeatIds = ((oldRows ?? []) as any[]).flatMap((row) => (row.reserved_seats ?? []).map((seat: any) => seat.id));
+        for (let i = 0; i < oldSeatIds.length; i += 200)
+          await admin.from("tickets").update({ seat_id: null }).in("seat_id", oldSeatIds.slice(i, i + 200));
         const { error: deleteError } = await admin.from("seat_sections").delete().in("id", oldSectionIds);
         if (deleteError) throw new Error(deleteError.message);
       }

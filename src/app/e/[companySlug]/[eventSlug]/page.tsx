@@ -1134,6 +1134,7 @@ export default function PublicEventPage({
                       }, seats)}
                       continueDisabled={checkoutLoading}
                       startFullScreen={searchParams.get("openSeats") === "1"}
+                      only3d
                       launcher
                     />
                   ) : (
