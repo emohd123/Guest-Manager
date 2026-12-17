@@ -22,15 +22,25 @@ function getWebsiteUrl() {
   return `${normalized}?mobile_app=1`;
 }
 
+/** Runs only on iTicket pages (never on a payment provider page). */
+function embedScript(siteUrl: string, embed: { theme: "dark" | "light"; token: string | null }) {
+  let host = "";
+  try { host = new URL(siteUrl).hostname; } catch { return "true;"; }
+  const data = JSON.stringify({ embed: true, theme: embed.theme, token: embed.token });
+  return `(function(){if(location.hostname.replace(/^www\./,"")!==${JSON.stringify(host.replace(/^www\./, ""))})return;window.__ITICKET_APP__=${data};try{localStorage.setItem("iticket-theme-v2",${JSON.stringify(embed.theme)});sessionStorage.setItem("iticket-app-embed","1");}catch(e){}})();true;`;
+}
+
 type PublicWebsiteScreenProps = {
   initialUrl?: string;
   onExit?: () => void;
   session: VisitorSession | null;
   onSignIn: () => void;
   onSignOut: () => void;
+  /** Pages opened from the app: hide the website header, use the app's colours, and sign in as the app's customer. */
+  embed?: { theme: "dark" | "light"; token: string | null };
 };
 
-export function PublicWebsiteScreen({ initialUrl, onExit }: PublicWebsiteScreenProps) {
+export function PublicWebsiteScreen({ initialUrl, onExit, embed }: PublicWebsiteScreenProps) {
   const source = useMemo(() => ({ uri: initialUrl || getWebsiteUrl() }), [initialUrl]);
   const [loading, setLoading] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
@@ -84,6 +94,7 @@ export function PublicWebsiteScreen({ initialUrl, onExit }: PublicWebsiteScreenP
         key={webViewKey}
         ref={webViewRef}
         source={{ uri: resumeUrl }}
+        injectedJavaScriptBeforeContentLoaded={embed ? embedScript(source.uri, embed) : undefined}
         style={styles.webview}
         startInLoadingState
         javaScriptEnabled

@@ -49,6 +49,7 @@ export function NativeMarketplaceScreen() {
   const [selected, setSelected] = useState<DiscoverEvent | null>(null);
   const [cartDrafts, setCartDrafts] = useState<Record<string, Record<string, number>>>({});
   const [webUrl, setWebUrl] = useState<string | null>(null);
+  const [webToken, setWebToken] = useState<string | null>(null);
   const [screen, setScreen] = useState<"account" | "wallet" | "conference" | "staff" | "organizer" | null>(null);
   // Set when an organiser opens the door scanner from one of their events.
   const [scannerEventId, setScannerEventId] = useState<string | null>(null);
@@ -168,8 +169,12 @@ export function NativeMarketplaceScreen() {
     if (path === "/dashboard") { setScreen("organizer"); return; }
     if (path === "/account/tickets") { setScreen("wallet"); return; }
     if (path === "/private-event") { setScreen("conference"); return; }
-    try { setWebUrl(appPageUrl(getApiBaseUrl(), path, locale)); }
-    catch { setError(true); }
+    let url: string;
+    try { url = appPageUrl(getApiBaseUrl(), path, locale); }
+    catch { setError(true); return; }
+    // The page signs in as the app's customer, so get a fresh sign-in first.
+    if (!customer.session) { setWebToken(null); setWebUrl(url); return; }
+    void customer.token().then((token) => setWebToken(token), () => setWebToken(null)).finally(() => setWebUrl(url));
   }
 
   async function toggleSaved(id: string) {
@@ -195,7 +200,7 @@ export function NativeMarketplaceScreen() {
   if (webUrl && ["/terms-of-service", "/refund-policy", "/privacy-policy"].includes(new URL(webUrl).pathname)) return <NativePolicyScreen policy={new URL(webUrl).pathname === "/privacy-policy" ? "privacy" : new URL(webUrl).pathname === "/refund-policy" ? "refund" : "terms"} locale={locale} onBack={() => setWebUrl(null)} />;
   if (webUrl) return <View style={s.root}>
     <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel={c.close} style={s.smallButton} onPress={() => setWebUrl(null)}><Text style={s.link}>‹ {c.back}</Text></Pressable><BrandWordmark /></View>
-    <PublicWebsiteScreen key={webUrl} initialUrl={webUrl} onExit={() => setWebUrl(null)} session={null} onSignIn={() => undefined} onSignOut={() => undefined} />
+    <PublicWebsiteScreen key={webUrl} initialUrl={webUrl} onExit={() => setWebUrl(null)} session={null} onSignIn={() => undefined} onSignOut={() => undefined} embed={{ theme: appearance.dark ? "dark" : "light", token: webToken }} />
   </View>;
 
   if (screen === "organizer") return <NativeOrganizerScreen locale={locale} initialEventId={scannerEventId} onBack={() => { setScannerEventId(null); setScreen("account"); }} onStaff={(eventId) => { setScannerEventId(eventId); setScreen("staff"); }} />;
