@@ -398,8 +398,8 @@ export function CustomerHallMap({
               if (view3d) return;
               const target = event.target as HTMLElement;
               // Zoom buttons, floor tabs and other controls keep working normally.
-              if (target.closest("button") && !target.closest("[data-seat-id],[data-table]")) return;
               suppressClick.current = false;
+              if (target.closest("button") && !target.closest("[data-seat-id],[data-table]")) return;
               pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
               if (pointers.current.size === 2) {
                 const [a, b] = Array.from(pointers.current.values());
@@ -423,6 +423,8 @@ export function CustomerHallMap({
             }}
             onClickCapture={(event) => {
               if (!suppressClick.current) return;
+              // Only swallow the tap that ends a drag on a seat; controls always work.
+              if (!(event.target as HTMLElement).closest("[data-seat-id],[data-table]")) return;
               suppressClick.current = false;
               event.preventDefault();
               event.stopPropagation();
