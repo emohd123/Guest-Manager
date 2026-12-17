@@ -744,6 +744,14 @@ function AccountAccessSettings() {
     onError: (err) => toast.error(err.message),
   });
   const [drafts, setDrafts] = useState<Record<string, { access: "none" | "limited" | "full"; permissions: string[] }>>({});
+  const [search, setSearch] = useState("");
+  // Team members first, then customers; the search box finds anyone who signed up.
+  const shown = (accounts ?? [])
+    .filter((account) => {
+      const term = search.trim().toLowerCase();
+      return !term || account.email.toLowerCase().includes(term) || (account.name ?? "").toLowerCase().includes(term);
+    })
+    .sort((a, b) => Number(b.dashboardAccess !== "none") - Number(a.dashboardAccess !== "none") || a.email.localeCompare(b.email));
   const guestListHost = trpc.settings.setGuestListHost.useMutation({
     onSuccess: (_data, input) => { toast.success(input.enabled ? "This account can now create guest lists" : "Guest list access removed"); utils.settings.listAccounts.invalidate(); },
     onError: (err) => toast.error(err.message),
@@ -769,8 +777,19 @@ function AccountAccessSettings() {
         </div>
       </div>
       {error ? <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-5 text-sm text-destructive">{error.message}</div> : null}
+      <div className="theme-panel flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search any account by email or name"
+          className="h-11 w-full rounded-xl border border-border bg-background px-4 text-sm outline-none focus:border-primary sm:max-w-md dark:border-white/10"
+        />
+        <p className="text-xs font-bold text-muted-foreground">{accounts ? `Showing ${shown.length} of ${accounts.length} accounts` : ""}</p>
+      </div>
       <div className="space-y-3">
-        {isLoading ? <Skeleton className="h-32 w-full" /> : (accounts ?? []).map((account) => {
+        {!isLoading && accounts && !shown.length ? <p className="p-4 text-sm text-muted-foreground">No account matches that search. The person needs to sign up on iTicket first.</p> : null}
+        {isLoading ? <Skeleton className="h-32 w-full" /> : shown.map((account) => {
           const draft = drafts[account.id] ?? { access: "none" as const, permissions: [] };
           return (
             <div key={account.id} className="theme-panel flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
