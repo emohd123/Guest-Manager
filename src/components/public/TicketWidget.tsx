@@ -189,7 +189,7 @@ export function TicketWidget({
       </label>
 
       <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-slate-700 dark:bg-slate-900">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col">
             <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
               {amountLabel ?? (locale === "ar" ? "الإجمالي" : "Total Amount")}
@@ -208,7 +208,7 @@ export function TicketWidget({
             disabled={totalItems === 0 || isLoading || !agreed}
             title={!agreed ? (ar ? "يرجى الموافقة على الشروط أولاً" : "Please tick the box to agree to the terms first") : undefined}
             onClick={() => { if (agreed) void onCheckout(quantities); }}
-            className="h-11 rounded-xl bg-zinc-950 px-4 text-sm font-black text-white gap-2 hover:bg-zinc-800 transition-all active:scale-95 disabled:opacity-50"
+            className="h-11 max-w-full rounded-xl bg-zinc-950 px-4 text-sm font-black text-white gap-2 hover:bg-zinc-800 transition-all active:scale-95 disabled:opacity-50"
           >
             {isLoading ? (
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />

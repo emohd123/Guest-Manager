@@ -10,7 +10,7 @@ export default function PublicEventLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="public-theme-scope flex min-h-screen flex-col bg-background">
+    <div className="public-theme-scope flex min-h-screen flex-col overflow-x-clip bg-background">
       <Suspense fallback={null}><PublicLocaleSync /></Suspense>
       <Suspense fallback={<div className="h-16 border-b border-border bg-white" />}>
         <MarketingNavbar />
