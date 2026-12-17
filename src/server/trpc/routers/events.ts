@@ -158,7 +158,10 @@ export const eventsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (input.customerCompanyId) {
+      // Organizers always create events for their own company.
+      const scoped = !isFullDashboardAccess(ctx);
+      if (scoped && !ctx.customerCompanyId) throw new Error("Your account is not linked to an organizer company");
+      if (input.customerCompanyId && !scoped) {
         const { data: customer, error: customerError } = await ctx.supabase.from("customer_companies").select("id").eq("id", input.customerCompanyId).eq("owner_company_id", ctx.companyId).is("deleted_at", null).maybeSingle();
         if (customerError) throw new Error(customerError.message);
         if (!customer) throw new Error("Customer company not found");
@@ -166,7 +169,7 @@ export const eventsRouter = router({
       const insertPayload = {
           company_id: ctx.companyId,
           created_by: ctx.userId,
-          customer_company_id: input.customerCompanyId ?? null,
+          customer_company_id: scoped ? ctx.customerCompanyId : input.customerCompanyId ?? null,
           title: input.title,
           slug: buildSlug(input.title),
           description: input.description ?? null,
@@ -276,7 +279,9 @@ export const eventsRouter = router({
       if (input.categoryId !== undefined) payload.category_id = input.categoryId;
       if (input.maxCapacity !== undefined) payload.max_capacity = input.maxCapacity;
       if (input.registrationEnabled !== undefined) payload.registration_enabled = input.registrationEnabled;
-      if (input.customerCompanyId !== undefined) {
+      if (input.customerCompanyId !== undefined && !isFullDashboardAccess(ctx)) {
+        if (input.customerCompanyId !== ctx.customerCompanyId) throw new Error("Only administrators can move an event to another organizer");
+      } else if (input.customerCompanyId !== undefined) {
         if (input.customerCompanyId) {
           const { data: customer, error: customerError } = await ctx.supabase.from("customer_companies").select("id").eq("id", input.customerCompanyId).eq("owner_company_id", ctx.companyId).is("deleted_at", null).maybeSingle();
           if (customerError) throw new Error(customerError.message);

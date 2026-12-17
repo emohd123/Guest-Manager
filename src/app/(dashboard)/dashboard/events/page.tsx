@@ -59,7 +59,7 @@ export default function EventsPage() {
   const [statusFilter, setStatusFilter] = useState<EventStatus | "all">("all");
   const { data: access } = trpc.settings.getAccess.useQuery();
   const readOnly = access?.readOnly === true;
-  const { data: clientStats } = trpc.events.stats.useQuery(undefined, { enabled: readOnly });
+  const { data: clientStats } = trpc.events.stats.useQuery(undefined, { enabled: readOnly || access?.scoped === true });
 
   const { data, isLoading, refetch } = trpc.events.list.useQuery(
     statusFilter !== "all"
@@ -303,7 +303,7 @@ export default function EventsPage() {
         )}
       </div>
 
-      {readOnly && clientStats && "revenue" in clientStats ? (
+      {(readOnly || access?.scoped) && clientStats && "revenue" in clientStats ? (
         <div className="grid gap-4 px-2 sm:grid-cols-2 xl:grid-cols-4">
           {[
             { label: "Your events", value: clientStats.total.toLocaleString() },

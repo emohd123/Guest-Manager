@@ -106,7 +106,12 @@ export function DashboardTopbar({
           <>
 
 
-              {access && !access.readOnly && (
+              {access?.organizer ? (
+                <Button asChild className="h-11 px-6 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold shadow-lg shadow-primary/20 gap-2">
+                  <Link href="/dashboard/events/new"><Plus className="h-5 w-5" /><span className="hidden sm:inline">New event</span></Link>
+                </Button>
+              ) : null}
+              {access && !access.readOnly && !access.scoped && (
                 <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button className="h-11 px-6 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold shadow-lg shadow-primary/20 gap-2">
