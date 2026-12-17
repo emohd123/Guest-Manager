@@ -19,6 +19,9 @@ import { fitMapLayout } from "@/components/seating/fit-map-layout";
 import { TableGlyph, type GlyphShape } from "@/components/seating/TableGlyph";
 
 // three.js is only loaded when someone opens the 3D view.
+/** Phones need to zoom in further to tap single seats in big halls. */
+const MAX_ZOOM = 4;
+
 const HallView3D = dynamic(() => import("@/components/seating/HallView3D"), {
   ssr: false,
   loading: () => (
@@ -101,9 +104,12 @@ export function CustomerHallMap({
     y: number;
     panX: number;
     panY: number;
+    moved?: boolean;
   } | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  // Set after a drag or pinch, so lifting the finger does not also pick a seat.
+  const suppressClick = useRef(false);
   const allSeats = useMemo(
     () =>
       plan.sections.flatMap((section: any) =>
@@ -349,27 +355,27 @@ export function CustomerHallMap({
 
   const mapView = (
     <div className={fullScreen ? "fixed inset-0 z-[1000] overflow-hidden bg-[#eef1f6] text-slate-900" : "@container overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"}>
-      <div className={fullScreen ? "fixed left-1/2 top-3 z-[70] flex w-[min(1100px,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur sm:top-5 sm:px-6" : "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"}>
-        <div className="flex items-start gap-3">
+      <div className={fullScreen ? "fixed left-1/2 top-3 z-[70] flex w-[min(1100px,calc(100%-1.5rem))] -translate-x-1/2 flex-nowrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-xl backdrop-blur sm:top-5 sm:px-6" : "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"}>
+        <div className="flex min-w-0 items-start gap-3">
           <button type="button" onClick={() => fullScreen && setFullScreen(false)} aria-label={fullScreen ? "Close full seat map" : "Event details"} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 hover:bg-slate-200">
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <div>
-            <p className="font-black">{eventContext.title}</p>
+          <div className="min-w-0">
+            <p className="truncate font-black">{eventContext.title}</p>
             <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-slate-500">
               <span className="flex items-center gap-1">
                 <Calendar className="h-3 w-3" />
                 {eventContext.date} · {eventContext.time}
               </span>
-              <span className="flex items-center gap-1">
+              <span className={`items-center gap-1 ${fullScreen ? "hidden sm:flex" : "flex"}`}>
                 <MapPin className="h-3 w-3" />
                 {eventContext.location}
               </span>
             </div>
           </div>
         </div>
-        <div className="relative z-50 flex items-center gap-2">
-          <span className="rounded-full bg-cyan-50 px-3 py-2 text-xs font-black text-cyan-800">{selectedSeatIds.length} selected</span>
+        <div className="relative z-50 flex shrink-0 items-center gap-2">
+          <span className="whitespace-nowrap rounded-full bg-cyan-50 px-3 py-2 text-xs font-black text-cyan-800">{selectedSeatIds.length} selected</span>
           <button
             type="button"
             onClick={() => setFullScreen((value) => !value)}
@@ -378,7 +384,7 @@ export function CustomerHallMap({
             title={fullScreen ? "Exit full screen" : "Open full map"}
           >
             {fullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            {fullScreen ? "Exit full map" : "Open full map"}
+            <span className={fullScreen ? "hidden sm:inline" : ""}>{fullScreen ? "Exit full map" : "Open full map"}</span>
           </button>
         </div>
       </div>
@@ -390,7 +396,10 @@ export function CustomerHallMap({
             className={fullScreen ? "relative h-full cursor-grab touch-none overflow-hidden bg-[#eef1f6] active:cursor-grabbing" : "relative min-h-[420px] cursor-grab touch-none overflow-hidden bg-slate-50 active:cursor-grabbing sm:min-h-[520px] lg:min-h-[640px]"}
             onPointerDown={(event) => {
               if (view3d) return;
-              if ((event.target as HTMLElement).closest("button")) return;
+              const target = event.target as HTMLElement;
+              // Zoom buttons, floor tabs and other controls keep working normally.
+              if (target.closest("button") && !target.closest("[data-seat-id],[data-table]")) return;
+              suppressClick.current = false;
               pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
               if (pointers.current.size === 2) {
                 const [a, b] = Array.from(pointers.current.values());
@@ -399,15 +408,24 @@ export function CustomerHallMap({
                   zoom,
                 };
                 drag.current = null;
+                suppressClick.current = true;
                 return;
               }
+              // Drags may start on a seat too: a seat is only picked if the finger did not move.
               drag.current = {
                 x: event.clientX,
                 y: event.clientY,
                 panX: pan.x,
                 panY: pan.y,
+                moved: false,
               };
-              event.currentTarget.setPointerCapture(event.pointerId);
+              if (!target.closest("button")) event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onClickCapture={(event) => {
+              if (!suppressClick.current) return;
+              suppressClick.current = false;
+              event.preventDefault();
+              event.stopPropagation();
             }}
             onPointerMove={(event) => {
               if (pointers.current.has(event.pointerId)) {
@@ -416,10 +434,15 @@ export function CustomerHallMap({
               if (pinch.current && pointers.current.size >= 2) {
                 const [a, b] = Array.from(pointers.current.values());
                 const distance = Math.hypot(a.x - b.x, a.y - b.y);
-                setZoom(Math.max(1, Math.min(3, pinch.current.zoom * (distance / Math.max(1, pinch.current.distance)))));
+                setZoom(Math.max(1, Math.min(MAX_ZOOM, pinch.current.zoom * (distance / Math.max(1, pinch.current.distance)))));
                 return;
               }
               if (!drag.current) return;
+              if (!drag.current.moved) {
+                if (Math.hypot(event.clientX - drag.current.x, event.clientY - drag.current.y) < 8) return;
+                drag.current.moved = true;
+                suppressClick.current = true;
+              }
               setPan({
                 x: drag.current.panX + event.clientX - drag.current.x,
                 y: drag.current.panY + event.clientY - drag.current.y,
@@ -437,7 +460,7 @@ export function CustomerHallMap({
             }}
           >
             {floors.length > 1 ? (
-              <div className={`absolute left-3 z-[60] flex max-w-[80%] flex-wrap gap-1.5 rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg ${fullScreen ? "top-44 sm:top-28" : "top-3"}`}>
+              <div className={`absolute left-3 z-[60] flex max-w-[80%] flex-wrap gap-1.5 rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg ${fullScreen ? "top-[5.5rem] sm:top-28" : "top-3"}`}>
                 {floors.map((floor) => (
                   <button
                     key={floor.id}
@@ -450,7 +473,7 @@ export function CustomerHallMap({
                 ))}
               </div>
             ) : null}
-            <div className={`absolute right-3 z-[60] flex rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg ${fullScreen ? "top-44 sm:top-28" : "top-3"}`}>
+            <div className={`absolute right-3 z-[60] flex rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg ${fullScreen ? "top-[5.5rem] sm:top-28" : "top-3"}`}>
               <button
                 type="button"
                 onClick={() => { setView3d(false); setHoveredSeat(null); }}
@@ -484,8 +507,8 @@ export function CustomerHallMap({
               </div>
             ) : null}
             <div className={view3d ? "hidden" : "absolute right-4 top-1/2 z-[60] flex -translate-y-1/2 flex-col gap-3"}>
-              <button type="button" onClick={() => setZoom((value) => Math.min(3, value + 0.2))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 bg-white text-2xl font-light text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Zoom in seating map" title="Zoom in">+</button>
-              <button type="button" onClick={() => setZoom((value) => Math.max(1, value - 0.2))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 bg-white text-2xl font-light text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Zoom out seating map" title="Zoom out">−</button>
+              <button type="button" onClick={() => setZoom((value) => Math.min(MAX_ZOOM, value + 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 bg-white text-2xl font-light text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Zoom in seating map" title="Zoom in">+</button>
+              <button type="button" onClick={() => setZoom((value) => Math.max(1, value - 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 bg-white text-2xl font-light text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Zoom out seating map" title="Zoom out">−</button>
               <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="h-9 rounded-full border border-slate-200 bg-white px-3 text-[10px] font-black text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Fit seating map to view" title="Fit map to view">Fit</button>
             </div>
             <div className={view3d ? "hidden" : fullScreen ? "absolute inset-0 grid place-items-center px-3 pb-28 pt-44 sm:px-16 sm:pb-24 sm:pt-32" : "absolute inset-0 grid place-items-center p-3 sm:p-5"}
@@ -621,8 +644,13 @@ export function CustomerHallMap({
                       />
                     ) : null}
                     <div
-                      className={fullScreen ? "absolute left-1/2 top-0 -translate-x-1/2 -translate-y-[130%] whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide shadow-sm" : "absolute left-1/2 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-black/75 px-2 py-0.5 text-[8px] font-black uppercase"}
-                      style={{ color: section.color }}
+                      className={fullScreen ? "absolute left-1/2 top-0 whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide shadow-sm" : "absolute left-1/2 top-0 whitespace-nowrap rounded bg-black/75 px-2 py-0.5 text-[8px] font-black uppercase"}
+                      // Keep the name the same size when zoomed in, so it never covers the seats.
+                      style={{
+                        color: section.color,
+                        transform: `translate(-50%, ${fullScreen ? "-130%" : "-100%"}) scale(${1 / zoom})`,
+                        transformOrigin: "50% 100%",
+                      }}
                     >
                       {section.name}
                       {fullScreen && plan.metadata?.sectionRise?.[section.name]?.rise ? (
