@@ -263,7 +263,7 @@ export function CustomerHallMap({
   }, []);
 
   return (
-    <div className={fullScreen ? "fixed inset-0 z-[200] overflow-hidden bg-white text-slate-900" : "overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"}>
+    <div className={fullScreen ? "fixed inset-0 z-[200] overflow-hidden bg-white text-slate-900" : "@container overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"}>
       {fullScreen ? (
         <div className="fixed inset-x-0 top-0 z-[70] border-b border-slate-200 bg-white/95 backdrop-blur">
           <div className="mx-auto flex h-16 max-w-[1500px] items-center justify-between px-5">
@@ -308,8 +308,9 @@ export function CustomerHallMap({
           </button>
         </div>
       </div>
-      <div className={fullScreen ? "fixed inset-x-0 bottom-16 top-[8.5rem] mx-auto max-w-[1500px] overflow-hidden px-3 sm:px-5" : "grid lg:grid-cols-[minmax(0,1fr)_280px]"}>
-        <div className="min-w-0">
+      <div className={fullScreen ? "fixed inset-x-0 bottom-16 top-[8.5rem] mx-auto max-w-[1500px] overflow-hidden px-3 sm:px-5" : "grid @3xl:grid-cols-[minmax(0,1fr)_280px]"}>
+        {/* Full map: this wrapper must fill the screen or the map gets no height. */}
+        <div className={fullScreen ? "h-full min-w-0" : "min-w-0"}>
           <div
             className={fullScreen ? "relative h-full cursor-grab touch-none overflow-hidden rounded-[28px] border border-slate-200 bg-slate-50 active:cursor-grabbing" : "relative min-h-[420px] cursor-grab touch-none overflow-hidden bg-slate-50 active:cursor-grabbing sm:min-h-[520px] lg:min-h-[640px]"}
             onPointerDown={(event) => {
@@ -661,7 +662,7 @@ export function CustomerHallMap({
             </div>
           </div>
         </div>
-        <aside className={fullScreen ? "hidden" : "border-t border-slate-200 bg-slate-50 p-4 lg:border-l lg:border-t-0"}>
+        <aside className={fullScreen ? "hidden" : "border-t border-slate-200 bg-slate-50 p-4 @3xl:border-l @3xl:border-t-0"}>
           <div className="flex items-center gap-2">
             <ShoppingCart className="h-4 w-4 text-cyan-300" />
             <h5 className="font-black">{hasTables ? "Your table" : "Your seats"}</h5>
