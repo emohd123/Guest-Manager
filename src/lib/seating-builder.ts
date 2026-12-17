@@ -239,8 +239,8 @@ export function splitTablePrice(totalHundredths: number, seats: number): number[
 
 // Layout happens in "square units" on a 16:9 board and is then scaled to the
 // percentage coordinates the map uses (x% of width, y% of height).
-const BOARD_W = 160;
-const BOARD_H = 90;
+export const BOARD_W = 160;
+export const BOARD_H = 90;
 
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -655,7 +655,7 @@ export const LABEL_STYLES: Record<LabelKind, { name: string; color: string; w: n
   text: { name: "Text", color: "#0f172a", w: 16, h: 5, text: "Text" },
 };
 
-const SEAT_PITCH = 1.7;
+export const SEAT_PITCH = 1.7;
 
 /** Size of an item in percent of the board (width of 160 units, height of 90). */
 export function itemSize(item: LayoutTable | LayoutBlock, scale: number) {

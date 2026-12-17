@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../index";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
+import { TRPCError } from "@trpc/server";
+import { layoutFromPicture, SeatingAiUnavailable } from "@/server/ai/seating-ai";
 
 const sectionInput = z.object({
   name: z.string().min(1).max(120),
@@ -140,6 +142,43 @@ export const seatingRouter = router({
         .maybeSingle();
       if (!event) throw new Error("Event not found");
       return nestedPlan(createSupabaseAdminClient(), input.eventId);
+    }),
+  /** Reads a floor-plan photo or sketch (and/or notes) and drafts a layout. */
+  aiLayout: protectedProcedure
+    .input(
+      z.object({
+        eventId: z.string().uuid(),
+        image: z
+          .object({
+            // Base64, already shrunk in the browser (about 1600px on the long side).
+            data: z.string().min(100).max(6_000_000),
+            mediaType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
+          })
+          .nullable(),
+        notes: z.string().max(4000).default(""),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (!input.image && input.notes.trim().length < 10) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Add a picture of the plan, or describe the room in a few words." });
+      }
+      const { data: event } = await ctx.supabase
+        .from("events")
+        .select("id")
+        .eq("id", input.eventId)
+        .eq("company_id", ctx.companyId)
+        .maybeSingle();
+      if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "Event not found" });
+      try {
+        return await layoutFromPicture({ image: input.image ?? undefined, notes: input.notes });
+      } catch (error) {
+        if (error instanceof SeatingAiUnavailable) throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+        console.error("seating.aiLayout failed", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error instanceof Error && !/api|key|anthropic|status/i.test(error.message) ? error.message : "The AI could not build a layout right now. Please try again.",
+        });
+      }
     }),
   save: protectedProcedure
     .input(

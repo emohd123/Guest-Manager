@@ -19,6 +19,7 @@ import { trpc } from "@/lib/trpc/client";
 import { CustomerHallMap } from "@/components/seating/CustomerHallMap";
 import { SeatsIoDashboard } from "@/components/seating/SeatsIoDashboard";
 import { LayoutEditor } from "@/components/seating/LayoutEditor";
+import { AiLayoutPanel } from "@/components/seating/AiLayoutPanel";
 import { createClient } from "@/lib/supabase/client";
 import {
   blankCustom,
@@ -301,6 +302,25 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
     return supabase.storage.from("events").getPublicUrl(path).data.publicUrl;
   };
 
+  // The AI draft replaces the design, with the plan photo kept underneath so
+  // the organizer can compare and drag things into place.
+  const applyAiLayout = async (layout: CustomBuilderInput, photo: File | null) => {
+    if (form.kind === "custom" && form.items.some((item) => item.type !== "label") &&
+      !window.confirm("Replace your current design with the AI layout?")) return false;
+    let next = layout;
+    if (photo) {
+      try {
+        const background = await uploadBackground(photo);
+        next = { ...layout, floors: layout.floors.map((floor, i) => (i === 0 ? { ...floor, background } : floor)) };
+      } catch {
+        // The layout still works without the photo underneath.
+      }
+    }
+    setForm(next);
+    window.setTimeout(() => document.getElementById("seating-designer")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    return true;
+  };
+
   return (
     <main className="min-h-[70vh] bg-slate-50 p-4 text-slate-950 dark:bg-slate-950 dark:text-white md:p-8">
       <div className="mx-auto max-w-6xl space-y-6">
@@ -390,7 +410,10 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
               </button>
             ))}
           </div>
-          <p className="mt-5 text-sm font-black">Start from a ready layout (you can change everything)</p>
+          <div className="mt-5">
+            <AiLayoutPanel eventId={eventId} onLayout={applyAiLayout} />
+          </div>
+          <p className="mt-5 text-sm font-black">Or start from a ready layout (you can change everything)</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {starters.map((starter) => (
               <button
@@ -409,7 +432,7 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-slate-900">
+        <section id="seating-designer" className="scroll-mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm font-black">2. {form.kind === "custom" ? "Design your floor plan" : form.kind === "tables" ? "Your tables" : "Your rows and seats"}</p>
             {form.kind !== "custom" ? (
