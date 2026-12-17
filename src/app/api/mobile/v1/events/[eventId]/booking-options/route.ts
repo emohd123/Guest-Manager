@@ -55,7 +55,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ eve
     if (seatError) throw seatError;
     const now = Date.now();
     const hasReservedSeating = (seats ?? []).some((seat) => !((Array.isArray(seat.seat_holds) ? seat.seat_holds : seat.seat_holds ? [seat.seat_holds] : []) as Array<{ status: string; expires_at: string }>).some((hold: { status: string; expires_at: string }) => hold.status === "pending" && Date.parse(hold.expires_at) > now));
-    return reply({ eventId, hasReservedSeating, seatChips: seatChips(sections as SectionRow[], (plan.metadata as { tables?: Record<string, TableInfo> } | null)?.tables ?? {}) });
+    const tableNames = (plan.metadata as { tables?: Record<string, TableInfo> } | null)?.tables ?? {};
+    const withTables = (sections as SectionRow[]).filter((section) => tableNames[section.name]).length;
+    // What to call it in the app: "table", "seats" or "mixed".
+    const seatKind = !withTables ? "seats" : withTables === sections.length ? "tables" : "mixed";
+    return reply({ eventId, hasReservedSeating, seatKind, seatChips: seatChips(sections as SectionRow[], (plan.metadata as { tables?: Record<string, TableInfo> } | null)?.tables ?? {}) });
   } catch {
     return reply({ error: "Booking options are temporarily unavailable" }, 503);
   }

@@ -1188,9 +1188,16 @@ export default function PublicEventPage({
                     <div>
                       <p className="text-xs font-black uppercase tracking-[.18em] text-cyan-600">
                          {tr("Reserved seating")} </p>
-                      <h4 className="mt-1 font-black">{!usesSeatsIo && Object.keys(seatingPlan?.metadata?.tables ?? {}).length
-                        ? (locale === "ar" ? "اختر طاولتك" : "Choose your table")
-                        : (locale === "ar" ? "اختر مقاعدك" : "Choose your seats")}</h4>
+                      <h4 className="mt-1 font-black">{(() => {
+                        // Tables only, seat rows only (theatre), or a mix of both.
+                        const tableNames = usesSeatsIo ? {} : (seatingPlan?.metadata?.tables ?? {});
+                        const sections: Array<{ name: string }> = usesSeatsIo ? [] : (seatingPlan?.sections ?? []);
+                        const withTables = sections.filter((section) => tableNames[section.name]).length;
+                        const ar = locale === "ar";
+                        if (!withTables) return ar ? "اختر مقاعدك" : "Choose your seats";
+                        if (withTables === sections.length) return ar ? "اختر طاولتك" : "Choose your table";
+                        return ar ? "اختر طاولتك أو مقاعدك" : "Choose your table or seats";
+                      })()}</h4>
                     </div>
                     <span className="rounded-full bg-cyan-100 px-3 py-1 text-xs font-bold text-cyan-800">
                       {selectedSeatIds.length} {locale === "ar" ? "مختار" : "selected"}

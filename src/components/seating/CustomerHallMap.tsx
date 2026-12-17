@@ -149,6 +149,10 @@ export function CustomerHallMap({
   // Tables made by the seating map maker: section name -> table details.
   const tables: Record<string, TableInfo> = plan.metadata?.tables ?? {};
   const hasTables = Object.keys(tables).length > 0;
+  // Theatre rows only, tables only, or both.
+  const tableSectionCount = plan.sections.filter((section: any) => tables[section.name]).length;
+  const seatWord = !tableSectionCount ? "seats" : tableSectionCount === plan.sections.length ? "table" : "table or seats";
+  const seatWordAr = !tableSectionCount ? "مقاعدك" : tableSectionCount === plan.sections.length ? "طاولتك" : "طاولتك أو مقاعدك";
   const tableSeatIds = (section: any): string[] =>
     section.rows.flatMap((row: any) => row.seats.map((seat: any) => seat.id));
   const tableTotal = (section: any) =>
@@ -346,8 +350,8 @@ export function CustomerHallMap({
         >
           <Ticket className="h-4 w-4" />
           {selected.length
-            ? (ar ? "تغيير المقاعد" : hasTables ? "Change your table" : "Change your seats")
-            : (ar ? "اختر مقاعدك" : hasTables ? "Select your table" : "Select your seats")}
+            ? (ar ? `تغيير ${seatWordAr}` : `Change your ${seatWord}`)
+            : (ar ? `اختر ${seatWordAr}` : `Select your ${seatWord}`)}
         </button>
         {selected.length && onContinue ? (
           <button
