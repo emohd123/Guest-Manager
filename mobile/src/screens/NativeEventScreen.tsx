@@ -59,6 +59,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   const checkoutInFlight = useRef(false);
   const checkoutComplete = useRef(false);
   const [hasReservedSeating, setHasReservedSeating] = useState(false);
+  const [seatChips, setSeatChips] = useState<Array<{ label: string; price: number; color: string }>>([]);
   const [seatingBusy, setSeatingBusy] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("benefit");
   const [paymentStatus, setPaymentStatus] = useState<{ benefit: boolean; mpgs: boolean; stripe: boolean; loaded: boolean }>({ benefit: false, mpgs: false, stripe: false, loaded: false });
@@ -76,7 +77,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   useEffect(() => {
     let active = true;
     setHasReservedSeating(false);
-    void nativeRequest<{ hasReservedSeating?: boolean }>(`/api/mobile/v1/events/${event.id}/booking-options`).then((result) => { if (active) setHasReservedSeating(result.hasReservedSeating === true); }).catch(() => { if (active) setHasReservedSeating(false); });
+    void nativeRequest<{ hasReservedSeating?: boolean; seatChips?: Array<{ label: string; price: number; color: string }> }>(`/api/mobile/v1/events/${event.id}/booking-options`).then((result) => { if (active) { setHasReservedSeating(result.hasReservedSeating === true); setSeatChips(Array.isArray(result.seatChips) ? result.seatChips : []); } }).catch(() => { if (active) setHasReservedSeating(false); });
     return () => { active = false; };
   }, [event.id]);
   async function openReservedSeating() {
@@ -85,7 +86,8 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     try {
       const result = await nativeRequest<{ hasReservedSeating?: boolean }>(`/api/mobile/v1/events/${event.id}/booking-options`);
       setHasReservedSeating(result.hasReservedSeating === true);
-      if (result.hasReservedSeating === true) onOpenPage(`${event.publicUrl}#tickets`);
+      // Opens the website seat map straight away, full screen, in the app's colours.
+      if (result.hasReservedSeating === true) onOpenPage(`${event.publicUrl}${event.publicUrl.includes("?") ? "&" : "?"}openSeats=1#tickets`);
       else setError(tr("Reserved seating is no longer available for this event.", "لم تعد المقاعد المحجوزة متاحة لهذه الفعالية."));
     } catch { setHasReservedSeating(false); setError(tr("Unable to verify reserved seating. Please reopen this event and retry.", "تعذر التحقق من المقاعد. يرجى فتح الفعالية مجددًا والمحاولة.")); }
     finally { setSeatingBusy(false); }
@@ -186,6 +188,12 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     {terms.length ? <View style={s.card}><Text style={[s.heading, direction(locale)]}>{tr("Event terms", "شروط الفعالية")}</Text>{terms.map((item, index) => <Text key={index} style={[s.body, direction(locale)]}>• {item}</Text>)}</View> : null}
     <View style={s.card}>
     <Text style={s.heading}>{tr("Tickets", "التذاكر")}</Text>
+    {hasReservedSeating ? <View style={[s.card, { gap: 12 }]}>
+      <Text style={[s.muted, direction(locale), { color: "#0891B2", fontWeight: "900", letterSpacing: 2, textTransform: "uppercase" }]}>{tr("Reserved seating", "مقاعد محجوزة")}</Text>
+      <Text style={[s.heading, direction(locale)]}>{tr("Choose your table", "اختر طاولتك")}</Text>
+      {seatChips.length ? <View style={{ flexDirection: ar ? "row-reverse" : "row", flexWrap: "wrap", gap: 8 }}>{seatChips.map((chip) => <View key={`${chip.label}-${chip.price}`} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: s.header.borderColor, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 }}><View style={{ width: 11, height: 11, borderRadius: 3, backgroundColor: chip.color }} /><Text style={[s.body, { fontWeight: "800", fontSize: 13 }]}>{chip.label} · {money(chip.price)}</Text></View>)}</View> : null}
+      <NativeButton title={tr("Select your table", "اختر طاولتك")} busy={seatingBusy} disabled={busy} onPress={() => void openReservedSeating()} />
+    </View> : null}
     {event.ticketTypes.map((item) => <View style={s.card} key={item.id}>
       <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}><Text style={[s.heading, direction(locale), { flex: 1 }]}>{item.name}</Text><Text style={[s.heading, { color: "#0891B2" }]}>{item.price === 0 ? tr("Free", "مجاني") : money(item.price)}</Text></View>
       {item.description ? <Text style={[s.body, direction(locale)]}>{item.description}</Text> : null}
@@ -202,7 +210,6 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
       <NativeButton title={tr("Proceed to checkout", "المتابعة لتأكيد التذاكر")} disabled={!cart.length || complete} onPress={() => { setError(""); setPromo(null); setPromoCode(""); setAccepted(false); setReviewing(true); }} />
       {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
       {complete ? <><Text style={s.body}>{tr("Booking confirmed. Your tickets are ready in your wallet.", "تم تأكيد الحجز. التذاكر متاحة في محفظتك")}</Text><NativeButton title={tr("Open my tickets", "فتح تذاكري")} onPress={onTickets} /></> : null}
-      {hasReservedSeating ? <NativeButton secondary title={tr("Choose reserved seats", "اختيار المقاعد المحجوزة")} busy={seatingBusy} disabled={busy} onPress={() => void openReservedSeating()} /> : null}
     </View>
     </View>
     <PolicyRow title={tr("Terms and conditions", "الشروط والأحكام")} onPress={() => onOpenPage("/terms-of-service")} />
