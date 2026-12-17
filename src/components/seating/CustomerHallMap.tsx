@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -69,6 +70,8 @@ export function CustomerHallMap({
   launcher = false,
 }: CustomerHallMapProps) {
   const mapAreaRef = useRef<HTMLDivElement>(null);
+  const [portalReady, setPortalReady] = useState(false);
+  useEffect(() => setPortalReady(true), []);
   /** Where to show the seat tooltip: just above the seat, inside the map area. */
   const tipAt = (el: Element) => {
     const area = mapAreaRef.current?.getBoundingClientRect();
@@ -331,8 +334,8 @@ export function CustomerHallMap({
     );
   }
 
-  return (
-    <div className={fullScreen ? "fixed inset-0 z-[200] overflow-hidden bg-[#eef1f6] text-slate-900" : "@container overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"}>
+  const mapView = (
+    <div className={fullScreen ? "fixed inset-0 z-[1000] overflow-hidden bg-[#eef1f6] text-slate-900" : "@container overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"}>
       <div className={fullScreen ? "fixed left-1/2 top-3 z-[70] flex w-[min(1100px,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur sm:top-5 sm:px-6" : "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"}>
         <div className="flex items-start gap-3">
           <button type="button" onClick={() => fullScreen && setFullScreen(false)} aria-label={fullScreen ? "Close full seat map" : "Event details"} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 hover:bg-slate-200">
@@ -804,6 +807,9 @@ export function CustomerHallMap({
       ) : null}
     </div>
   );
+  // Full map goes straight on the page body so the site header and menus
+  // (which sit in their own layers) can never cover it.
+  return fullScreen && portalReady ? createPortal(mapView, document.body) : mapView;
 }
 
 /** Stage, bar, entrance, walls, areas and free text on the map. */
