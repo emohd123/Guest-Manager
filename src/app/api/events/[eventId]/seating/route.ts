@@ -33,13 +33,15 @@ export async function GET(_: Request, { params }: { params: Promise<{ eventId: s
     const seatsByRow = new Map<string, any[]>();
     for (const seat of seats) {
       const list = seatsByRow.get(seat.row_id) ?? [];
+      // One hold per seat comes back as a single object, not a list.
+      const holds: any[] = Array.isArray(seat.seat_holds) ? seat.seat_holds : seat.seat_holds ? [seat.seat_holds] : [];
       list.push({
         ...seat,
-        seat_holds: undefined,
+        seat_holds: holds,
         unavailable:
           seat.inventory_status === "blocked" ||
           Boolean(seat.sold_ticket_id) ||
-          (seat.seat_holds ?? []).some((h: any) => h.status === "pending" && new Date(h.expires_at).getTime() > now),
+          holds.some((h: any) => h.status === "pending" && new Date(h.expires_at).getTime() > now),
       });
       seatsByRow.set(seat.row_id, list);
     }

@@ -29,7 +29,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ eve
     const { data: seats, error: seatError } = await db.from("reserved_seats").select("id,seat_holds(status,expires_at)").in("row_id", rows.map((row) => row.id)).is("sold_ticket_id", null).eq("inventory_status", "available");
     if (seatError) throw seatError;
     const now = Date.now();
-    const hasReservedSeating = (seats ?? []).some((seat) => !(seat.seat_holds ?? []).some((hold: { status: string; expires_at: string }) => hold.status === "pending" && Date.parse(hold.expires_at) > now));
+    const hasReservedSeating = (seats ?? []).some((seat) => !((Array.isArray(seat.seat_holds) ? seat.seat_holds : seat.seat_holds ? [seat.seat_holds] : []) as Array<{ status: string; expires_at: string }>).some((hold: { status: string; expires_at: string }) => hold.status === "pending" && Date.parse(hold.expires_at) > now));
     return reply({ eventId, hasReservedSeating });
   } catch {
     return reply({ error: "Booking options are temporarily unavailable" }, 503);
