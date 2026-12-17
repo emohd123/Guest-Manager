@@ -74,7 +74,7 @@ export function MarketingNavbar() {
   }, [mobileSearchOpen]);
 
   return (
-    <header dir="ltr" className="fixed top-0 z-50 w-full border-b border-slate-200/90 bg-white/95 text-slate-950 shadow-sm backdrop-blur-xl dark:border-slate-700 dark:bg-slate-950/95 dark:text-white">
+    <header data-app-chrome dir="ltr" className="fixed top-0 z-50 w-full border-b border-slate-200/90 bg-white/95 text-slate-950 shadow-sm backdrop-blur-xl dark:border-slate-700 dark:bg-slate-950/95 dark:text-white">
       <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2 px-3 sm:h-16 sm:px-8 lg:px-12">
         <div dir="ltr" className="flex shrink-0 items-center">
           <Link href={`/?locale=${lang}`} aria-label="iTicket home">

@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/providers/theme-provider";
 import { TRPCProvider } from "@/providers/trpc-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { getAppUrlObject } from "@/lib/app-urls";
+import { AppEmbedBridge } from "@/components/layout/app-embed-bridge";
 import "./globals.css";
 
 const inter = Inter({
@@ -55,6 +56,7 @@ export default function RootLayout({
           <TRPCProvider>
             {children}
             <Toaster />
+            <AppEmbedBridge />
           </TRPCProvider>
         </ThemeProvider>
       </body>

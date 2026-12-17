@@ -126,6 +126,42 @@ async function nestedPlan(
 }
 
 /** A seat's holds; a single hold comes back as one record, not a list. */
+function seatKey(section: string, row: string, seat: string) {
+  return `${section.trim().toLowerCase()}|${row.trim().toLowerCase()}|${seat.trim().toLowerCase()}`;
+}
+
+type LockedSeat = { id: string; key: string; name: string; sold: boolean; ticketId: string | null; holdId: string | null };
+
+/** Sold seats and seats in an open checkout. Old, finished holds are cleared. */
+async function lockedSeatsFor(admin: ReturnType<typeof createSupabaseAdminClient>, eventId: string): Promise<LockedSeat[]> {
+  await admin.from("seat_holds").delete().eq("event_id", eventId).eq("status", "pending").lte("expires_at", new Date().toISOString());
+  await admin.from("seat_holds").delete().eq("event_id", eventId).eq("status", "released");
+  const { data: plan } = await admin.from("seating_plans").select("id").eq("event_id", eventId).maybeSingle();
+  if (!plan) return [];
+  const { data: sections } = await admin
+    .from("seat_sections")
+    .select("name,seat_rows(label,reserved_seats(id,label,sold_ticket_id,seat_holds(id,status,expires_at)))")
+    .eq("plan_id", plan.id);
+  const result: LockedSeat[] = [];
+  for (const section of (sections ?? []) as any[])
+    for (const row of section.seat_rows ?? [])
+      for (const seat of row.reserved_seats ?? []) {
+        const hold = holdList(seat.seat_holds).find(
+          (item: any) => item.status === "purchased" || (item.status === "pending" && new Date(item.expires_at).getTime() > Date.now()),
+        );
+        if (!seat.sold_ticket_id && !hold) continue;
+        result.push({
+          id: seat.id,
+          key: seatKey(section.name, row.label, seat.label),
+          name: `${section.name} · row ${row.label} · seat ${seat.label}`,
+          sold: Boolean(seat.sold_ticket_id),
+          ticketId: seat.sold_ticket_id ?? null,
+          holdId: hold?.id ?? null,
+        });
+      }
+  return result;
+}
+
 function holdList(value: unknown): any[] {
   return Array.isArray(value) ? value : value ? [value] : [];
 }
@@ -335,6 +371,26 @@ export const seatingRouter = router({
         .maybeSingle();
       if (!event) throw new Error("Event not found");
       const admin = createSupabaseAdminClient();
+      // Seats that are already sold (or in someone's checkout right now) move
+      // over to the new map by section, row and seat name. Only a sold seat
+      // that is missing from the new map stops the save.
+      const locked = await lockedSeatsFor(admin, input.eventId);
+      const newKeys = new Set<string>();
+      for (const section of input.sections)
+        for (const row of section.rows) {
+          const labels = row.seatDetails?.length
+            ? row.seatDetails.map((seat) => seat.label)
+            : Array.from({ length: row.seatCount }, (_, i) => String(i + 1));
+          for (const label of labels) newKeys.add(seatKey(section.name, row.label, label));
+        }
+      const missingSold = locked.filter((seat) => seat.sold && !newKeys.has(seat.key));
+      if (missingSold.length) {
+        const names = missingSold.slice(0, 6).map((seat) => seat.name).join(", ");
+        const more = missingSold.length > 6 ? ` and ${missingSold.length - 6} more` : "";
+        throw new Error(
+          `These seats are already sold, so the new map must still have them: ${names}${more}. Keep those tables or rows (same name, row and seat number), or cancel those orders first.`,
+        );
+      }
       const { data: plan, error } = await admin
         .from("seating_plans")
         .upsert(
@@ -356,42 +412,8 @@ export const seatingRouter = router({
         .select("id")
         .single();
       if (error) throw new Error(error.message);
-      const { data: existingSections } = await admin
-        .from("seat_sections")
-        .select("id")
-        .eq("plan_id", plan.id);
-      const { data: existingRows } = existingSections?.length
-        ? await admin
-            .from("seat_rows")
-            .select("id")
-            .in(
-              "section_id",
-              existingSections.map((item) => item.id),
-            )
-        : { data: [] };
-      if (existingRows?.length) {
-        const { data: lockedSeats } = await admin
-          .from("reserved_seats")
-          .select("id,sold_ticket_id,seat_holds(status,expires_at)")
-          .in(
-            "row_id",
-            existingRows.map((item) => item.id),
-          );
-        const hasInventory = (lockedSeats ?? []).some(
-          (seat: any) =>
-            seat.sold_ticket_id ||
-            holdList(seat.seat_holds).some(
-              (hold: any) =>
-                hold.status === "pending" &&
-                new Date(hold.expires_at).getTime() > Date.now(),
-            ),
-        );
-        if (hasInventory)
-          throw new Error(
-            "This plan has sold or temporarily held seats and cannot be rebuilt.",
-          );
-      }
-      await admin.from("seat_sections").delete().eq("plan_id", plan.id);
+      const { data: oldSections } = await admin.from("seat_sections").select("id").eq("plan_id", plan.id);
+      const oldSectionIds = (oldSections ?? []).map((item) => item.id);
       for (let si = 0; si < input.sections.length; si++) {
         const section = input.sections[si];
         const { data: s, error: se } = await admin
@@ -465,6 +487,32 @@ export const seatingRouter = router({
             .from("reserved_seats")
             .insert(seatsToSave.map((seat) => ({ row_id: r.id, ...seat })));
         }
+      }
+      if (locked.length) {
+        const { data: fresh } = await admin
+          .from("seat_sections")
+          .select("id,name,seat_rows(label,reserved_seats(id,label))")
+          .eq("plan_id", plan.id);
+        const newIdByKey = new Map<string, string>();
+        for (const section of (fresh ?? []) as any[]) {
+          if (oldSectionIds.includes(section.id)) continue;
+          for (const row of section.seat_rows ?? [])
+            for (const seat of row.reserved_seats ?? []) newIdByKey.set(seatKey(section.name, row.label, seat.label), seat.id);
+        }
+        for (const seat of locked) {
+          const target = newIdByKey.get(seat.key);
+          if (!target) continue;
+          if (seat.ticketId) {
+            await admin.from("reserved_seats").update({ sold_ticket_id: null }).eq("id", seat.id);
+            await admin.from("reserved_seats").update({ sold_ticket_id: seat.ticketId }).eq("id", target);
+            await admin.from("tickets").update({ seat_id: target }).eq("seat_id", seat.id);
+          }
+          if (seat.holdId) await admin.from("seat_holds").update({ seat_id: target }).eq("id", seat.holdId);
+        }
+      }
+      if (oldSectionIds.length) {
+        const { error: deleteError } = await admin.from("seat_sections").delete().in("id", oldSectionIds);
+        if (deleteError) throw new Error(deleteError.message);
       }
       return nestedPlan(admin, input.eventId);
     }),

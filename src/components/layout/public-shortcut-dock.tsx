@@ -61,7 +61,7 @@ export function PublicShortcutDock() {
   ];
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-2 z-50 flex justify-center px-2 sm:bottom-3">
+    <div data-app-chrome className="pointer-events-none fixed inset-x-0 bottom-2 z-50 flex justify-center px-2 sm:bottom-3">
       <nav dir={isArabic ? "rtl" : "ltr"} aria-label="Application shortcuts" className="pointer-events-auto flex items-stretch rounded-2xl border border-slate-200 bg-white/95 p-1 shadow-[0_10px_28px_rgba(15,23,42,0.18)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 sm:shadow-[0_12px_40px_rgba(15,23,42,0.2)]">
         {shortcuts.map((shortcut) => {
           const active = activeShortcut === shortcut.id;

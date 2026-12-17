@@ -1155,7 +1155,22 @@ export default function HallView3D({
       return new THREE.Vector3(0, base * (0.25 + 0.75 * k), base * (0.25 + 0.75 * k));
     };
     const overviewTarget = new THREE.Vector3(0, 0, 1);
+    // In the room view, moving around stops at the walls, so the stage and
+    // tables can never be dragged out of sight.
+    let seatView = false;
+    const keepInRoom = () => {
+      if (seatView) return;
+      const t = controls.target;
+      const x = Math.min(W / 2, Math.max(-W / 2, t.x));
+      const y = Math.min(3, Math.max(0, t.y));
+      const z = Math.min(H / 2, Math.max(-H / 2, t.z));
+      if (x === t.x && y === t.y && z === t.z) return;
+      const shift = new THREE.Vector3(x - t.x, y - t.y, z - t.z);
+      t.add(shift);
+      camera.position.add(shift);
+    };
     const enterOverview = () => {
+      seatView = false;
       controls.enableZoom = true;
       controls.enablePan = true;
       controls.minDistance = 4;
@@ -1192,6 +1207,7 @@ export default function HallView3D({
       const direction = look.clone().sub(eye).normalize();
       // Look around from a fixed spot: orbit around a point just in front of the eye.
       const pivot = eye.clone().add(direction.clone().multiplyScalar(0.05));
+      seatView = true;
       controls.autoRotate = false;
       controls.enableZoom = false;
       controls.enablePan = false;
@@ -1317,6 +1333,7 @@ export default function HallView3D({
         }
       } else {
         controls.update();
+        keepInRoom();
       }
       haloMaterial.opacity = 0.55 + 0.35 * Math.sin(now / 260);
       renderer.render(scene, camera);
@@ -1401,6 +1418,18 @@ export default function HallView3D({
               title={lastPicked ? "See the view from your seat" : "Pick a seat or table first"}
             >
               <Eye className="h-3.5 w-3.5" /> {lastPicked ? "View from my seat" : "Pick a seat to see its view"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSpinning(false);
+                api.current?.setSpin(false);
+                api.current?.overview();
+              }}
+              className={`${pill} pointer-events-auto bg-white/15 text-white hover:bg-white/25`}
+              title="Show the whole room again"
+            >
+              <MapIcon className="h-3.5 w-3.5" /> Whole room
             </button>
             <button
               type="button"

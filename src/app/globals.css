@@ -530,3 +530,8 @@ html:not(.dark) .dashboard-theme-scope .text-white:not([class*="bg-primary"]):no
     transform: rotate(360deg);
   }
 }
+
+/* Inside the iTicket app (?app_embed=1): the app shows its own header and tabs. */
+html[data-app-embed="1"] [data-app-chrome] {
+  display: none !important;
+}

@@ -301,10 +301,10 @@ export function CustomerHallMap({
   if (launcher && !fullScreen) {
     const ar = locale === "ar";
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-4 text-slate-900 dark:text-white shadow-sm">
         <div className="flex flex-wrap gap-1.5">
           {legend.map((item: any) => (
-            <span key={`${item.color}-${item.price}-${item.label ?? ""}`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700">
+            <span key={`${item.color}-${item.price}-${item.label ?? ""}`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200">
               <span className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: item.color }} />
               {item.label ? `${item.label} · ` : ""}{money(item.price)}
             </span>
@@ -313,7 +313,7 @@ export function CustomerHallMap({
         {selected.length ? (
           <div className="mt-4 space-y-2">
             {selectedGroups.map((item) => (
-              <div key={item.key} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <div key={item.key} className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 px-3 py-2">
                 <div>
                   <p className="text-xs font-bold">{item.title}</p>
                   <p className="text-[11px] font-bold text-violet-700">{money(item.price)}</p>
@@ -344,7 +344,7 @@ export function CustomerHallMap({
             type="button"
             disabled={continueDisabled}
             onClick={continueWithSeats}
-            className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-black text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+            className="mt-2 w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-slate-900 px-5 py-3 text-sm font-black text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-white/10 disabled:opacity-60"
           >
             {ar ? "متابعة" : "Continue"}
           </button>
@@ -354,16 +354,16 @@ export function CustomerHallMap({
   }
 
   const mapView = (
-    <div className={fullScreen ? "fixed inset-0 z-[1000] overflow-hidden bg-[#eef1f6] text-slate-900" : "@container overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"}>
-      <div className={fullScreen ? "fixed left-1/2 top-3 z-[70] flex w-[min(1100px,calc(100%-1.5rem))] -translate-x-1/2 flex-nowrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-xl backdrop-blur sm:top-5 sm:px-6" : "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"}>
+    <div className={fullScreen ? "fixed inset-0 z-[1000] overflow-hidden bg-[#eef1f6] dark:bg-[#0b1220] text-slate-900 dark:text-white" : "@container overflow-hidden rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xl"}>
+      <div className={fullScreen ? "fixed left-1/2 top-3 z-[70] flex w-[min(1100px,calc(100%-1.5rem))] -translate-x-1/2 flex-nowrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 px-3 py-2.5 shadow-xl backdrop-blur sm:top-5 sm:px-6" : "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 px-5 py-4"}>
         <div className="flex min-w-0 items-start gap-3">
           <button type="button" onClick={() => fullScreen && setFullScreen(false)} aria-label={fullScreen ? "Close full seat map" : "Event details"} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 hover:bg-slate-200">
             <ArrowLeft className="h-4 w-4" />
           </button>
           <div className="min-w-0">
             <p className="truncate font-black">{eventContext.title}</p>
-            <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-slate-500">
-              <span className="flex items-center gap-1">
+            <div className={`mt-1 flex gap-3 text-[11px] text-slate-500 ${fullScreen ? "flex-nowrap overflow-hidden" : "flex-wrap"}`}>
+              <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
                 <Calendar className="h-3 w-3" />
                 {eventContext.date} · {eventContext.time}
               </span>
@@ -375,11 +375,11 @@ export function CustomerHallMap({
           </div>
         </div>
         <div className="relative z-50 flex shrink-0 items-center gap-2">
-          <span className="whitespace-nowrap rounded-full bg-cyan-50 px-3 py-2 text-xs font-black text-cyan-800">{selectedSeatIds.length} selected</span>
+          <span className={`${fullScreen ? "hidden sm:inline-block" : ""} whitespace-nowrap rounded-full bg-cyan-50 px-3 py-2 text-xs font-black text-cyan-800`}>{selectedSeatIds.length} selected</span>
           <button
             type="button"
             onClick={() => setFullScreen((value) => !value)}
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 bg-white px-4 text-xs font-black shadow hover:bg-slate-50"
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 dark:border-white/15 bg-white dark:bg-slate-900 px-4 text-xs font-black shadow hover:bg-slate-50 dark:hover:bg-white/10"
             aria-label={fullScreen ? "Exit full seat map" : "Open full seat map"}
             title={fullScreen ? "Exit full screen" : "Open full map"}
           >
@@ -388,12 +388,12 @@ export function CustomerHallMap({
           </button>
         </div>
       </div>
-      <div className={fullScreen ? "fixed inset-x-0 bottom-16 top-0 overflow-hidden sm:bottom-20" : "grid @3xl:grid-cols-[minmax(0,1fr)_280px]"}>
+      <div className={fullScreen ? "fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] top-0 overflow-hidden sm:bottom-[calc(5rem+env(safe-area-inset-bottom))]" : "grid @3xl:grid-cols-[minmax(0,1fr)_280px]"}>
         {/* Full map: this wrapper must fill the screen or the map gets no height. */}
         <div className={fullScreen ? "h-full min-w-0" : "min-w-0"}>
           <div
             ref={mapAreaRef}
-            className={fullScreen ? "relative h-full cursor-grab touch-none overflow-hidden bg-[#eef1f6] active:cursor-grabbing" : "relative min-h-[420px] cursor-grab touch-none overflow-hidden bg-slate-50 active:cursor-grabbing sm:min-h-[520px] lg:min-h-[640px]"}
+            className={fullScreen ? `relative h-full cursor-grab touch-none overflow-hidden ${view3d ? "bg-[#0a0f1c]" : "bg-[#eef1f6] dark:bg-[#0b1220]"} active:cursor-grabbing` : "relative min-h-[420px] cursor-grab touch-none overflow-hidden bg-slate-50 active:cursor-grabbing sm:min-h-[520px] lg:min-h-[640px]"}
             onPointerDown={(event) => {
               if (view3d) return;
               const target = event.target as HTMLElement;
@@ -462,38 +462,39 @@ export function CustomerHallMap({
             }}
           >
             {floors.length > 1 ? (
-              <div className={`absolute left-3 z-[60] flex max-w-[80%] flex-wrap gap-1.5 rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg ${fullScreen ? "top-[5.5rem] sm:top-28" : "top-3"}`}>
+              <div className={`absolute left-3 z-[60] flex max-w-[80%] flex-wrap gap-1.5 rounded-full border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 p-1 shadow-lg ${fullScreen ? "top-[5.5rem] sm:top-28" : "top-3"}`}>
                 {floors.map((floor) => (
                   <button
                     key={floor.id}
                     type="button"
                     onClick={() => { setFloorId(floor.id); setZoom(1); setPan({ x: 0, y: 0 }); }}
-                    className={`rounded-full px-3 py-1.5 text-xs font-black ${floor.id === activeFloor?.id ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`rounded-full px-3 py-1.5 text-xs font-black ${floor.id === activeFloor?.id ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"}`}
                   >
                     {floor.name}
                   </button>
                 ))}
               </div>
             ) : null}
-            <div className={`absolute right-3 z-[60] flex rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg ${fullScreen ? "top-[5.5rem] sm:top-28" : "top-3"}`}>
+            <div className={`absolute right-3 z-[60] flex rounded-full border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 p-1 shadow-lg ${fullScreen ? "top-[5.5rem] sm:top-28" : "top-3"}`}>
               <button
                 type="button"
                 onClick={() => { setView3d(false); setHoveredSeat(null); }}
-                className={`rounded-full px-3 py-1.5 text-xs font-black ${!view3d ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                className={`rounded-full px-3 py-1.5 text-xs font-black ${!view3d ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"}`}
               >
                 Map
               </button>
               <button
                 type="button"
                 onClick={() => { setView3d(true); setHoveredSeat(null); }}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-black ${view3d ? "bg-cyan-500 text-slate-950" : "text-slate-600 hover:bg-slate-100"}`}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-black ${view3d ? "bg-cyan-500 text-slate-950" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"}`}
                 aria-label="Show the room in 3D"
               >
                 <Box className="h-3.5 w-3.5" /> 3D
               </button>
             </div>
             {view3d ? (
-              <div className="absolute inset-0">
+              // Full map: the 3D room starts below the event card and Map/3D switch.
+              <div className={fullScreen ? "absolute inset-x-0 bottom-0 top-[8.25rem] sm:top-[9.5rem]" : "absolute inset-0"}>
                 <HallView3D
                   sections={fittedLayout.sections}
                   labels={fittedLayout.labels}
@@ -509,15 +510,15 @@ export function CustomerHallMap({
               </div>
             ) : null}
             <div className={view3d ? "hidden" : "absolute right-4 top-1/2 z-[60] flex -translate-y-1/2 flex-col gap-3"}>
-              <button type="button" onClick={() => setZoom((value) => Math.min(MAX_ZOOM, value + 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 bg-white text-2xl font-light text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Zoom in seating map" title="Zoom in">+</button>
-              <button type="button" onClick={() => setZoom((value) => Math.max(1, value - 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 bg-white text-2xl font-light text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Zoom out seating map" title="Zoom out">−</button>
-              <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="h-9 rounded-full border border-slate-200 bg-white px-3 text-[10px] font-black text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Fit seating map to view" title="Fit map to view">Fit</button>
+              <button type="button" onClick={() => setZoom((value) => Math.min(MAX_ZOOM, value + 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-2xl font-light text-slate-950 dark:text-white shadow-lg hover:bg-slate-50 dark:hover:bg-white/10" aria-label="Zoom in seating map" title="Zoom in">+</button>
+              <button type="button" onClick={() => setZoom((value) => Math.max(1, value - 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-2xl font-light text-slate-950 dark:text-white shadow-lg hover:bg-slate-50 dark:hover:bg-white/10" aria-label="Zoom out seating map" title="Zoom out">−</button>
+              <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="h-9 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 text-[10px] font-black text-slate-950 dark:text-white shadow-lg hover:bg-slate-50 dark:hover:bg-white/10" aria-label="Fit seating map to view" title="Fit map to view">Fit</button>
             </div>
-            <div className={view3d ? "hidden" : fullScreen ? "absolute inset-0 grid place-items-center px-3 pb-28 pt-44 sm:px-16 sm:pb-24 sm:pt-32" : "absolute inset-0 grid place-items-center p-3 sm:p-5"}
+            <div className={view3d ? "hidden" : fullScreen ? "absolute inset-0 grid place-items-center px-3 pb-20 pt-36 sm:px-16 sm:pb-24 sm:pt-40" : "absolute inset-0 grid place-items-center p-3 sm:p-5"}
               style={fullScreen ? { containerType: "size" } : undefined}
             >
               <div
-                className={`relative max-h-full max-w-full origin-center transition-transform duration-100 ${fullScreen && !hasImageFloorPlan ? "" : "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"}`}
+                className={`relative max-h-full max-w-full origin-center transition-transform duration-100 ${fullScreen && !hasImageFloorPlan ? "" : "overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 shadow-sm"}`}
                 style={{
                   aspectRatio: compactViewport && !fixedLayout ? 0.78 : aspect,
                   // Full map: as big as fits the screen, keeping the room's shape.
@@ -527,7 +528,7 @@ export function CustomerHallMap({
                 }}
               >
                 <div
-                  className={`pointer-events-none absolute inset-0 bg-center bg-no-repeat ${fullScreen && !hasImageFloorPlan ? "" : "bg-white"}`}
+                  className={`pointer-events-none absolute inset-0 bg-center bg-no-repeat ${fullScreen && !hasImageFloorPlan ? "" : "bg-white dark:bg-slate-900"}`}
                   style={
                     hasImageFloorPlan
                       ? {
@@ -641,12 +642,12 @@ export function CustomerHallMap({
                     {fullScreen ? (
                       // Outlined section shape, a little larger than its seats.
                       <div
-                        className={`absolute -inset-x-[3%] -inset-y-[5%] rounded-xl border-[1.5px] shadow-sm ${hasImageFloorPlan ? "bg-white/10" : "bg-white/75"}`}
+                        className={`absolute -inset-x-[3%] -inset-y-[5%] rounded-xl border-[1.5px] shadow-sm ${hasImageFloorPlan ? "bg-white/10" : "bg-white/75 dark:bg-white/5"}`}
                         style={{ borderColor: `${section.color ?? "#7c3aed"}99` }}
                       />
                     ) : null}
                     <div
-                      className={fullScreen ? "absolute left-1/2 top-0 whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide shadow-sm" : "absolute left-1/2 top-0 whitespace-nowrap rounded bg-black/75 px-2 py-0.5 text-[8px] font-black uppercase"}
+                      className={fullScreen ? "absolute left-1/2 top-0 whitespace-nowrap rounded-full bg-white dark:bg-slate-900 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide shadow-sm" : "absolute left-1/2 top-0 whitespace-nowrap rounded bg-black/75 px-2 py-0.5 text-[8px] font-black uppercase"}
                       // Keep the name the same size when zoomed in, so it never covers the seats.
                       style={{
                         color: section.color,
@@ -709,7 +710,7 @@ export function CustomerHallMap({
                               });
                               toggle(seat.id);
                             }}
-                            className={`pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[28%] border transition hover:z-20 hover:scale-[1.6] ${sold ? "cursor-not-allowed border-slate-300 opacity-55" : held ? "cursor-not-allowed border-slate-300 opacity-70" : active ? "z-10 border-slate-900 ring-2 ring-cyan-400" : "border-black/10"}`}
+                            className={`pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[28%] border transition hover:z-20 hover:scale-[1.6] ${sold ? "cursor-not-allowed border-slate-300 dark:border-white/15 opacity-55" : held ? "cursor-not-allowed border-slate-300 dark:border-white/15 opacity-70" : active ? "z-10 border-slate-900 ring-2 ring-cyan-400" : "border-black/10"}`}
                             style={{
                               width: density.dotSize,
                               height: density.dotSize,
@@ -737,7 +738,7 @@ export function CustomerHallMap({
             </div>
             {hoveredSeat ? (
               <div
-                className={`pointer-events-none absolute z-40 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xl ${hoveredSeat.pos && !view3d ? "" : `${view3d ? "top-14" : "bottom-4"} left-1/2 -translate-x-1/2`}`}
+                className={`pointer-events-none absolute z-40 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 py-3 text-xs shadow-xl ${hoveredSeat.pos && !view3d ? "" : `${view3d ? "top-14" : "bottom-4"} left-1/2 -translate-x-1/2`}`}
                 style={hoveredSeat.pos && !view3d ? { left: hoveredSeat.pos.x, top: hoveredSeat.pos.y, transform: "translate(-50%, calc(-100% - 10px))" } : undefined}
               >
                 <p className="font-black">
@@ -759,11 +760,11 @@ export function CustomerHallMap({
               </div>
             ) : null}
           </div>
-          <div className={fullScreen ? `pointer-events-none absolute inset-x-0 bottom-3 z-[60] flex flex-wrap justify-center gap-2 px-3 sm:bottom-5 ${view3d ? "hidden" : ""}` : "flex flex-wrap justify-center gap-2 border-t border-slate-200 p-3"}>
+          <div className={fullScreen ? `pointer-events-none absolute inset-x-0 bottom-3 z-[60] flex flex-wrap justify-center gap-2 px-3 sm:bottom-5 ${view3d ? "hidden" : ""}` : "flex flex-wrap justify-center gap-2 border-t border-slate-200 dark:border-white/10 p-3"}>
             {legend.map((item: any) => (
               <div
                 key={`${item.color}-${item.price}-${item.label ?? ""}`}
-                className={fullScreen ? "pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-md" : "flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-600"}
+                className={fullScreen ? "pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 shadow-md" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-1.5 text-[10px] font-bold text-slate-600 dark:text-slate-300"}
               >
                 <span
                   className="h-3 w-3 rounded-full"
@@ -773,21 +774,21 @@ export function CustomerHallMap({
                 {money(item.price)}
               </div>
             ))}
-            <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600"}>
+            <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
               <span className="h-3 w-3 rounded-full bg-slate-300" />
               Held
             </div>
-            <div className={fullScreen ? "pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-500 shadow-md" : "flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600"}>
+            <div className={fullScreen ? "pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-500 shadow-md" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
               <span className="h-3 w-3 rounded-full bg-slate-200" />
               Sold
             </div>
-            <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600"}>
-              <span className="h-3 w-3 rounded-full bg-white ring-2 ring-cyan-500" />
+            <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
+              <span className="h-3 w-3 rounded-full bg-white dark:bg-slate-900 ring-2 ring-cyan-500" />
               Selected
             </div>
           </div>
         </div>
-        <aside className={fullScreen ? "hidden" : "border-t border-slate-200 bg-slate-50 p-4 @3xl:border-l @3xl:border-t-0"}>
+        <aside className={fullScreen ? "hidden" : "border-t border-slate-200 dark:border-white/10 bg-slate-50 p-4 @3xl:border-l @3xl:border-t-0"}>
           <div className="flex items-center gap-2">
             <ShoppingCart className="h-4 w-4 text-cyan-300" />
             <h5 className="font-black">{hasTables ? "Your table" : "Your seats"}</h5>
@@ -797,7 +798,7 @@ export function CustomerHallMap({
               {selectedGroups.map((item) => (
                 <div
                   key={item.key}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-2.5"
+                  className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-2.5"
                 >
                   <div>
                     <p className="text-xs font-bold">{item.title}</p>
@@ -824,7 +825,7 @@ export function CustomerHallMap({
               minutes when you continue.
             </p>
           )}
-          <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4">
+          <div className="mt-5 flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-4">
             <span className="text-xs text-slate-500">Seat total</span>
             <strong className="text-cyan-700">
               {money(
@@ -838,8 +839,8 @@ export function CustomerHallMap({
         </aside>
       </div>
       {fullScreen ? (
-        <div className="fixed inset-x-0 bottom-0 z-[80] flex h-16 items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_rgba(15,23,42,.12)] sm:h-20 sm:px-6">
-          <div className="text-xs font-black text-slate-800 sm:text-sm">
+        <div className="fixed inset-x-0 bottom-0 z-[80] flex h-[calc(4rem+env(safe-area-inset-bottom))] items-center justify-between gap-3 border-t border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_rgba(15,23,42,.12)] sm:h-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6">
+          <div className="text-xs font-black text-slate-800 dark:text-slate-100 sm:text-sm">
             <span>{selectedSeatIds.length} selected</span>
             <span className="ml-3 text-slate-500">{money(selected.reduce((sum: number, item: any) => sum + item.price, 0))}</span>
           </div>

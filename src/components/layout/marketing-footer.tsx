@@ -47,7 +47,7 @@ export function MarketingFooter() {
     return `${url.pathname}${url.search}${url.hash}`;
   };
   return (
-    <footer className="relative z-20 border-t border-slate-200 bg-white text-slate-900 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950 dark:text-white">
+    <footer data-app-chrome className="relative z-20 border-t border-slate-200 bg-white text-slate-900 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950 dark:text-white">
       <div className="mx-auto max-w-none px-4 py-16 sm:px-8 lg:px-12 2xl:px-20">
         <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-6">
           {/* Brand */}
