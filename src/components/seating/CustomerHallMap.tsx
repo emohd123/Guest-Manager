@@ -460,6 +460,7 @@ export function CustomerHallMap({
                   sections={fittedLayout.sections}
                   labels={fittedLayout.labels}
                   tables={tables}
+                  rises={plan.metadata?.sectionRise ?? null}
                   backgroundUrl={hasImageFloorPlan ? backgroundUrl : null}
                   selectedSeatIds={selectedSeatIds}
                   onPick={pickFrom3d}
@@ -610,6 +611,9 @@ export function CustomerHallMap({
                       style={{ color: section.color }}
                     >
                       {section.name}
+                      {fullScreen && plan.metadata?.sectionRise?.[section.name]?.rise ? (
+                        <span className="ml-1 text-slate-400" title="Rows go up like stairs">· raised rows</span>
+                      ) : null}
                     </div>
                     {section.rows.flatMap((row: any, rowIndex: number) =>
                       row.seats.map((seat: any, seatIndex: number) => {

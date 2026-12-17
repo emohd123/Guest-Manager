@@ -50,6 +50,8 @@ export type TheatreBuilderInput = {
   sections: number;
   /** Seats per row in each section, left to right. Missing: split evenly. */
   sectionSeats?: number[];
+  /** Raked seating: how many cm each row is higher than the row in front. */
+  rise?: number;
   defaultZoneName: string;
   defaultPrice: number;
   defaultColor: string;
@@ -101,6 +103,12 @@ export type LayoutBlock = {
   rotation?: number;
   /** 0 = straight rows, up to 40 = strongly curved towards the stage. */
   curve?: number;
+  /** Raked seating: cm each row is higher than the row in front (like stairs). */
+  rise?: number;
+  /** Height of the first row in cm, e.g. for a balcony. */
+  base?: number;
+  /** Per-row override: cm this row is higher than the row in front (index = row). */
+  rowSteps?: Array<number | null>;
   /** Seat keys like "A-3". */
   blocked?: string[];
   wheelchair?: string[];
@@ -192,7 +200,34 @@ export type BuiltPlan = {
   totals: { seats: number; tables: number; maxRevenue: number };
   /** Free layouts: positions are kept exactly (no auto-fit) and split by floor. */
   layout?: PlanLayout;
+  /** Rows that go up like stairs: section name -> cm per row and start height. */
+  rises?: Record<string, SectionRise>;
 };
+
+export type SectionRise = { rise: number; base: number; heights?: number[] };
+export const MAX_RISE = 80;
+export const MAX_BASE = 2000;
+
+function riseOf(rise?: number, base?: number, rows = 0, rowSteps?: Array<number | null>): SectionRise | null {
+  const r = Math.min(MAX_RISE, Math.max(0, Math.round(Number(rise) || 0)));
+  const b = Math.min(MAX_BASE, Math.max(0, Math.round(Number(base) || 0)));
+  const custom = (rowSteps ?? []).slice(1, rows).some((v) => v !== null && v !== undefined);
+  if (!custom) return r || b ? { rise: r, base: b } : null;
+  // Row heights in cm from the front row, using a row's own step where set.
+  const heights: number[] = [b];
+  for (let i = 1; i < rows; i++) {
+    const own = rowSteps?.[i];
+    const stepCm = own === null || own === undefined ? r : Math.min(MAX_RISE * 2, Math.max(0, Math.round(Number(own) || 0)));
+    heights.push(Math.min(MAX_BASE + MAX_RISE * 40, heights[i - 1] + stepCm));
+  }
+  return heights.some((h) => h > 0) ? { rise: r, base: b, heights } : null;
+}
+
+/** Height (cm) of a row in a raked section. */
+export function rowHeightCm(step: SectionRise | null | undefined, rowIndex: number) {
+  if (!step) return 0;
+  return step.heights?.[rowIndex] ?? step.base + step.rise * rowIndex;
+}
 
 export type PlanLayout = {
   fixed: true;
@@ -514,11 +549,13 @@ export function buildTheatre(input: TheatreBuilderInput): BuiltPlan {
   const labels: SaveLabel[] = stageBox
     ? [{ id: "stage", text: input.stageText || "Stage", ...fit(stageBox), color: "#334155" }]
     : [];
+  const step = riseOf(input.rise, 0);
   return {
     sections,
     labels,
     tables: {},
     totals: { seats: input.rows * seatsPerRow, tables: 0, maxRevenue },
+    ...(step ? { rises: Object.fromEntries(sections.map((section) => [section.name, step])) } : {}),
   };
 }
 
@@ -560,7 +597,7 @@ export function toPreviewPlan(built: BuiltPlan, builder?: BuilderInput) {
     id: "preview",
     enabled: true,
     floor_plan_url: null,
-    metadata: { labels: built.labels, tables: built.tables, builder, ...(built.layout ?? {}) },
+    metadata: { labels: built.labels, tables: built.tables, builder, ...(built.layout ?? {}), ...(built.rises ? { sectionRise: built.rises } : {}) },
     sections: built.sections.map((section, si) => ({
       id: `s${si}`,
       name: section.name,
@@ -749,6 +786,7 @@ export function buildCustom(input: CustomBuilderInput): BuiltPlan {
   const floorOf = (id: string) => (floorIds.has(id) ? id : input.floors[0]?.id ?? "main");
   const tables: Record<string, TableInfo> = {};
   const sectionFloor: Record<string, string> = {};
+  const rises: Record<string, SectionRise> = {};
   const usedNames = new Set<string>();
   const uniqueName = (name: string) => {
     let candidate = name.trim().slice(0, 100) || "Seats";
@@ -827,6 +865,8 @@ export function buildCustom(input: CustomBuilderInput): BuiltPlan {
       const name = uniqueName(item.name);
       const price = toHundredths(group.price);
       const first = Math.max(0, rowIndex(item.firstRow));
+      const step = riseOf(item.rise, item.base, item.rows, item.rowSteps);
+      if (step) rises[name] = step;
       seatTotal += blockSeatCount(item);
       maxRevenue += price * blockSeatCount(item);
       sectionFloor[name] = floorOf(item.floor);
@@ -883,6 +923,7 @@ export function buildCustom(input: CustomBuilderInput): BuiltPlan {
       floors: input.floors.length ? input.floors : [{ id: "main", name: "Main floor", background: null }],
       sectionFloor,
     },
+    ...(Object.keys(rises).length ? { rises } : {}),
   };
 }
 
@@ -1007,6 +1048,7 @@ export function customFromTheatre(input: TheatreBuilderInput): CustomBuilderInpu
         group,
         rotation: 0,
         curve: 0,
+        ...(input.rise ? { rise: input.rise, base: input.rise * start } : {}),
       });
       start = end + 1;
     }

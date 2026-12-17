@@ -251,6 +251,7 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
         sections: built.sections,
         tables: built.tables,
         layout: built.layout,
+        rises: built.rises,
         builder: form as unknown as Record<string, unknown>,
       });
       await utils.seating.get.invalidate({ eventId });
@@ -581,6 +582,19 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
                   </select>
                 </label>
               </div>
+              <label className="block">
+                <span className={labelClass}>Rows go up like stairs</span>
+                <select
+                  className={inputClass}
+                  value={form.rise ?? 0}
+                  onChange={(e) => setTheatre((input) => { input.rise = Number(e.target.value); })}
+                >
+                  <option value={0}>No, flat floor</option>
+                  {[10, 15, 20, 30, 40, 50].map((cm) => (
+                    <option key={cm} value={cm}>Yes, each row {cm} cm higher</option>
+                  ))}
+                </select>
+              </label>
               {form.sections > 1 ? (
                 <div className="rounded-2xl border border-slate-200 p-4 dark:border-white/10">
                   <p className="mb-3 text-xs font-black uppercase tracking-wide text-slate-500">Seats in a row in each section (left to right, as seen from the stage side)</p>

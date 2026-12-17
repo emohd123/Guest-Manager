@@ -29,6 +29,8 @@ export type HallView3DProps = {
   onHover?: (sectionId: string | null, seatId: string | null) => void;
   /** Compact controls for small previews. */
   compact?: boolean;
+  /** Rows that go up like stairs: section name -> cm per row and start height (cm). */
+  rises?: Record<string, { rise: number; base: number; heights?: number[] }> | null;
 };
 
 // The flat board is 16:9; in 3D it becomes a room of W x H metres.
@@ -241,6 +243,7 @@ export default function HallView3D({
   onPick,
   onHover,
   compact = false,
+  rises = null,
 }: HallView3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -677,6 +680,36 @@ export default function HallView3D({
         const perRow = Math.max(1, ...section.rows.map((row: any) => row.seats.length));
         const chairSize = Math.max(0.14, Math.min(0.7, Math.min(boxW / (perRow + 1), boxH / (rows + 1)) * 0.82));
         const focus = new THREE.Vector3(cx, 1, cz);
+        // Raked seating: each row stands on a step a little higher than the one in front.
+        const step = rises?.[section.name];
+        const rowHeight = (rowIndex: number) =>
+          step ? Math.min(60, (step.heights?.[rowIndex] ?? step.base + step.rise * rowIndex) / 100) : 0;
+        if (step) {
+          const stepMaterial = keep(new THREE.MeshStandardMaterial({ color: "#3b4660", roughness: 0.85 }));
+          const edgeMaterial = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.6, emissive: color, emissiveIntensity: 0.15 }));
+          const group = new THREE.Group();
+          group.position.set(cx, 0, cz);
+          group.rotation.y = -(rotation * Math.PI) / 180;
+          scene.add(group);
+          (section.rows ?? []).forEach((row: any, rowIndex: number) => {
+            const height = rowHeight(rowIndex);
+            if (height <= 0.005 || !row.seats?.length) return;
+            const ys = row.seats.map((seat: any) => seat.y ?? ((rowIndex + 1) / (section.rows.length + 1)) * 100);
+            const xs = row.seats.map((seat: any, seatIndex: number) => seat.x ?? ((seatIndex + 1) / (row.seats.length + 1)) * 100);
+            const midY = ys.reduce((a: number, b: number) => a + b, 0) / ys.length;
+            const width = ((Math.max(...xs) - Math.min(...xs)) / 100) * boxW + chairSize * 1.6;
+            const midX = (((Math.max(...xs) + Math.min(...xs)) / 2) / 100 - 0.5) * boxW;
+            const depth = Math.max(chairSize * 1.4, boxH / (rows + 0.5));
+            const riser = new THREE.Mesh(keep(new THREE.BoxGeometry(width, height, depth)), stepMaterial);
+            riser.position.set(midX, height / 2, (midY / 100 - 0.5) * boxH);
+            riser.castShadow = true;
+            riser.receiveShadow = true;
+            group.add(riser);
+            const nosing = new THREE.Mesh(keep(new THREE.BoxGeometry(width, 0.03, 0.04)), edgeMaterial);
+            nosing.position.set(midX, height + 0.015, riser.position.z - depth / 2);
+            group.add(nosing);
+          });
+        }
         for (const { seat, row, rowIndex, seatIndex } of seatsHere) {
           const sx = seat.x ?? ((seatIndex + 1) / (row.seats.length + 1)) * 100;
           const sy = seat.y ?? ((rowIndex + 1) / (section.rows.length + 1)) * 100;
@@ -694,7 +727,7 @@ export default function HallView3D({
             whole: false,
             x: cx + world.x,
             z: cz + world.z,
-            y: 0,
+            y: rowHeight(rowIndex),
             scale: chairSize,
             yaw: -(rotation * Math.PI) / 180,
             focus,
@@ -992,7 +1025,8 @@ export default function HallView3D({
     };
     // Rebuild only when the room itself changes; picks are painted below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections, labels, tables, backgroundUrl, compact]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sections, labels, tables, backgroundUrl, compact, JSON.stringify(rises ?? {})]);
 
   useEffect(() => {
     selectedRef.current = new Set(selectedSeatIds);

@@ -1052,6 +1052,69 @@ export function LayoutEditor({
                       className="w-full accent-cyan-600"
                     />
                   </label>
+                  <label className="block">
+                    <span className={smallLabel}>Rows go up like stairs: {single.rise ? `${single.rise} cm each row` : "flat floor"}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={80}
+                      step={5}
+                      value={single.rise ?? 0}
+                      onPointerDown={() => { past.current.push(clone(valueRef.current)); future.current = []; }}
+                      onChange={(e) => live((draft) => { const i = draft.items.find((x) => x.id === single.id); if (i?.type === "block") i.rise = Number(e.target.value); })}
+                      className="w-full accent-cyan-600"
+                      aria-label="How much higher each row is"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className={smallLabel}>First row starts at: {single.base ? `${(single.base / 100).toFixed(1)} m high (balcony)` : "floor level"}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={2000}
+                      step={50}
+                      value={single.base ?? 0}
+                      onPointerDown={() => { past.current.push(clone(valueRef.current)); future.current = []; }}
+                      onChange={(e) => live((draft) => { const i = draft.items.find((x) => x.id === single.id); if (i?.type === "block") i.base = Number(e.target.value); })}
+                      className="w-full accent-cyan-600"
+                      aria-label="Height of the first row"
+                    />
+                  </label>
+                  <details className="rounded-xl border border-slate-200 p-2 dark:border-white/10">
+                    <summary className="cursor-pointer text-xs font-bold text-slate-600 dark:text-slate-300">Set each row's step on its own</summary>
+                    <p className="mt-2 text-[11px] text-slate-500">How many cm each row is higher than the row in front. Leave empty to use {single.rise ?? 0} cm.</p>
+                    <div className="mt-2 grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
+                      {Array.from({ length: single.rows }, (_, r) => {
+                        const label = rowLabel(Math.max(0, rowIndex(single.firstRow)) + r);
+                        return (
+                          <label key={r} className="flex items-center gap-1.5 text-[11px] font-bold">
+                            <span className="w-6 text-right">{label}</span>
+                            {r === 0 ? (
+                              <span className="text-slate-400">front row</span>
+                            ) : (
+                              <input
+                                type="number"
+                                min={0}
+                                max={160}
+                                placeholder={String(single.rise ?? 0)}
+                                value={single.rowSteps?.[r] ?? ""}
+                                onChange={(e) => updateItems([single.id], (i) => {
+                                  if (i.type !== "block") return;
+                                  const steps = [...(i.rowSteps ?? [])];
+                                  while (steps.length <= r) steps.push(null);
+                                  steps[r] = e.target.value === "" ? null : Math.max(0, Math.min(160, Number(e.target.value) || 0));
+                                  i.rowSteps = steps;
+                                })}
+                                className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:border-white/10 dark:bg-slate-900"
+                                aria-label={`Row ${label} step in cm`}
+                              />
+                            )}
+                            {r > 0 ? <span className="text-slate-400">cm</span> : null}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </details>
                 </>
               ) : null}
 

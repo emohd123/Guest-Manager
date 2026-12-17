@@ -203,6 +203,10 @@ export const seatingRouter = router({
           )
           .optional(),
         builder: z.record(z.string(), z.unknown()).optional(),
+        // Rows that go up like stairs (cm per row, start height in cm).
+        rises: z
+          .record(z.string().max(120), z.object({ rise: z.number().min(0).max(80), base: z.number().min(0).max(2000), heights: z.array(z.number().min(0).max(6000)).max(40).optional() }))
+          .optional(),
         // Free layouts: keep positions exactly, split by floor, photo per floor.
         layout: z
           .object({
@@ -243,6 +247,7 @@ export const seatingRouter = router({
               ...(input.tables ? { tables: input.tables } : {}),
               ...(input.builder ? { builder: input.builder } : {}),
               ...(input.layout ?? {}),
+              ...(input.rises && Object.keys(input.rises).length ? { sectionRise: input.rises } : {}),
             },
             updated_at: new Date().toISOString(),
           },
