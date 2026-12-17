@@ -1,5 +1,6 @@
 "use client";
 
+import { allowedEventRoutes } from "@/lib/dashboard-access";
 import { use } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -71,20 +72,12 @@ export function EventSidebar({ eventId }: { eventId: string }) {
   const pathname = usePathname();
   const { data: access } = trpc.settings.getAccess.useQuery();
   // Fail closed while access is loading so restricted customers never see admin links flash.
-  const isReadOnly = access?.readOnly === true;
+  const allowed = allowedEventRoutes(eventId, access);
   const navigation = access === undefined
     ? []
-    : isReadOnly
+    : allowed
       ? getNavigation(eventId)
-        .map((group) => ({ ...group, items: group.items.filter((item) =>
-          [
-            `/dashboard/events/${eventId}`,
-            `/dashboard/events/${eventId}/guests`,
-            `/dashboard/events/${eventId}/check-in`,
-            `/dashboard/events/${eventId}/reports`,
-            `/dashboard/events/${eventId}/orders`,
-          ].includes(item.href)
-        ) }))
+        .map((group) => ({ ...group, items: group.items.filter((item) => allowed.includes(item.href)) }))
         .filter((group) => group.items.length > 0)
     : getNavigation(eventId);
 

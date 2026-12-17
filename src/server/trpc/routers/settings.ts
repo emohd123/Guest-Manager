@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { router, protectedProcedure, dashboardAdminProcedure } from "../index";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
+import { isOrganizerAccess, ORGANIZER_PERMISSION } from "@/lib/dashboard-access";
 
 export const settingsRouter = router({
   getCompany: protectedProcedure.query(async ({ ctx }) => {
@@ -96,7 +97,10 @@ export const settingsRouter = router({
   getAccess: protectedProcedure.query(({ ctx }) => ({
     dashboardAccess: ctx.dashboardAccess,
     dashboardPermissions: ctx.dashboardPermissions,
-    readOnly: ctx.dashboardAccess === "limited",
+    // Clients are read-only; organizers can run their own events.
+    readOnly: ctx.dashboardAccess === "limited" && !isOrganizerAccess(ctx.dashboardAccess, ctx.dashboardPermissions),
+    scoped: ctx.dashboardAccess === "limited",
+    organizer: isOrganizerAccess(ctx.dashboardAccess, ctx.dashboardPermissions),
   })),
 
   listAccounts: dashboardAdminProcedure.query(async ({ ctx }) => {
@@ -120,7 +124,8 @@ export const settingsRouter = router({
     );
     return (authData.users ?? []).filter((account) => profileById.has(account.id) || !otherWorkspace.has(account.id)).map((account) => {
       const profile = profileById.get(account.id);
-      const access = profile?.dashboard_access ?? "none";
+      const storedAccess = profile?.dashboard_access ?? "none";
+      const access = isOrganizerAccess(storedAccess, profile?.dashboard_permissions) ? "organizer" : storedAccess;
       return {
         id: account.id,
         email: account.email ?? profile?.email ?? "",
@@ -138,10 +143,19 @@ export const settingsRouter = router({
   updateAccountAccess: dashboardAdminProcedure
     .input(z.object({
       userId: z.string().uuid(),
-      dashboardAccess: z.enum(["none", "limited", "full"]),
+      dashboardAccess: z.enum(["none", "limited", "organizer", "full"]),
       dashboardPermissions: z.array(z.string().max(40)).max(30).default([]),
     }))
-    .mutation(async ({ ctx, input }) => {
+    .mutation(async ({ ctx, input: request }) => {
+      // "organizer" is stored as a limited account with the organizer permission.
+      const organizer = request.dashboardAccess === "organizer";
+      const input = {
+        ...request,
+        dashboardAccess: organizer ? ("limited" as const) : request.dashboardAccess,
+        dashboardPermissions: organizer
+          ? [ORGANIZER_PERMISSION]
+          : request.dashboardPermissions.filter((permission) => permission !== ORGANIZER_PERMISSION),
+      };
       if (input.userId === ctx.userId && input.dashboardAccess === "none") {
         throw new Error("You cannot remove your own dashboard access");
       }
@@ -158,10 +172,34 @@ export const settingsRouter = router({
         dashboard_permissions: input.dashboardAccess === "full" ? ["*"] : input.dashboardPermissions,
         updated_at: new Date().toISOString(),
       };
-      const { error } = await admin.from("users").upsert(payload, { onConflict: "id" });
+      // An organizer runs events under their own organizer company: reuse the
+      // one already linked or matching their email, or create it.
+      let customerCompanyId: string | null | undefined;
+      if (organizer) {
+        const { data: existing } = await admin.from("users").select("customer_company_id").eq("id", input.userId).maybeSingle();
+        customerCompanyId = existing?.customer_company_id ?? null;
+        if (!customerCompanyId && payload.email) {
+          const { data: match } = await admin.from("customer_companies").select("id").eq("owner_company_id", ctx.companyId).ilike("email", payload.email).is("deleted_at", null).limit(1).maybeSingle();
+          customerCompanyId = match?.id ?? null;
+        }
+        if (!customerCompanyId) {
+          const { data: created, error: createError } = await admin.from("customer_companies").insert({
+            owner_company_id: ctx.companyId,
+            legal_name: payload.name || payload.email,
+            display_name: payload.name || null,
+            email: payload.email,
+          }).select("id").single();
+          if (createError) throw new Error(createError.message);
+          customerCompanyId = created.id;
+        }
+      }
+      const { error } = await admin.from("users").upsert(
+        customerCompanyId ? { ...payload, customer_company_id: customerCompanyId } : payload,
+        { onConflict: "id" },
+      );
       if (error) throw new Error(error.message);
       const { recordAudit } = await import("@/server/audit");
-      void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: "account.access_updated", entityType: "user", entityId: input.userId, metadata: { dashboardAccess: input.dashboardAccess, permissions: input.dashboardPermissions } });
+      void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: "account.access_updated", entityType: "user", entityId: input.userId, metadata: { dashboardAccess: request.dashboardAccess, permissions: input.dashboardPermissions } });
       return { ok: true };
     }),
 

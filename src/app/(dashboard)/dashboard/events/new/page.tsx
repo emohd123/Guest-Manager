@@ -53,7 +53,10 @@ export default function NewEventPage() {
   const [customerDraft, setCustomerDraft] = useState({
     legalName: "", displayName: "", email: "", mobile: "", vatNumber: "", website: "", country: "", address: "", notes: "",
   });
-  const customerCompanies = trpc.customerCompanies.list.useQuery(undefined, { enabled: step === 2 });
+  const { data: access } = trpc.settings.getAccess.useQuery();
+  // Organizers create events for themselves; only admins pick a customer company.
+  const canPickCustomer = access !== undefined && !access.scoped && !access.readOnly;
+  const customerCompanies = trpc.customerCompanies.list.useQuery(undefined, { enabled: step === 2 && canPickCustomer });
   const createCustomerCompany = trpc.customerCompanies.create.useMutation({
     onSuccess: (customer) => {
       setValue("customerCompanyId", customer.id);
@@ -289,6 +292,7 @@ export default function NewEventPage() {
             {/* Step 3: Settings */}
             {step === 2 && (
               <div className="space-y-8">
+                {canPickCustomer ? (
                 <div className="theme-panel-subtle space-y-5 p-8">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-start gap-4">
@@ -337,6 +341,7 @@ export default function NewEventPage() {
                     </div>
                   )}
                 </div>
+                ) : null}
                 <div className="space-y-2">
                   <Label className={labelClasses}>Maximum Capacity</Label>
                   <Input

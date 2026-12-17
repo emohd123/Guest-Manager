@@ -1,5 +1,6 @@
 "use client";
 
+import { allowedEventRoutes } from "@/lib/dashboard-access";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -134,10 +135,10 @@ export function DashboardSidebar({ collapsed, onToggle, onEventsClick, onMobileN
   const router = useRouter();
   const { data: access } = trpc.settings.getAccess.useQuery();
   // Fail closed while access is loading so restricted customers never see admin links flash.
-  const isReadOnly = access?.readOnly === true;
+  const isScoped = access?.readOnly === true || access?.scoped === true;
   const visibleNavigation = access === undefined
     ? []
-    : isReadOnly
+    : isScoped
       ? navigation.filter((item) => item.href === "/dashboard/events")
       : navigation;
   const handleSignOut = async () => {
@@ -244,7 +245,7 @@ export function DashboardSidebar({ collapsed, onToggle, onEventsClick, onMobileN
       </div>
 
       {/* Bottom navigation */}
-      {access && !access.readOnly && (
+      {access && !access.readOnly && !access.scoped && (
       <div className="space-y-1.5 px-3 py-4">
         {bottomNavigation.map((item) => {
           const isActive =
@@ -297,14 +298,8 @@ export function MobileEventSidebar({
     ? getEventNavigation(eventId)
         .map((group) => ({
           ...group,
-          items: access.readOnly
-            ? group.items.filter((item) => [
-                `/dashboard/events/${eventId}`,
-                `/dashboard/events/${eventId}/guests`,
-                `/dashboard/events/${eventId}/check-in`,
-                `/dashboard/events/${eventId}/reports`,
-                `/dashboard/events/${eventId}/orders`,
-              ].includes(item.href))
+          items: allowedEventRoutes(eventId, access)
+            ? group.items.filter((item) => allowedEventRoutes(eventId, access)!.includes(item.href))
             : group.items,
         }))
         .filter((group) => group.items.length > 0)

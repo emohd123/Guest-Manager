@@ -1,5 +1,6 @@
 "use client";
 
+import { allowedEventRoutes } from "@/lib/dashboard-access";
 import { use, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { trpc } from "@/lib/trpc/client";
@@ -21,18 +22,12 @@ export default function EventDashboardLayout({
     if (event?.eventType === "conference") router.replace(`/dashboard/private-events/${eventId}`);
   }, [event?.eventType, eventId, router]);
   useEffect(() => {
-    if (!access?.readOnly) return;
-    const allowed = [
-      `/dashboard/events/${eventId}`,
-      `/dashboard/events/${eventId}/guests`,
-      `/dashboard/events/${eventId}/check-in`,
-      `/dashboard/events/${eventId}/reports`,
-      `/dashboard/events/${eventId}/orders`,
-    ];
+    const allowed = allowedEventRoutes(eventId, access);
+    if (!allowed) return;
     if (!allowed.some((route) => pathname === route || pathname.startsWith(route + "/"))) {
       router.replace(`/dashboard/events/${eventId}`);
     }
-  }, [access?.readOnly, eventId, pathname, router]);
+  }, [access, eventId, pathname, router]);
 
   if (event?.eventType === "conference") return null;
 

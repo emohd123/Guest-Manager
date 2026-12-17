@@ -68,7 +68,9 @@ export default function EventSettingsPage({
   const pathname = usePathname();
   const isPrivateWorkspace = pathname.startsWith(`/dashboard/private-events/${eventId}`);
   const { data: event, isLoading, refetch } = trpc.events.get.useQuery({ id: eventId });
-  const { data: customerCompanies } = trpc.customerCompanies.list.useQuery();
+  const { data: access } = trpc.settings.getAccess.useQuery();
+  const canPickCustomer = access !== undefined && !access.scoped && !access.readOnly;
+  const { data: customerCompanies } = trpc.customerCompanies.list.useQuery(undefined, { enabled: canPickCustomer });
   const { data: experience, refetch: refetchExperience } = trpc.eventExperience.get.useQuery({ eventId });
 
   // Form state
@@ -446,7 +448,7 @@ export default function EventSettingsPage({
         </CardContent>
       </Card>}
 
-      {event.eventType !== "conference" && <Card>
+      {event.eventType !== "conference" && canPickCustomer && <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Building2 className="h-5 w-5" />

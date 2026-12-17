@@ -38,7 +38,7 @@ export default function DashboardPage() {
   // Keep all hooks unconditional. Limited company accounts are redirected to
   // their read-only events view once access resolves, but the queries still
   // need to be declared on every render to avoid a hook-order crash.
-  const adminQueriesEnabled = access !== undefined && access.readOnly !== true;
+  const adminQueriesEnabled = access !== undefined && access.readOnly !== true && access.scoped !== true;
   const { data: eventStats, isLoading: eventsLoading } = trpc.events.stats.useQuery(undefined, {
     enabled: adminQueriesEnabled,
   });
@@ -51,9 +51,9 @@ export default function DashboardPage() {
     { enabled: adminQueriesEnabled }
   );
   useEffect(() => {
-    if (access?.readOnly) router.replace("/dashboard/events");
-  }, [access?.readOnly, router]);
-  if (access?.readOnly) return null;
+    if (access?.readOnly || access?.scoped) router.replace("/dashboard/events");
+  }, [access?.readOnly, access?.scoped, router]);
+  if (access?.readOnly || access?.scoped) return null;
 
   const totalEvents = eventStats?.total ?? 0;
   const totalGuests = eventStats?.totalGuests ?? 0;
