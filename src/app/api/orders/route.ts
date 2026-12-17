@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import crypto from "crypto";
+import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, ilike, sql } from "drizzle-orm";
 import { getStripeClient } from "@/lib/stripe";
@@ -341,7 +342,7 @@ export async function POST(request: NextRequest) {
         SELECT rs.id,rs.label,sr.label row_label,ss.name section_name,COALESCE(rs.price,sr.price,ss.price)::int price
         FROM reserved_seats rs JOIN seat_rows sr ON sr.id=rs.row_id JOIN seat_sections ss ON ss.id=sr.section_id
         JOIN seating_plans sp ON sp.id=ss.plan_id JOIN seat_holds sh ON sh.seat_id=rs.id
-        WHERE sp.event_id=${event[0].id} AND rs.id=ANY(${selectedSeatIds}::uuid[]) AND rs.sold_ticket_id IS NULL AND rs.inventory_status='available'
+        WHERE sp.event_id=${event[0].id} AND rs.id=ANY(${pgUuidArray(selectedSeatIds ?? [])}::uuid[]) AND rs.sold_ticket_id IS NULL AND rs.inventory_status='available'
           AND sh.hold_token=${seatHoldToken}::uuid AND sh.status='pending' AND sh.expires_at>now()
         ORDER BY ss.sort_order,sr.sort_order,rs.label`);
       selectedSeats = result as unknown as typeof selectedSeats;
@@ -690,7 +691,7 @@ export async function POST(request: NextRequest) {
       }
       if (seatHoldToken) {
         await tx.execute(
-          sql`SELECT finalize_seat_hold(${seatHoldToken}::uuid, ${order.id}::uuid, ${ticketTasks.map((task) => task.ticketId)}::uuid[])`,
+          sql`SELECT finalize_seat_hold(${seatHoldToken}::uuid, ${order.id}::uuid, ${pgUuidArray(ticketTasks.map((task) => task.ticketId))}::uuid[])`,
         );
       }
       });

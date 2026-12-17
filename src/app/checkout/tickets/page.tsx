@@ -188,7 +188,15 @@ function TicketCheckout() {
         <div className="mt-6 flex items-start gap-3"><div className="rounded-2xl bg-cyan-50 p-3 text-cyan-700"><Ticket className="h-6 w-6" /></div><div><p className="text-xs font-black uppercase tracking-[.18em] text-cyan-700">{tr("Secure checkout")}</p><h1 className="mt-1 text-3xl font-black tracking-tight text-zinc-950">{tr("Confirm your tickets")}</h1><p className="mt-2 text-sm text-zinc-600">{tr("Review your order before")} {subtotal > 0 ? tr("secure payment") : tr("claiming your free tickets")}.</p></div></div>
         <div className="mt-7 space-y-3 rounded-2xl bg-zinc-50 p-4">
           {cartItems.map((item, index) => <div key={`${item.ticketTypeId}-${index}`} className="flex justify-between gap-4 text-sm"><span className="text-zinc-700">{(item as CartItem & { wholeTable?: boolean }).wholeTable ? null : <strong>{item.quantity}× </strong>}{item.name}</span><strong className="whitespace-nowrap text-zinc-950">{subtotal === 0 ? tr("FREE") : formatMoney(item.price * item.quantity, item.currency || currency, tr.locale)}</strong></div>)}
-          <div className="flex justify-between border-t border-zinc-200 pt-3 text-sm"><span className="text-zinc-600">{tr("Tickets")} ({totalTickets})</span><strong className="text-zinc-950">{subtotal === 0 ? tr("FREE") : formatMoney(subtotal, currency, tr.locale)}</strong></div>
+          <div className="flex justify-between border-t border-zinc-200 pt-3 text-sm"><span className="text-zinc-600">{(() => {
+            // Name what is booked: the table(s), the seats, or tickets.
+            const lines = cartItems as Array<CartItem & { wholeTable?: boolean; table?: string }>;
+            const tables = [...new Set(lines.filter((item) => item.wholeTable && item.table).map((item) => item.table as string))];
+            const ar = tr.locale === "ar";
+            if (tables.length && lines.every((item) => item.wholeTable)) return tables.join(", ");
+            if (selectedSeatIds.length) return ar ? `${totalTickets} مقاعد` : `${totalTickets} ${totalTickets === 1 ? "seat" : "seats"}`;
+            return `${tr("Tickets")} (${totalTickets})`;
+          })()}</span><strong className="text-zinc-950">{subtotal === 0 ? tr("FREE") : formatMoney(subtotal, currency, tr.locale)}</strong></div>
           {discountAmount > 0 && <div className="flex justify-between text-sm text-emerald-700"><span>{tr("Promo code")} ({appliedPromo?.code})</span><strong>-{formatMoney(discountAmount, currency, tr.locale)}</strong></div>}
           {discountedSubtotal > 0 && <div className="flex justify-between text-sm"><span className="text-zinc-600">{tr("Service fee (10%)")}</span><strong className="text-zinc-950">{formatMoney(serviceFee, currency, tr.locale)}</strong></div>}
           <div className="flex justify-between border-t border-zinc-200 pt-3 text-lg font-black text-zinc-950"><span>{tr("Total")}</span><span>{total === 0 ? tr("FREE") : formatMoney(total, currency, tr.locale)}</span></div>

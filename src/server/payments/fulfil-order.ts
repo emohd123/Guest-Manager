@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { format } from "date-fns";
 import { getDb } from "@/server/db";
@@ -212,7 +213,7 @@ export async function fulfilPaidOrder({
         await tx.execute(sql`select finalize_seat_hold(
           ${seatHoldToken}::uuid,
           ${order.id}::uuid,
-          ${ticketTasks.map((task) => task.ticketId)}::uuid[]
+          ${pgUuidArray(ticketTasks.map((task) => task.ticketId))}::uuid[]
         )`);
       }
     });

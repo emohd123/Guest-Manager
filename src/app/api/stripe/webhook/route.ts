@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import crypto from "crypto";
+import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { NextRequest, NextResponse } from "next/server";
 import { getStripeClient } from "@/lib/stripe";
 import { fromStripeUnitAmount } from "@/lib/marketplace";
@@ -304,7 +305,7 @@ export async function POST(request: NextRequest) {
           await tx.execute(sql`select finalize_seat_hold(
             ${seatHoldToken}::uuid,
             ${order.id}::uuid,
-            ${ticketTasks.map((task) => task.ticketId)}::uuid[]
+            ${pgUuidArray(ticketTasks.map((task) => task.ticketId))}::uuid[]
           )`);
         }
       });
