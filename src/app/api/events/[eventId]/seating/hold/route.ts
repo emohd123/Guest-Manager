@@ -79,3 +79,22 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: "Seats could not be held." }, { status: 500 });
   }
 }
+
+/** The buyer cleared their picks: put their held seats back on sale. */
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
+  try {
+    const { eventId } = await params;
+    const body = (await request.json().catch(() => ({}))) as { holdToken?: string };
+    const token = body.holdToken ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(token)) return NextResponse.json({ released: false }, { status: 400 });
+    await createSupabaseAdminClient()
+      .from("seat_holds")
+      .delete()
+      .eq("event_id", eventId)
+      .eq("hold_token", token)
+      .eq("status", "pending");
+    return NextResponse.json({ released: true });
+  } catch {
+    return NextResponse.json({ released: false }, { status: 500 });
+  }
+}

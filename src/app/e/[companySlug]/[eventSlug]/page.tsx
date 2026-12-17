@@ -42,7 +42,7 @@ import {
   normalizeLocale,
 } from "@/lib/marketplace";
 import { CustomerHallMap } from "@/components/seating/CustomerHallMap";
-import { readSeatHold, saveSeatHold } from "@/lib/seat-hold-storage";
+import { clearSeatHold, readSeatHold, saveSeatHold } from "@/lib/seat-hold-storage";
 import { SeatsIoChart } from "@/components/seating/SeatsIoChart";
 import { readSeatsIoPricing } from "@/lib/seatsio";
 import { readSeatsIoChartKey, readSeatsIoEventKey } from "@/lib/seatsio";
@@ -277,6 +277,7 @@ export default function PublicEventPage({
     loaded: boolean;
     plan: any | null;
   }>({ loaded: false, plan: null });
+  const takenSignatureRef = useRef<string | null>(null);
 
   const { data: event, isLoading: eventLoading } =
     trpc.events.getBySlug.useQuery({
@@ -312,6 +313,11 @@ export default function PublicEventPage({
       .then((payload) => {
         if (cancelled) return;
         setPublicSeating({ loaded: true, plan: payload.plan ?? null });
+        const takenNow: string[] = [];
+        for (const section of payload.plan?.sections ?? [])
+          for (const row of section.rows ?? [])
+            for (const seat of row.seats ?? []) if (seat.unavailable) takenNow.push(seat.id);
+        takenSignatureRef.current = takenNow.sort().join(",");
         if (savedHold && payload.plan) {
           // Pick the buyer's held seats again, unless they were bought meanwhile.
           const open = new Set<string>();
@@ -328,6 +334,73 @@ export default function PublicEventPage({
       cancelled = true;
     };
   }, [event?.id]);
+
+  // Seats picked on the map are held for this buyer straight away (10 minutes),
+  // and the map refreshes every few seconds, so two people can never take the
+  // same seat or table. The server also refuses a seat that is already held.
+  const seatPlanReady = Boolean(publicSeating.plan?.enabled && publicSeating.plan?.sections?.length);
+  const selectedSeatsRef = useRef<string[]>([]);
+  const refreshSeatsRef = useRef<() => Promise<void>>(async () => undefined);
+  useEffect(() => {
+  selectedSeatsRef.current = selectedSeatIds;
+  refreshSeatsRef.current = async () => {
+    if (!event?.id) return;
+    const savedHold = readSeatHold(event.id);
+    const holdQuery = savedHold ? `?hold=${encodeURIComponent(savedHold.token)}` : "";
+    const response = await fetch(`/api/events/${event.id}/seating${holdQuery}`, { cache: "no-store" }).catch(() => null);
+    if (!response?.ok) return;
+    const payload = await response.json().catch(() => null);
+    if (!payload?.plan) return;
+    const taken = new Set<string>();
+    for (const section of payload.plan.sections ?? [])
+      for (const row of section.rows ?? [])
+        for (const seat of row.seats ?? []) if (seat.unavailable) taken.add(seat.id);
+    // Only redraw the map (and the 3D room) when a seat actually changed.
+    const signature = [...taken].sort().join(",");
+    if (signature !== takenSignatureRef.current) {
+      takenSignatureRef.current = signature;
+      setPublicSeating({ loaded: true, plan: payload.plan });
+    }
+    const current = selectedSeatsRef.current;
+    const kept = current.filter((id) => !taken.has(id));
+    if (kept.length !== current.length) {
+      setSelectedSeatIds(kept);
+      toast.error(locale === "ar" ? "حجز شخص آخر أحد مقاعدك للتو. يرجى اختيار مقعد آخر." : "Someone else just took one of your seats. Please pick another.");
+    }
+  };
+  });
+  useEffect(() => {
+    if (!event?.id || !seatPlanReady) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refreshSeatsRef.current();
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [event?.id, seatPlanReady]);
+  const selectedSeatKey = selectedSeatIds.join(",");
+  useEffect(() => {
+    if (!event?.id || !seatPlanReady) return;
+    const eventId = event.id;
+    const seatIds = selectedSeatKey ? selectedSeatKey.split(",") : [];
+    const timer = window.setTimeout(async () => {
+      const saved = readSeatHold(eventId);
+      if (!seatIds.length) {
+        if (!saved) return;
+        clearSeatHold(eventId);
+        await fetch(`/api/events/${eventId}/seating/hold`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ holdToken: saved.token }) }).catch(() => undefined);
+        return;
+      }
+      const response = await fetch(`/api/events/${eventId}/seating/hold`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seatIds, holdToken: saved?.token }),
+      }).catch(() => null);
+      if (!response) return;
+      const hold = await response.json().catch(() => ({}));
+      if (response.ok && hold.holdToken) saveSeatHold(eventId, { token: hold.holdToken, seatIds, expiresAt: hold.expiresAt ?? null });
+      else if (response.status === 409) await refreshSeatsRef.current();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [event?.id, seatPlanReady, selectedSeatKey]);
 
   if (eventLoading) {
     return <LandingPageSkeleton />;

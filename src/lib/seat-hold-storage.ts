@@ -25,3 +25,11 @@ export function saveSeatHold(eventId: string, hold: SavedSeatHold) {
     // Private mode: the hold still works, it just isn't remembered.
   }
 }
+
+export function clearSeatHold(eventId: string) {
+  try {
+    window.sessionStorage.removeItem(key(eventId));
+  } catch {
+    // Nothing saved.
+  }
+}
