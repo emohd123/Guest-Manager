@@ -38,10 +38,16 @@ export function fitMapLayout(plan: MapPlan, padding = 10) {
 
   // Imported/legacy plans sometimes store STAGE on top of chairs. Keep its
   // width/height but place it immediately below the seating envelope first.
+  const sectionTop = sections.length
+    ? Math.min(...sections.map((section) => boundsOf(section).top))
+    : 50;
   const separatedLabels = labels.map((label) => {
     if (!isStage(label)) return label;
     const height = Math.max(8, Number(label.height ?? 11));
     const current = boundsOf({ ...label, height });
+    // A stage drawn clearly above the seats (theatre / gala layouts made by the
+    // seating map maker) stays on top.
+    if (label.height != null && boundsOf(label).bottom <= sectionTop + 1) return label;
     return current.top <= sectionBottom + 4
       ? { ...label, x: 50, y: sectionBottom + 6 + height / 2, height }
       : { ...label, height };

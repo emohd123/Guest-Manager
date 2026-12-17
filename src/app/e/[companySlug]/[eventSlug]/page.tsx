@@ -1082,7 +1082,9 @@ export default function PublicEventPage({
                     <div>
                       <p className="text-xs font-black uppercase tracking-[.18em] text-cyan-600">
                          {tr("Reserved seating")} </p>
-                      <h4 className="mt-1 font-black">{locale === "ar" ? "اختر مقاعدك" : "Choose your seats"}</h4>
+                      <h4 className="mt-1 font-black">{!usesSeatsIo && Object.keys(seatingPlan?.metadata?.tables ?? {}).length
+                        ? (locale === "ar" ? "اختر طاولتك" : "Choose your table")
+                        : (locale === "ar" ? "اختر مقاعدك" : "Choose your seats")}</h4>
                     </div>
                     <span className="rounded-full bg-cyan-100 px-3 py-1 text-xs font-bold text-cyan-800">
                       {selectedSeatIds.length} {locale === "ar" ? "مختار" : "selected"}

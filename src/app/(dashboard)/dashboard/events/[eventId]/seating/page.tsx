@@ -1,9 +1,9 @@
 "use client";
 
 import { use } from "react";
-import { SeatsIoDashboard } from "@/components/seating/SeatsIoDashboard";
+import { SeatingMapMaker } from "@/components/seating/SeatingMapMaker";
 
 export default function SeatingPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params);
-  return <SeatsIoDashboard eventId={eventId} />;
+  return <SeatingMapMaker eventId={eventId} />;
 }

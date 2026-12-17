@@ -475,7 +475,11 @@ export async function POST(request: NextRequest) {
             price_data: {
               currency: currencies[0].toLowerCase(),
               product_data: {
-                name: `${event[0].title} — ${seat.section_name}, Row ${seat.row_label}, Seat ${seat.label}`,
+                // Tables from the seating map maker are named "Table 3" with
+                // row "3", so skip the row there.
+                name: seat.section_name === `Table ${seat.row_label}`
+                  ? `${event[0].title} — ${seat.section_name}, Seat ${seat.label}`
+                  : `${event[0].title} — ${seat.section_name}, Row ${seat.row_label}, Seat ${seat.label}`,
               },
               unit_amount: toStripeUnitAmount(seat.price * discountFactor, currencies[0]),
             },

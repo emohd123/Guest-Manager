@@ -144,7 +144,22 @@ export const seatingRouter = router({
         floorPlanUrl: z.string().url().nullable(),
         enabled: z.boolean(),
         labels: z.array(mapLabelInput).max(30).default([]),
-        sections: z.array(sectionInput).max(50),
+        sections: z.array(sectionInput).max(150),
+        // Seating map maker: which sections are tables, and the form used to
+        // make the map so the organizer can edit it again later.
+        tables: z
+          .record(
+            z.string().max(120),
+            z.object({
+              number: z.number().int().min(1).max(999),
+              shape: z.enum(["round", "long"]),
+              whole: z.boolean(),
+              aspect: z.number().min(0.2).max(10),
+              zone: z.string().max(120),
+            }),
+          )
+          .optional(),
+        builder: z.record(z.string(), z.unknown()).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -163,7 +178,11 @@ export const seatingRouter = router({
             event_id: input.eventId,
             floor_plan_url: input.floorPlanUrl,
             enabled: input.enabled,
-            metadata: { labels: input.labels },
+            metadata: {
+              labels: input.labels,
+              ...(input.tables ? { tables: input.tables } : {}),
+              ...(input.builder ? { builder: input.builder } : {}),
+            },
             updated_at: new Date().toISOString(),
           },
           { onConflict: "event_id" },
@@ -280,6 +299,25 @@ export const seatingRouter = router({
             .insert(seatsToSave.map((seat) => ({ row_id: r.id, ...seat })));
         }
       }
+      return nestedPlan(admin, input.eventId);
+    }),
+  /** Show or hide the map for buyers without rebuilding it (works after sales). */
+  setEnabled: protectedProcedure
+    .input(z.object({ eventId: z.string().uuid(), enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const { data: event } = await ctx.supabase
+        .from("events")
+        .select("id")
+        .eq("id", input.eventId)
+        .eq("company_id", ctx.companyId)
+        .maybeSingle();
+      if (!event) throw new Error("Event not found");
+      const admin = createSupabaseAdminClient();
+      const { error } = await admin
+        .from("seating_plans")
+        .update({ enabled: input.enabled, updated_at: new Date().toISOString() })
+        .eq("event_id", input.eventId);
+      if (error) throw new Error(error.message);
       return nestedPlan(admin, input.eventId);
     }),
 });

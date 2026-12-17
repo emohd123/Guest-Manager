@@ -26,6 +26,14 @@ type CustomerHallMapProps = {
   continueDisabled?: boolean;
 };
 
+type TableInfo = {
+  number: number;
+  shape: "round" | "long";
+  whole: boolean;
+  aspect: number;
+  zone: string;
+};
+
 function seatPrice(seat: any, row: any, section: any) {
   return seat.price ?? row.price ?? section.price ?? 0;
 }
@@ -77,23 +85,94 @@ export function CustomerHallMap({
     selectedSeatIds.includes(item.seat.id),
   );
   const fittedLayout = useMemo(() => fitMapLayout(plan, 10), [plan]);
-  const legend = Array.from(
-    new Map(
-      allSeats.map((item: any) => [`${item.color}-${item.price}`, item]),
-    ).values(),
+  // Tables made by the seating map maker: section name -> table details.
+  const tables: Record<string, TableInfo> = plan.metadata?.tables ?? {};
+  const hasTables = Object.keys(tables).length > 0;
+  const tableSeatIds = (section: any): string[] =>
+    section.rows.flatMap((row: any) => row.seats.map((seat: any) => seat.id));
+  const tableTotal = (section: any) =>
+    section.rows.reduce(
+      (sum: number, row: any) =>
+        sum + row.seats.reduce((s: number, seat: any) => s + seatPrice(seat, row, section), 0),
+      0,
+    );
+  const legend = (
+    hasTables
+      ? Array.from(
+          new Map(
+            plan.sections
+              .filter((section: any) => tables[section.name])
+              .map((section: any) => {
+                const info = tables[section.name];
+                const firstSeat = section.rows[0]?.seats[0];
+                const price = info.whole
+                  ? tableTotal(section)
+                  : firstSeat
+                    ? seatPrice(firstSeat, section.rows[0], section)
+                    : 0;
+                const color = firstSeat?.color ?? section.color ?? "#22d3ee";
+                return [
+                  `${color}-${price}-${info.whole}`,
+                  { color, price, label: `${info.zone} · ${info.whole ? "table" : "seat"}` },
+                ];
+              }),
+          ).values(),
+        )
+      : Array.from(
+          new Map(
+            allSeats.map((item: any) => [`${item.color}-${item.price}`, item]),
+          ).values(),
+        )
   ).slice(0, 10) as any[];
+  // Seat prices are stored in hundredths, like ticket prices.
   const money = (value: number) =>
     new Intl.NumberFormat(locale, {
       style: "currency",
       currency,
-      maximumFractionDigits: 2,
-    }).format(value);
+      maximumFractionDigits: 3,
+    }).format((value ?? 0) / 100);
   const toggle = (id: string) =>
     onChange(
       selectedSeatIds.includes(id)
         ? selectedSeatIds.filter((seatId) => seatId !== id)
         : [...selectedSeatIds, id],
     );
+  const toggleTable = (section: any) => {
+    const ids = tableSeatIds(section);
+    const allSelected = ids.every((id) => selectedSeatIds.includes(id));
+    onChange(
+      allSelected
+        ? selectedSeatIds.filter((id) => !ids.includes(id))
+        : Array.from(new Set([...selectedSeatIds, ...ids])),
+    );
+  };
+  const selectedGroups = (() => {
+    const groups: Array<{ key: string; title: string; price: number; ids: string[] }> = [];
+    for (const item of selected as any[]) {
+      const info = tables[item.section.name];
+      if (info?.whole) {
+        const existing = groups.find((group) => group.key === item.section.id);
+        if (existing) {
+          existing.price += item.price;
+          existing.ids.push(item.seat.id);
+        } else {
+          groups.push({ key: item.section.id, title: item.section.name, price: item.price, ids: [item.seat.id] });
+        }
+      } else {
+        groups.push({
+          key: item.seat.id,
+          title: info
+            ? `${item.section.name} · Seat ${item.seat.label}`
+            : `${item.section.name} · ${item.row.label}-${item.seat.label}`,
+          price: item.price,
+          ids: [item.seat.id],
+        });
+      }
+    }
+    return groups.map((group) =>
+      tables[group.title] ? { ...group, title: `${group.title} · ${group.ids.length} seats` } : group,
+    );
+  })();
 
   useEffect(() => {
     if (!fullScreen) return;
@@ -253,11 +332,133 @@ export function CustomerHallMap({
                   </div>
                 ))}
                 {fittedLayout.sections.map((section: any) => {
+                  const tableInfo = tables[section.name];
+                  if (tableInfo) {
+                    const seatsAtTable = section.rows.flatMap((row: any) =>
+                      row.seats.map((seat: any) => ({ seat, row })),
+                    );
+                    const count = seatsAtTable.length;
+                    const aspect = tableInfo.aspect || 1;
+                    const round = tableInfo.shape === "round";
+                    const anyUnavailable = seatsAtTable.some((item: any) => item.seat.unavailable);
+                    const allSold = seatsAtTable.every((item: any) => item.seat.unavailable);
+                    const pickedCount = seatsAtTable.filter((item: any) => selectedSeatIds.includes(item.seat.id)).length;
+                    const tableSelected = count > 0 && pickedCount === count;
+                    const wholeBlocked = tableInfo.whole && anyUnavailable;
+                    const color = seatsAtTable[0]?.seat.color ?? section.color ?? "#22d3ee";
+                    const total = tableTotal(section);
+                    const seatSize = round
+                      ? `${Math.min(17, (0.78 * 2 * Math.PI * 41) / Math.max(1, count)).toFixed(2)}cqmin`
+                      : `min(17cqh, ${(78 / Math.max(1, Math.ceil(count / 2))).toFixed(2)}cqw)`;
+                    const tableState = allSold || wholeBlocked ? "Sold" : "Available";
+                    const showTable = () =>
+                      setHoveredSeat({
+                        table: true,
+                        tier: tableInfo.zone,
+                        section: section.name,
+                        whole: tableInfo.whole,
+                        seats: count,
+                        price: tableInfo.whole ? total : seatPrice(seatsAtTable[0]?.seat ?? {}, seatsAtTable[0]?.row ?? {}, section),
+                        state: tableState,
+                      });
+                    return (
+                      <div
+                        key={section.id}
+                        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+                        style={{
+                          left: `${section.x}%`,
+                          top: `${section.y}%`,
+                          width: `${section.width ?? 10}%`,
+                          height: `${section.height ?? 10}%`,
+                          containerType: "size",
+                        }}
+                      >
+                        <div
+                          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+                          style={{
+                            width: `min(100cqw, calc(100cqh * ${aspect}))`,
+                            height: `min(100cqh, calc(100cqw / ${aspect}))`,
+                            containerType: "size",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            data-table={section.name}
+                            disabled={!tableInfo.whole || wholeBlocked}
+                            onMouseEnter={showTable}
+                            onMouseLeave={() => setHoveredSeat(null)}
+                            onClick={() => {
+                              showTable();
+                              if (tableInfo.whole && !wholeBlocked) toggleTable(section);
+                            }}
+                            className={`pointer-events-auto absolute grid place-items-center border-2 font-black transition ${tableInfo.whole && !wholeBlocked ? "cursor-pointer hover:brightness-95" : "cursor-default"} ${tableSelected ? "border-slate-900 ring-4 ring-cyan-400/70" : "border-white/80"}`}
+                            style={{
+                              left: round ? "24%" : "5%",
+                              top: round ? "24%" : "26%",
+                              width: round ? "52%" : "90%",
+                              height: round ? "52%" : "48%",
+                              borderRadius: round ? "9999px" : "8cqmin",
+                              backgroundColor: allSold || wholeBlocked ? "#e2e8f0" : tableSelected ? "#0f172a" : color,
+                              color: allSold || wholeBlocked ? "#94a3b8" : "#ffffff",
+                              fontSize: round ? "20cqmin" : "34cqh",
+                              lineHeight: 1,
+                            }}
+                            aria-label={`${section.name}${tableInfo.whole ? `, whole table of ${count}` : ""}${allSold || wholeBlocked ? ", sold" : ""}`}
+                          >
+                            {tableInfo.number}
+                          </button>
+                          {seatsAtTable.map(({ seat, row }: any) => {
+                            const active = selectedSeatIds.includes(seat.id);
+                            const unavailable = seat.unavailable || wholeBlocked;
+                            return (
+                              <button
+                                type="button"
+                                key={seat.id}
+                                data-seat-id={seat.id}
+                                disabled={unavailable}
+                                onMouseEnter={() =>
+                                  tableInfo.whole
+                                    ? showTable()
+                                    : setHoveredSeat({
+                                        table: true,
+                                        tier: tableInfo.zone,
+                                        section: section.name,
+                                        seat: seat.label,
+                                        price: seatPrice(seat, row, section),
+                                        state: unavailable ? "Sold" : "Available",
+                                      })
+                                }
+                                onMouseLeave={() => setHoveredSeat(null)}
+                                onClick={() => {
+                                  if (tableInfo.whole) {
+                                    showTable();
+                                    toggleTable(section);
+                                  } else {
+                                    toggle(seat.id);
+                                  }
+                                }}
+                                className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 rounded-full border transition ${unavailable ? "cursor-not-allowed border-slate-300" : active ? "z-10 border-slate-900 ring-2 ring-cyan-400" : "border-black/15 hover:scale-110"}`}
+                                style={{
+                                  width: seatSize,
+                                  height: seatSize,
+                                  left: `${seat.x ?? 50}%`,
+                                  top: `${seat.y ?? 50}%`,
+                                  backgroundColor: unavailable ? "#e2e8f0" : active ? "#ffffff" : color,
+                                }}
+                              >
+                                <span className="sr-only">{section.name}, seat {seat.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  }
                   const density = getSeatDensity(section.rows ?? []);
                   return (
                     <div
                       key={section.id}
-                      className={fullScreen ? `pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-sm border border-slate-200/70 ${hasImageFloorPlan ? "bg-white/10" : "bg-white"}` : "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"}
+                      className={fullScreen ? `pointer-events-none absolute rounded-sm border border-slate-200/70 ${hasImageFloorPlan ? "bg-white/10" : "bg-white"}` : "pointer-events-none absolute"}
                       style={{
                         left: `${section.x}%`,
                         top: `${section.y}%`,
@@ -353,8 +554,11 @@ export function CustomerHallMap({
                   {hoveredSeat.tier} · {hoveredSeat.section}
                 </p>
                 <p className="mt-1 text-slate-500">
-                  Row {hoveredSeat.row}, Seat {hoveredSeat.seat} · All ages
-                  unless organizer states otherwise
+                  {hoveredSeat.table
+                    ? hoveredSeat.whole
+                      ? `Whole table · ${hoveredSeat.seats} seats`
+                      : `Seat ${hoveredSeat.seat}`
+                    : `Row ${hoveredSeat.row}, Seat ${hoveredSeat.seat} · All ages unless organizer states otherwise`}
                 </p>
                 <p className="mt-1 font-black text-cyan-700">
                   {hoveredSeat.state === "Available"
@@ -367,13 +571,14 @@ export function CustomerHallMap({
           <div className="flex flex-wrap justify-center gap-2 border-t border-slate-200 p-3">
             {legend.map((item: any) => (
               <div
-                key={`${item.color}-${item.price}`}
+                key={`${item.color}-${item.price}-${item.label ?? ""}`}
                 className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-600"
               >
                 <span
                   className="h-3 w-3 rounded-sm"
                   style={{ backgroundColor: item.color }}
                 />
+                {item.label ? `${item.label} ` : ""}
                 {money(item.price)}
               </div>
             ))}
@@ -394,27 +599,28 @@ export function CustomerHallMap({
         <aside className={fullScreen ? "hidden" : "border-t border-slate-200 bg-slate-50 p-4 lg:border-l lg:border-t-0"}>
           <div className="flex items-center gap-2">
             <ShoppingCart className="h-4 w-4 text-cyan-300" />
-            <h5 className="font-black">Your seats</h5>
+            <h5 className="font-black">{hasTables ? "Your table" : "Your seats"}</h5>
           </div>
           {selected.length ? (
             <div className="mt-4 space-y-2">
-              {selected.map((item: any) => (
+              {selectedGroups.map((item) => (
                 <div
-                  key={item.seat.id}
+                  key={item.key}
                   className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-2.5"
                 >
                   <div>
-                    <p className="text-xs font-bold">
-                      {item.section.name} · {item.row.label}-{item.seat.label}
-                    </p>
+                    <p className="text-xs font-bold">{item.title}</p>
                     <p className="mt-1 text-[10px] text-cyan-700">
                       {money(item.price)}
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => toggle(item.seat.id)}
+                    onClick={() =>
+                      onChange(selectedSeatIds.filter((id) => !item.ids.includes(id)))
+                    }
                     className="text-slate-400 hover:text-slate-900"
+                    aria-label={`Remove ${item.title}`}
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -423,7 +629,7 @@ export function CustomerHallMap({
             </div>
           ) : (
             <p className="mt-5 text-xs leading-5 text-slate-500">
-              Select seats directly from the map. Your choices are held for 10
+              {hasTables ? "Tap a table on the map. " : "Select seats directly from the map. "}Your choices are held for 10
               minutes when you continue.
             </p>
           )}
