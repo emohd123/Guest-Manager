@@ -413,7 +413,7 @@ export default function PublicEventPage({
 
   const handleCheckout = async (
     selection: Record<string, number>,
-    seatItems?: Array<{ name: string; price: number }>,
+    seatItems?: Array<{ name: string; price: number; table?: string }>,
   ) => {
     const supabase = createClient();
     const { data: authData } = await supabase.auth.getUser();
@@ -478,7 +478,18 @@ export default function PublicEventPage({
     // Show each chosen seat (section, row, seat and its own price) on checkout.
     const checkoutItems =
       hasNativeSeatMap && seatItems?.length === selectedSeatIds.length && cartItems[0]
-        ? seatItems.map((seat) => ({ ...cartItems[0], name: seat.name, price: publicPage.isPaidEvent ? seat.price : 0, quantity: 1 }))
+        ? seatItems.reduce<Array<Record<string, any>>>((lines, seat) => {
+            const price = publicPage.isPaidEvent ? seat.price : 0;
+            const last = lines[lines.length - 1];
+            // Seats of a table sold whole: one line, "Table 7 · whole table (4 seats)".
+            if (seat.table && last?.table === seat.table && last.price === price) {
+              last.quantity += 1;
+              last.name = `${seat.table} · ${locale === "ar" ? "طاولة كاملة" : "whole table"} (${last.quantity} ${locale === "ar" ? "مقاعد" : "seats"})`;
+              return lines;
+            }
+            lines.push({ ...cartItems[0], name: seat.table ? `${seat.table} · ${locale === "ar" ? "طاولة كاملة" : "whole table"} (1 ${locale === "ar" ? "مقعد" : "seat"})` : seat.name, price, quantity: 1, ...(seat.table ? { table: seat.table, wholeTable: true } : {}) });
+            return lines;
+          }, [])
         : cartItems;
 
     setCheckoutLoading(true);

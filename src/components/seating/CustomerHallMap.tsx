@@ -40,7 +40,7 @@ type CustomerHallMapProps = {
   eventContext: { title: string; date: string; time: string; location: string };
   startFullScreen?: boolean;
   /** Gets each chosen seat's checkout line (section, row, seat) and price. */
-  onContinue?: (seats: Array<{ name: string; price: number }>) => void;
+  onContinue?: (seats: Array<{ name: string; price: number; table?: string }>) => void;
   continueDisabled?: boolean;
   /**
    * Event page: show only a "Select your seats" card; the map opens full
@@ -303,6 +303,8 @@ export function CustomerHallMap({
             ? `Table ${table.number}, Seat ${item.seat.label}`
             : `${item.section.name}, Row ${item.row.label}, Seat ${item.seat.label}`,
           price: item.price,
+          // A table sold whole shows as one line at checkout.
+          ...(table?.whole ? { table: `Table ${table.number}` } : {}),
         };
       }),
     );
