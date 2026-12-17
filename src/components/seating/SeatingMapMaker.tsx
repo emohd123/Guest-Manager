@@ -31,6 +31,10 @@ import {
   toPreviewPlan,
   validateBuilder,
   ZONE_COLORS,
+  LIMITS,
+  MAX_THEATRE_SECTIONS,
+  splitSeats,
+  theatreSectionSeats,
   type BuilderInput,
   type CustomBuilderInput,
   type TableZone,
@@ -548,14 +552,57 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
                   <input className={inputClass} value={form.firstRow} maxLength={2} onChange={(e) => setTheatre((input) => { input.firstRow = e.target.value.toUpperCase(); })} />
                 </label>
                 <NumberField label="Number of rows" value={form.rows} min={1} max={40} onChange={(v) => setTheatre((input) => { input.rows = Math.round(v); })} />
-                <NumberField label="Seats in each row" value={form.seatsPerRow} min={1} max={80} onChange={(v) => setTheatre((input) => { input.seatsPerRow = Math.round(v); })} />
-                <Choice
-                  label="Sections"
-                  value={String(form.sections) as "1" | "2" | "3"}
-                  options={[{ value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }]}
-                  onChange={(v) => setTheatre((input) => { input.sections = Number(v) as 1 | 2 | 3; })}
+                <NumberField
+                  label={form.sections > 1 ? "Seats in each row (all sections)" : "Seats in each row"}
+                  value={theatreSectionSeats(form).reduce((sum, n) => sum + n, 0)}
+                  min={1}
+                  max={LIMITS.maxSeatsPerRow * MAX_THEATRE_SECTIONS}
+                  onChange={(v) => setTheatre((input) => {
+                    // Changing the total spreads it evenly again.
+                    input.seatsPerRow = Math.max(1, Math.round(v));
+                    input.sectionSeats = splitSeats(input.seatsPerRow, input.sections);
+                  })}
                 />
+                <label className="block">
+                  <span className={labelClass}>Sections (aisles between)</span>
+                  <select
+                    className={inputClass}
+                    value={form.sections}
+                    onChange={(e) => setTheatre((input) => {
+                      const total = theatreSectionSeats(input).reduce((sum, n) => sum + n, 0);
+                      input.sections = Number(e.target.value);
+                      input.sectionSeats = splitSeats(Math.max(total, input.sections), input.sections);
+                      input.seatsPerRow = input.sectionSeats.reduce((sum, n) => sum + n, 0);
+                    })}
+                  >
+                    {Array.from({ length: MAX_THEATRE_SECTIONS }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>{n === 1 ? "1 (no aisle)" : `${n} sections`}</option>
+                    ))}
+                  </select>
+                </label>
               </div>
+              {form.sections > 1 ? (
+                <div className="rounded-2xl border border-slate-200 p-4 dark:border-white/10">
+                  <p className="mb-3 text-xs font-black uppercase tracking-wide text-slate-500">Seats in a row in each section (left to right, as seen from the stage side)</p>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {theatreSectionSeats(form).map((count, index) => (
+                      <NumberField
+                        key={index}
+                        label={`Section ${index + 1}`}
+                        value={count}
+                        min={1}
+                        max={LIMITS.maxSeatsPerRow}
+                        onChange={(v) => setTheatre((input) => {
+                          const seats = theatreSectionSeats(input);
+                          seats[index] = Math.max(1, Math.min(LIMITS.maxSeatsPerRow, Math.round(v)));
+                          input.sectionSeats = seats;
+                          input.seatsPerRow = seats.reduce((sum, n) => sum + n, 0);
+                        })}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               <div className="rounded-2xl border border-slate-200 p-4 dark:border-white/10" style={{ borderLeft: `6px solid ${form.defaultColor}` }}>
                 <p className="mb-3 text-xs font-black uppercase tracking-wide text-slate-500">All other rows</p>
                 <div className="grid gap-3 sm:grid-cols-3">

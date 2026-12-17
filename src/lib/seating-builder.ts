@@ -46,7 +46,10 @@ export type TheatreBuilderInput = {
   firstRow: string;
   rows: number;
   seatsPerRow: number;
-  sections: 1 | 2 | 3;
+  /** 1 to 8 sections side by side, split by aisles. */
+  sections: number;
+  /** Seats per row in each section, left to right. Missing: split evenly. */
+  sectionSeats?: number[];
   defaultZoneName: string;
   defaultPrice: number;
   defaultColor: string;
@@ -419,17 +422,31 @@ export function buildTables(input: TablesBuilderInput): BuiltPlan {
   return { sections, labels, tables, totals: { seats: seatTotal, tables: placed.length, maxRevenue } };
 }
 
+export const MAX_THEATRE_SECTIONS = 8;
+
 function sectionNames(count: number) {
   if (count === 1) return ["Hall"];
   if (count === 2) return ["Left", "Right"];
-  return ["Left", "Centre", "Right"];
+  if (count === 3) return ["Left", "Centre", "Right"];
+  return Array.from({ length: count }, (_, i) => `Section ${i + 1}`);
 }
 
-function splitSeats(total: number, parts: number) {
+export function splitSeats(total: number, parts: number) {
   if (parts === 1) return [total];
   if (parts === 2) return [Math.ceil(total / 2), Math.floor(total / 2)];
-  const side = Math.floor(total / 4);
-  return [side, total - side * 2, side];
+  if (parts === 3) {
+    const side = Math.floor(total / 4);
+    return [side, total - side * 2, side];
+  }
+  const base = Math.floor(total / parts);
+  return Array.from({ length: parts }, (_, i) => base + (i < total - base * parts ? 1 : 0));
+}
+
+/** Seats per row in each theatre section, left to right. */
+export function theatreSectionSeats(input: TheatreBuilderInput) {
+  const parts = Math.min(MAX_THEATRE_SECTIONS, Math.max(1, Math.round(input.sections || 1)));
+  if (input.sectionSeats && input.sectionSeats.length === parts) return input.sectionSeats.map((n) => Math.max(0, Math.round(n)));
+  return splitSeats(input.seatsPerRow, parts);
 }
 
 export function buildTheatre(input: TheatreBuilderInput): BuiltPlan {
@@ -443,7 +460,8 @@ export function buildTheatre(input: TheatreBuilderInput): BuiltPlan {
       return from >= 0 && to >= 0 && index >= Math.min(from, to) && index <= Math.max(from, to);
     });
   };
-  const counts = splitSeats(input.seatsPerRow, input.sections).filter((c) => c > 0);
+  const counts = theatreSectionSeats(input).filter((c) => c > 0);
+  const seatsPerRow = counts.reduce((sum, c) => sum + c, 0);
   const names = sectionNames(counts.length);
   const aisle = 2;
   const boxes: Box[] = [];
@@ -500,7 +518,7 @@ export function buildTheatre(input: TheatreBuilderInput): BuiltPlan {
     sections,
     labels,
     tables: {},
-    totals: { seats: input.rows * input.seatsPerRow, tables: 0, maxRevenue },
+    totals: { seats: input.rows * seatsPerRow, tables: 0, maxRevenue },
   };
 }
 
@@ -517,10 +535,15 @@ export function validateBuilder(input: BuilderInput): string | null {
     return null;
   }
   if (input.rows < 1 || input.rows > LIMITS.maxRows) return `Choose 1 to ${LIMITS.maxRows} rows.`;
-  if (input.seatsPerRow < 1 || input.seatsPerRow > LIMITS.maxSeatsPerRow)
-    return `Choose 1 to ${LIMITS.maxSeatsPerRow} seats per row.`;
+  if (input.sections < 1 || input.sections > MAX_THEATRE_SECTIONS) return `Choose 1 to ${MAX_THEATRE_SECTIONS} sections.`;
+  const counts = theatreSectionSeats(input);
+  if (counts.some((c) => c < 1 || c > LIMITS.maxSeatsPerRow))
+    return counts.length > 1
+      ? `Each section needs 1 to ${LIMITS.maxSeatsPerRow} seats in a row.`
+      : `Choose 1 to ${LIMITS.maxSeatsPerRow} seats per row.`;
   if (rowIndex(input.firstRow) < 0) return "First row should be a letter, like A.";
-  if (input.rows * input.seatsPerRow > LIMITS.maxSeats) return `Up to ${LIMITS.maxSeats} seats per event.`;
+  const perRow = counts.reduce((sum, c) => sum + c, 0);
+  if (input.rows * perRow > LIMITS.maxSeats) return `Up to ${LIMITS.maxSeats} seats per event.`;
   if (input.zones.some((zone) => rowIndex(zone.fromRow) < 0 || rowIndex(zone.toRow) < 0))
     return "Price groups need row letters, like A to C.";
   return null;
