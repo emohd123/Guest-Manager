@@ -59,6 +59,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   const checkoutInFlight = useRef(false);
   const checkoutComplete = useRef(false);
   const [hasReservedSeating, setHasReservedSeating] = useState(false);
+  const [seatKind, setSeatKind] = useState<"tables" | "seats" | "mixed">("tables");
   const [seatChips, setSeatChips] = useState<Array<{ label: string; price: number; color: string }>>([]);
   const [seatingBusy, setSeatingBusy] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("benefit");
@@ -77,7 +78,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
   useEffect(() => {
     let active = true;
     setHasReservedSeating(false);
-    void nativeRequest<{ hasReservedSeating?: boolean; seatChips?: Array<{ label: string; price: number; color: string }> }>(`/api/mobile/v1/events/${event.id}/booking-options`).then((result) => { if (active) { setHasReservedSeating(result.hasReservedSeating === true); setSeatChips(Array.isArray(result.seatChips) ? result.seatChips : []); } }).catch(() => { if (active) setHasReservedSeating(false); });
+    void nativeRequest<{ hasReservedSeating?: boolean; seatChips?: Array<{ label: string; price: number; color: string }>; seatKind?: "tables" | "seats" | "mixed" }>(`/api/mobile/v1/events/${event.id}/booking-options`).then((result) => { if (active) { setHasReservedSeating(result.hasReservedSeating === true); setSeatChips(Array.isArray(result.seatChips) ? result.seatChips : []); setSeatKind(result.seatKind === "seats" || result.seatKind === "mixed" ? result.seatKind : "tables"); } }).catch(() => { if (active) setHasReservedSeating(false); });
     return () => { active = false; };
   }, [event.id]);
   async function openReservedSeating() {
@@ -190,9 +191,9 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     <Text style={s.heading}>{tr("Tickets", "التذاكر")}</Text>
     {hasReservedSeating ? <View style={[s.card, { gap: 12 }]}>
       <Text style={[s.muted, direction(locale), { color: "#0891B2", fontWeight: "900", letterSpacing: 2, textTransform: "uppercase" }]}>{tr("Reserved seating", "مقاعد محجوزة")}</Text>
-      <Text style={[s.heading, direction(locale)]}>{tr("Choose your table", "اختر طاولتك")}</Text>
+      <Text style={[s.heading, direction(locale)]}>{seatKind === "seats" ? tr("Choose your seats", "اختر مقاعدك") : seatKind === "mixed" ? tr("Choose your table or seats", "اختر طاولتك أو مقاعدك") : tr("Choose your table", "اختر طاولتك")}</Text>
       {seatChips.length ? <View style={{ flexDirection: ar ? "row-reverse" : "row", flexWrap: "wrap", gap: 8 }}>{seatChips.map((chip) => <View key={`${chip.label}-${chip.price}`} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: s.header.borderColor, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 }}><View style={{ width: 11, height: 11, borderRadius: 3, backgroundColor: chip.color }} /><Text style={[s.body, { fontWeight: "800", fontSize: 13 }]}>{chip.label} · {money(chip.price)}</Text></View>)}</View> : null}
-      <NativeButton title={tr("Select your table", "اختر طاولتك")} busy={seatingBusy} disabled={busy} onPress={() => void openReservedSeating()} />
+      <NativeButton title={seatKind === "seats" ? tr("Select your seats", "اختر مقاعدك") : seatKind === "mixed" ? tr("Select your table or seats", "اختر طاولتك أو مقاعدك") : tr("Select your table", "اختر طاولتك")} busy={seatingBusy} disabled={busy} onPress={() => void openReservedSeating()} />
     </View> : null}
     {event.ticketTypes.map((item) => <View style={s.card} key={item.id}>
       <View style={[s.row, { justifyContent: "space-between", flexDirection: ar ? "row-reverse" : "row" }]}><Text style={[s.heading, direction(locale), { flex: 1 }]}>{item.name}</Text><Text style={[s.heading, { color: "#0891B2" }]}>{item.price === 0 ? tr("Free", "مجاني") : money(item.price)}</Text></View>
