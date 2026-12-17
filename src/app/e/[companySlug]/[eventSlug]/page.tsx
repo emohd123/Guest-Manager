@@ -1112,6 +1112,7 @@ export default function PublicEventPage({
                       })}
                       continueDisabled={checkoutLoading}
                       startFullScreen={searchParams.get("openSeats") === "1"}
+                      launcher
                     />
                   ) : (
                     <div className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

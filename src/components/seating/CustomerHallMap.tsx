@@ -37,6 +37,11 @@ type CustomerHallMapProps = {
   startFullScreen?: boolean;
   onContinue?: () => void;
   continueDisabled?: boolean;
+  /**
+   * Event page: show only a "Select your seats" card; the map opens full
+   * screen when the buyer taps it.
+   */
+  launcher?: boolean;
 };
 
 type TableInfo = {
@@ -61,7 +66,15 @@ export function CustomerHallMap({
   startFullScreen = false,
   onContinue,
   continueDisabled = false,
+  launcher = false,
 }: CustomerHallMapProps) {
+  const mapAreaRef = useRef<HTMLDivElement>(null);
+  /** Where to show the seat tooltip: just above the seat, inside the map area. */
+  const tipAt = (el: Element) => {
+    const area = mapAreaRef.current?.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return area ? { x: box.left + box.width / 2 - area.left, y: box.top - area.top } : undefined;
+  };
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const aspect = 16 / 9;
@@ -262,20 +275,65 @@ export function CustomerHallMap({
     return () => media.removeEventListener("change", update);
   }, []);
 
-  return (
-    <div className={fullScreen ? "fixed inset-0 z-[200] overflow-hidden bg-white text-slate-900" : "@container overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"}>
-      {fullScreen ? (
-        <div className="fixed inset-x-0 top-0 z-[70] border-b border-slate-200 bg-white/95 backdrop-blur">
-          <div className="mx-auto flex h-16 max-w-[1500px] items-center justify-between px-5">
-            <div className="flex items-center gap-3 text-lg font-black">
-              <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#071017] text-cyan-300"><Ticket className="h-5 w-5" /></span>
-              iTicket
-            </div>
-            <div className="text-xs font-bold text-slate-500">{locale.toUpperCase()} / {currency}</div>
-          </div>
+  const seatTotal = selected.reduce((sum: number, item: any) => sum + item.price, 0);
+  if (launcher && !fullScreen) {
+    const ar = locale === "ar";
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
+        <div className="flex flex-wrap gap-1.5">
+          {legend.map((item: any) => (
+            <span key={`${item.color}-${item.price}-${item.label ?? ""}`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700">
+              <span className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: item.color }} />
+              {item.label ? `${item.label} · ` : ""}{money(item.price)}
+            </span>
+          ))}
         </div>
-      ) : null}
-      <div className={fullScreen ? "fixed inset-x-0 top-16 z-[70] mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-3 shadow-md backdrop-blur" : "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"}>
+        {selected.length ? (
+          <div className="mt-4 space-y-2">
+            {selectedGroups.map((item) => (
+              <div key={item.key} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                <div>
+                  <p className="text-xs font-bold">{item.title}</p>
+                  <p className="text-[11px] font-bold text-violet-700">{money(item.price)}</p>
+                </div>
+                <button type="button" onClick={() => onChange(selectedSeatIds.filter((id) => !item.ids.includes(id)))} className="text-slate-400 hover:text-slate-900" aria-label={`Remove ${item.title}`}>
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+            <div className="flex items-center justify-between px-1 pt-1 text-sm">
+              <span className="text-slate-500">{ar ? "المجموع" : "Total"}</span>
+              <strong>{money(seatTotal)}</strong>
+            </div>
+          </div>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => setFullScreen(true)}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3.5 text-sm font-black text-white shadow-lg shadow-violet-600/20 transition hover:bg-violet-700"
+        >
+          <Ticket className="h-4 w-4" />
+          {selected.length
+            ? (ar ? "تغيير المقاعد" : hasTables ? "Change your table" : "Change your seats")
+            : (ar ? "اختر مقاعدك" : hasTables ? "Select your table" : "Select your seats")}
+        </button>
+        {selected.length && onContinue ? (
+          <button
+            type="button"
+            disabled={continueDisabled}
+            onClick={onContinue}
+            className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-black text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+          >
+            {ar ? "متابعة" : "Continue"}
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className={fullScreen ? "fixed inset-0 z-[200] overflow-hidden bg-[#eef1f6] text-slate-900" : "@container overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"}>
+      <div className={fullScreen ? "fixed left-1/2 top-3 z-[70] flex w-[min(1100px,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur sm:top-5 sm:px-6" : "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"}>
         <div className="flex items-start gap-3">
           <button type="button" onClick={() => fullScreen && setFullScreen(false)} aria-label={fullScreen ? "Close full seat map" : "Event details"} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 hover:bg-slate-200">
             <ArrowLeft className="h-4 w-4" />
@@ -308,11 +366,12 @@ export function CustomerHallMap({
           </button>
         </div>
       </div>
-      <div className={fullScreen ? "fixed inset-x-0 bottom-16 top-[8.5rem] mx-auto max-w-[1500px] overflow-hidden px-3 sm:px-5" : "grid @3xl:grid-cols-[minmax(0,1fr)_280px]"}>
+      <div className={fullScreen ? "fixed inset-x-0 bottom-16 top-0 overflow-hidden sm:bottom-20" : "grid @3xl:grid-cols-[minmax(0,1fr)_280px]"}>
         {/* Full map: this wrapper must fill the screen or the map gets no height. */}
         <div className={fullScreen ? "h-full min-w-0" : "min-w-0"}>
           <div
-            className={fullScreen ? "relative h-full cursor-grab touch-none overflow-hidden rounded-[28px] border border-slate-200 bg-slate-50 active:cursor-grabbing" : "relative min-h-[420px] cursor-grab touch-none overflow-hidden bg-slate-50 active:cursor-grabbing sm:min-h-[520px] lg:min-h-[640px]"}
+            ref={mapAreaRef}
+            className={fullScreen ? "relative h-full cursor-grab touch-none overflow-hidden bg-[#eef1f6] active:cursor-grabbing" : "relative min-h-[420px] cursor-grab touch-none overflow-hidden bg-slate-50 active:cursor-grabbing sm:min-h-[520px] lg:min-h-[640px]"}
             onPointerDown={(event) => {
               if (view3d) return;
               if ((event.target as HTMLElement).closest("button")) return;
@@ -362,7 +421,7 @@ export function CustomerHallMap({
             }}
           >
             {floors.length > 1 ? (
-              <div className="absolute left-3 top-3 z-[60] flex max-w-[80%] flex-wrap gap-1.5 rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg">
+              <div className={`absolute left-3 z-[60] flex max-w-[80%] flex-wrap gap-1.5 rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg ${fullScreen ? "top-44 sm:top-28" : "top-3"}`}>
                 {floors.map((floor) => (
                   <button
                     key={floor.id}
@@ -375,7 +434,7 @@ export function CustomerHallMap({
                 ))}
               </div>
             ) : null}
-            <div className="absolute right-3 top-3 z-[60] flex rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg">
+            <div className={`absolute right-3 z-[60] flex rounded-full border border-slate-200 bg-white/95 p-1 shadow-lg ${fullScreen ? "top-44 sm:top-28" : "top-3"}`}>
               <button
                 type="button"
                 onClick={() => { setView3d(false); setHoveredSeat(null); }}
@@ -411,18 +470,21 @@ export function CustomerHallMap({
               <button type="button" onClick={() => setZoom((value) => Math.max(1, value - 0.2))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 bg-white text-2xl font-light text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Zoom out seating map" title="Zoom out">−</button>
               <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="h-9 rounded-full border border-slate-200 bg-white px-3 text-[10px] font-black text-slate-950 shadow-lg hover:bg-slate-50" aria-label="Fit seating map to view" title="Fit map to view">Fit</button>
             </div>
-            <div className={view3d ? "hidden" : "absolute inset-0 grid place-items-center p-3 sm:p-5"}>
+            <div className={view3d ? "hidden" : fullScreen ? "absolute inset-0 grid place-items-center px-3 pb-28 pt-44 sm:px-16 sm:pb-24 sm:pt-32" : "absolute inset-0 grid place-items-center p-3 sm:p-5"}
+              style={fullScreen ? { containerType: "size" } : undefined}
+            >
               <div
-                className="relative max-h-full max-w-full origin-center overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-transform duration-100"
+                className={`relative max-h-full max-w-full origin-center transition-transform duration-100 ${fullScreen && !hasImageFloorPlan ? "" : "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"}`}
                 style={{
                   aspectRatio: compactViewport && !fixedLayout ? 0.78 : aspect,
-                  width: compactViewport && !fixedLayout ? "auto" : "100%",
+                  // Full map: as big as fits the screen, keeping the room's shape.
+                  width: compactViewport && !fixedLayout ? "auto" : fullScreen ? `min(100cqw, ${(aspect * 100).toFixed(2)}cqh)` : "100%",
                   height: compactViewport && !fixedLayout ? "100%" : "auto",
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                 }}
               >
                 <div
-                  className="pointer-events-none absolute inset-0 bg-white bg-center bg-no-repeat"
+                  className={`pointer-events-none absolute inset-0 bg-center bg-no-repeat ${fullScreen && !hasImageFloorPlan ? "" : "bg-white"}`}
                   style={
                     hasImageFloorPlan
                       ? {
@@ -523,7 +585,7 @@ export function CustomerHallMap({
                   return (
                     <div
                       key={section.id}
-                      className={fullScreen ? `pointer-events-none absolute rounded-sm border border-slate-200/70 ${hasImageFloorPlan ? "bg-white/10" : "bg-white"}` : "pointer-events-none absolute"}
+                      className="pointer-events-none absolute"
                       style={{
                         left: `${section.x}%`,
                         top: `${section.y}%`,
@@ -533,9 +595,16 @@ export function CustomerHallMap({
                         transform: `translate(-50%,-50%) rotate(${section.rotation ?? 0}deg)`,
                       }}
                     >
+                    {fullScreen ? (
+                      // Outlined section shape, a little larger than its seats.
+                      <div
+                        className={`absolute -inset-x-[3%] -inset-y-[5%] rounded-xl border-[1.5px] shadow-sm ${hasImageFloorPlan ? "bg-white/10" : "bg-white/75"}`}
+                        style={{ borderColor: `${section.color ?? "#7c3aed"}99` }}
+                      />
+                    ) : null}
                     <div
-                      className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-black/75 px-2 py-0.5 text-[8px] font-black uppercase"
-                      style={{ color: section.color, display: fullScreen ? "none" : undefined }}
+                      className={fullScreen ? "absolute left-1/2 top-0 -translate-x-1/2 -translate-y-[130%] whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide shadow-sm" : "absolute left-1/2 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-black/75 px-2 py-0.5 text-[8px] font-black uppercase"}
+                      style={{ color: section.color }}
                     >
                       {section.name}
                     </div>
@@ -559,8 +628,9 @@ export function CustomerHallMap({
                             key={seat.id}
                             data-seat-id={seat.id}
                             disabled={seat.unavailable}
-                            onMouseEnter={() =>
+                            onMouseEnter={(event) =>
                               setHoveredSeat({
+                                pos: tipAt(event.currentTarget),
                                 tier: seat.category ?? row.label,
                                 section: section.name,
                                 row: row.label,
@@ -576,8 +646,9 @@ export function CustomerHallMap({
                               })
                             }
                             onMouseLeave={() => setHoveredSeat(null)}
-                            onClick={() => {
+                            onClick={(event) => {
                               setHoveredSeat({
+                                pos: tipAt(event.currentTarget),
                                 tier: seat.category ?? row.label,
                                 section: section.name,
                                 row: row.label,
@@ -587,7 +658,7 @@ export function CustomerHallMap({
                               });
                               toggle(seat.id);
                             }}
-                            className={`pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border transition hover:z-20 hover:scale-[1.8] ${sold ? "cursor-not-allowed border-slate-300 opacity-55" : held ? "cursor-not-allowed border-slate-300 opacity-70" : active ? "z-10 border-slate-900 ring-2 ring-cyan-400" : "border-black/10"}`}
+                            className={`pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[28%] border transition hover:z-20 hover:scale-[1.6] ${sold ? "cursor-not-allowed border-slate-300 opacity-55" : held ? "cursor-not-allowed border-slate-300 opacity-70" : active ? "z-10 border-slate-900 ring-2 ring-cyan-400" : "border-black/10"}`}
                             style={{
                               width: density.dotSize,
                               height: density.dotSize,
@@ -614,7 +685,10 @@ export function CustomerHallMap({
               </div>
             </div>
             {hoveredSeat ? (
-              <div className={`pointer-events-none absolute ${view3d ? "top-14" : "bottom-4"} left-1/2 z-40 -translate-x-1/2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xl`}>
+              <div
+                className={`pointer-events-none absolute z-40 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xl ${hoveredSeat.pos && !view3d ? "" : `${view3d ? "top-14" : "bottom-4"} left-1/2 -translate-x-1/2`}`}
+                style={hoveredSeat.pos && !view3d ? { left: hoveredSeat.pos.x, top: hoveredSeat.pos.y, transform: "translate(-50%, calc(-100% - 10px))" } : undefined}
+              >
                 <p className="font-black">
                   {hoveredSeat.tier} · {hoveredSeat.section}
                 </p>
@@ -634,29 +708,29 @@ export function CustomerHallMap({
               </div>
             ) : null}
           </div>
-          <div className="flex flex-wrap justify-center gap-2 border-t border-slate-200 p-3">
+          <div className={fullScreen ? `pointer-events-none absolute inset-x-0 bottom-3 z-[60] flex flex-wrap justify-center gap-2 px-3 sm:bottom-5 ${view3d ? "hidden" : ""}` : "flex flex-wrap justify-center gap-2 border-t border-slate-200 p-3"}>
             {legend.map((item: any) => (
               <div
                 key={`${item.color}-${item.price}-${item.label ?? ""}`}
-                className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-600"
+                className={fullScreen ? "pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-md" : "flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-600"}
               >
                 <span
-                  className="h-3 w-3 rounded-sm"
+                  className="h-3 w-3 rounded-full"
                   style={{ backgroundColor: item.color }}
                 />
                 {item.label ? `${item.label} ` : ""}
                 {money(item.price)}
               </div>
             ))}
-            <div className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600">
+            <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600"}>
               <span className="h-3 w-3 rounded-full bg-slate-300" />
               Held
             </div>
-            <div className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600">
+            <div className={fullScreen ? "pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-500 shadow-md" : "flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600"}>
               <span className="h-3 w-3 rounded-full bg-slate-200" />
               Sold
             </div>
-            <div className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600">
+            <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600"}>
               <span className="h-3 w-3 rounded-full bg-white ring-2 ring-cyan-500" />
               Selected
             </div>
