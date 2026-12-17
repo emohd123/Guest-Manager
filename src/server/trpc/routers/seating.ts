@@ -130,7 +130,102 @@ function holdList(value: unknown): any[] {
   return Array.isArray(value) ? value : value ? [value] : [];
 }
 
+/** A floor plan saved under a venue name, to reuse for other events. */
+type SavedVenue = {
+  id: string;
+  name: string;
+  builder: Record<string, unknown>;
+  seats: number;
+  savedAt: string;
+  /** Organizer accounts only see their own venues; null = iTicket staff. */
+  owner: string | null;
+};
+const MAX_VENUES = 60;
+
+async function readVenues(admin: ReturnType<typeof createSupabaseAdminClient>, companyId: string) {
+  const { data, error } = await admin.from("companies").select("settings").eq("id", companyId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const settings = (data?.settings ?? {}) as Record<string, unknown>;
+  const venues = Array.isArray(settings.savedVenueLayouts) ? (settings.savedVenueLayouts as SavedVenue[]) : [];
+  return { settings, venues };
+}
+
+async function writeVenues(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  companyId: string,
+  settings: Record<string, unknown>,
+  venues: SavedVenue[],
+) {
+  const { error } = await admin
+    .from("companies")
+    .update({ settings: { ...settings, savedVenueLayouts: venues } })
+    .eq("id", companyId);
+  if (error) throw new Error(error.message);
+}
+
+const venueOwner = (ctx: { dashboardAccess: string; customerCompanyId: string | null }) =>
+  ctx.dashboardAccess === "full" ? null : ctx.customerCompanyId ?? "none";
+const canSeeVenue = (ctx: { dashboardAccess: string; customerCompanyId: string | null }, venue: SavedVenue) =>
+  ctx.dashboardAccess === "full" || venue.owner === venueOwner(ctx);
+
+async function assertEvent(ctx: { supabase: any; companyId: string | null }, eventId: string) {
+  const { data: event } = await ctx.supabase.from("events").select("id").eq("id", eventId).eq("company_id", ctx.companyId).maybeSingle();
+  if (!event || !ctx.companyId) throw new TRPCError({ code: "NOT_FOUND", message: "Event not found" });
+  return ctx.companyId;
+}
+
 export const seatingRouter = router({
+  /** Floor plans saved by venue name. */
+  venues: protectedProcedure
+    .input(z.object({ eventId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const companyId = await assertEvent(ctx, input.eventId);
+      const { venues } = await readVenues(createSupabaseAdminClient(), companyId);
+      return venues
+        .filter((venue) => canSeeVenue(ctx, venue))
+        .map(({ id, name, builder, seats, savedAt }) => ({ id, name, builder, seats, savedAt }));
+    }),
+  saveVenue: protectedProcedure
+    .input(
+      z.object({
+        eventId: z.string().uuid(),
+        name: z.string().trim().min(1).max(80),
+        builder: z.record(z.string(), z.unknown()),
+        seats: z.number().int().min(0).max(100000),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const companyId = await assertEvent(ctx, input.eventId);
+      if (JSON.stringify(input.builder).length > 400_000) throw new TRPCError({ code: "BAD_REQUEST", message: "This design is too big to save." });
+      const admin = createSupabaseAdminClient();
+      const { settings, venues } = await readVenues(admin, companyId);
+      const owner = venueOwner(ctx);
+      // Same name (for the same owner) replaces the old copy.
+      const kept = venues.filter((venue) => !(venue.owner === owner && venue.name.toLowerCase() === input.name.toLowerCase()));
+      if (kept.filter((venue) => venue.owner === owner).length >= MAX_VENUES)
+        throw new TRPCError({ code: "BAD_REQUEST", message: `You can keep up to ${MAX_VENUES} saved venues. Delete one first.` });
+      const venue: SavedVenue = {
+        id: crypto.randomUUID(),
+        name: input.name,
+        builder: input.builder,
+        seats: input.seats,
+        savedAt: new Date().toISOString(),
+        owner,
+      };
+      await writeVenues(admin, companyId, settings, [venue, ...kept]);
+      return { id: venue.id, replaced: kept.length < venues.length };
+    }),
+  deleteVenue: protectedProcedure
+    .input(z.object({ eventId: z.string().uuid(), venueId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const companyId = await assertEvent(ctx, input.eventId);
+      const admin = createSupabaseAdminClient();
+      const { settings, venues } = await readVenues(admin, companyId);
+      const target = venues.find((venue) => venue.id === input.venueId);
+      if (!target || !canSeeVenue(ctx, target)) throw new TRPCError({ code: "NOT_FOUND", message: "Venue not found" });
+      await writeVenues(admin, companyId, settings, venues.filter((venue) => venue.id !== input.venueId));
+      return { ok: true };
+    }),
   publicPlan: publicProcedure
     .input(z.object({ eventId: z.string().uuid() }))
     .query(async ({ input }) =>

@@ -15,6 +15,8 @@ import {
   ImagePlus,
   Layers,
   ListOrdered,
+  Maximize2,
+  Minimize2,
   Minus,
   MousePointer2,
   Plus,
@@ -36,6 +38,9 @@ import {
   nextTableNumber,
   rowIndex,
   rowLabel,
+  itemScale,
+  MIN_ITEM_SIZE,
+  MAX_ITEM_SIZE,
   tableSeats,
   tableSize,
   ZONE_COLORS,
@@ -140,6 +145,7 @@ type DragState =
   | { kind: "move"; startX: number; startY: number; origin: Map<string, { x: number; y: number }>; moved: boolean }
   | { kind: "resize"; id: string; startX: number; startY: number; w: number; h: number; rotation: number }
   | { kind: "rotate"; id: string; cx: number; cy: number }
+  | { kind: "scale"; id: string; cx: number; cy: number; startDist: number; size: number }
   | { kind: "marquee"; startX: number; startY: number; x: number; y: number; additive: boolean };
 
 export function LayoutEditor({
@@ -157,6 +163,15 @@ export function LayoutEditor({
   const [floorId, setFloorId] = useState(value.floors[0]?.id ?? "main");
   const [snap, setSnap] = useState(true);
   const [zoom, setZoom] = useState(1);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setExpanded(false); };
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = overflow; };
+  }, [expanded]);
   const [seatMode, setSeatMode] = useState<null | "blocked" | "wheelchair">(null);
   const [photoOpacity, setPhotoOpacity] = useState(0.55);
   const [uploading, setUploading] = useState(false);
@@ -429,6 +444,28 @@ export function LayoutEditor({
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
   };
 
+  /** Tables and seat blocks: drag the corner to make them bigger or smaller. */
+  const startScale = (event: ReactPointerEvent, item: LayoutTable | LayoutBlock) => {
+    event.stopPropagation();
+    const point = boardPoint(event.clientX, event.clientY);
+    const startDist = Math.max(0.5, Math.hypot((point.x - item.x) * 16, (point.y - item.y) * 9));
+    drag.current = { kind: "scale", id: item.id, cx: item.x, cy: item.y, startDist, size: itemScale(item) };
+    past.current.push(clone(valueRef.current));
+    future.current = [];
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  };
+
+  /** Make every selected thing bigger or smaller by a factor. */
+  const resizeSelected = (factor: number) =>
+    updateItems(selected, (item) => {
+      if (item.type === "label") {
+        item.w = clamp(item.w * factor, 1, 100);
+        item.h = clamp(item.h * factor, 1, 100);
+      } else {
+        item.size = Number(clamp(itemScale(item) * factor, MIN_ITEM_SIZE, MAX_ITEM_SIZE).toFixed(2));
+      }
+    });
+
   const startRotate = (event: ReactPointerEvent, item: LayoutItem) => {
     event.stopPropagation();
     drag.current = { kind: "rotate", id: item.id, cx: item.x, cy: item.y };
@@ -476,6 +513,13 @@ export function LayoutEditor({
         if (!item || item.type !== "label") return;
         item.w = clamp(state.w + lx * 2, 1, 100);
         item.h = clamp(state.h + ly * 2, 1, 100);
+      });
+    } else if (state.kind === "scale") {
+      const dist = Math.hypot((point.x - state.cx) * 16, (point.y - state.cy) * 9);
+      const next = Number(clamp(state.size * (dist / state.startDist), MIN_ITEM_SIZE, MAX_ITEM_SIZE).toFixed(2));
+      live((draft) => {
+        const item = draft.items.find((i) => i.id === state.id);
+        if (item && item.type !== "label") item.size = next;
       });
     } else if (state.kind === "rotate") {
       const angle = (Math.atan2((point.y - state.cy) * 9, (point.x - state.cx) * 16) * 180) / Math.PI + 90;
@@ -751,13 +795,11 @@ export function LayoutEditor({
             >
               <RotateCw className="h-3 w-3" />
             </div>
-            {item.type === "label" ? (
-              <div
-                onPointerDown={(event) => startResize(event, item)}
-                title="Drag to resize"
-                className="absolute bottom-0 right-0 z-40 h-3.5 w-3.5 translate-x-1/2 translate-y-1/2 cursor-nwse-resize rounded-sm border-2 border-cyan-500 bg-white shadow"
-              />
-            ) : null}
+            <div
+              onPointerDown={(event) => (item.type === "label" ? startResize(event, item) : startScale(event, item))}
+              title="Drag to make it bigger or smaller"
+              className="absolute bottom-0 right-0 z-40 h-4 w-4 translate-x-1/2 translate-y-1/2 cursor-nwse-resize rounded-sm border-2 border-cyan-500 bg-white shadow"
+            />
           </>
         ) : null}
       </div>
@@ -765,9 +807,21 @@ export function LayoutEditor({
   };
 
   return (
-    <div data-layout-editor className="space-y-3">
+    <div
+      data-layout-editor
+      className={expanded ? "fixed inset-0 z-[300] space-y-3 overflow-auto bg-slate-50 p-3 dark:bg-slate-950" : "space-y-3"}
+    >
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm dark:border-white/10 dark:bg-slate-900">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-black text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900"
+          title={expanded ? "Back to the normal page" : "Use the whole screen to design"}
+        >
+          {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          {expanded ? "Exit full screen" : "Full screen"}
+        </button>
         <ToolButton onClick={undo} title="Undo (Ctrl+Z)" disabled={!past.current.length}>
           <Undo2 className="h-4 w-4" />
         </ToolButton>
@@ -876,15 +930,22 @@ export function LayoutEditor({
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_290px]">
         {/* Board */}
-        <div className="overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-3 dark:border-white/10 dark:bg-slate-950" style={{ maxHeight: "72vh" }}>
+        <div
+          className="overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-3 dark:border-white/10 dark:bg-slate-950"
+          style={{ maxHeight: expanded ? "calc(100vh - 140px)" : "72vh" }}
+        >
           <div
             ref={boardRef}
             onPointerDown={onBoardPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
-            className="relative touch-none select-none overflow-hidden rounded-xl bg-white shadow-sm"
-            style={{ width: `${zoom * 100}%`, aspectRatio: "16 / 9" }}
+            className="relative mx-auto touch-none select-none overflow-hidden rounded-xl bg-white shadow-sm"
+            style={{
+              // Full screen: the board fills the height of the screen too.
+              width: expanded ? `calc(min(100%, (100vh - 190px) * 16 / 9) * ${zoom})` : `${zoom * 100}%`,
+              aspectRatio: "16 / 9",
+            }}
           >
             {floor?.background ? (
               <div
@@ -1179,6 +1240,14 @@ export function LayoutEditor({
               ) : null}
 
               <div>
+                <span className={smallLabel}>Size (or drag the corner square)</span>
+                <div className="flex items-center gap-1.5">
+                  <ToolButton onClick={() => resizeSelected(1 / 1.15)} title="Smaller"><Minus className="h-4 w-4" /></ToolButton>
+                  <span className="flex-1 text-center text-xs font-black">{single.type === "label" ? `${single.w.toFixed(0)} × ${single.h.toFixed(0)}` : `${Math.round(itemScale(single) * 100)}%`}</span>
+                  <ToolButton onClick={() => resizeSelected(1.15)} title="Bigger"><Plus className="h-4 w-4" /></ToolButton>
+                </div>
+              </div>
+              <div>
                 <span className={smallLabel}>Rotate</span>
                 <div className="flex items-center gap-1.5">
                   <ToolButton onClick={() => rotateSelected(-15)} title="Rotate left 15°"><RotateCcw className="h-4 w-4" /></ToolButton>
@@ -1209,6 +1278,14 @@ export function LayoutEditor({
                 <button type="button" onClick={() => setSelected([])} className="rounded p-1 text-slate-400 hover:bg-slate-100" aria-label="Clear selection">
                   <X className="h-4 w-4" />
                 </button>
+              </div>
+              <div>
+                <span className={smallLabel}>Size of all selected</span>
+                <div className="flex items-center gap-1.5">
+                  <ToolButton onClick={() => resizeSelected(1 / 1.15)} title="Smaller"><Minus className="h-4 w-4" /></ToolButton>
+                  <span className="flex-1 text-center text-xs font-black">{selectedItems.length} items</span>
+                  <ToolButton onClick={() => resizeSelected(1.15)} title="Bigger"><Plus className="h-4 w-4" /></ToolButton>
+                </div>
               </div>
               {selectedItems.some((i) => i.type !== "label") ? (
                 <div>

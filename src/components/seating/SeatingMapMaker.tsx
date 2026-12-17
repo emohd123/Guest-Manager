@@ -20,6 +20,7 @@ import { CustomerHallMap } from "@/components/seating/CustomerHallMap";
 import { SeatsIoDashboard } from "@/components/seating/SeatsIoDashboard";
 import { LayoutEditor } from "@/components/seating/LayoutEditor";
 import { AiLayoutPanel } from "@/components/seating/AiLayoutPanel";
+import { SavedVenueList, SaveVenueButton } from "@/components/seating/SavedVenues";
 import { createClient } from "@/lib/supabase/client";
 import {
   blankCustom,
@@ -435,6 +436,15 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
               </button>
             ))}
           </div>
+          <SavedVenueList
+            eventId={eventId}
+            onUse={(builder, name) => {
+              if (form.kind === "custom" && !window.confirm(`Replace your current design with the saved venue "${name}"?`)) return;
+              setForm(clone(builder));
+              toast.success(`Loaded "${name}". Check it, then press Save map.`);
+              window.setTimeout(() => document.getElementById("seating-designer")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+            }}
+          />
         </section>
 
         <section id="seating-designer" className="scroll-mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-slate-900">
@@ -737,6 +747,14 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
             <input type="checkbox" className="h-5 w-5 accent-cyan-600" checked={showOnPage} onChange={(e) => setShowOnPage(e.target.checked)} />
             Show this map to buyers on the event page
           </label>
+          <div className="flex flex-wrap items-center gap-3">
+          <SaveVenueButton
+            eventId={eventId}
+            form={form}
+            seats={built?.totals.seats ?? 0}
+            defaultName={event.title ?? ""}
+            disabled={Boolean(error)}
+          />
           <button
             type="button"
             onClick={() => void save()}
@@ -745,6 +763,7 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
           >
             {saving ? "Saving…" : hasSavedMap ? "Save and replace map" : "Save map"}
           </button>
+          </div>
         </section>
 
         <div className="text-center">

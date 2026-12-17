@@ -84,6 +84,8 @@ export type LayoutTable = {
   y: number;
   group: string;
   rotation?: number;
+  /** This table's own size, 1 = normal (on top of the map-wide size). */
+  size?: number;
   /** Seat labels ("3") that can't be sold, and wheelchair spaces. */
   blocked?: string[];
   wheelchair?: string[];
@@ -103,6 +105,8 @@ export type LayoutBlock = {
   rotation?: number;
   /** 0 = straight rows, up to 40 = strongly curved towards the stage. */
   curve?: number;
+  /** This block's own size, 1 = normal (on top of the map-wide size). */
+  size?: number;
   /** Raked seating: cm each row is higher than the row in front (like stairs). */
   rise?: number;
   /** Height of the first row in cm, e.g. for a balcony. */
@@ -726,7 +730,15 @@ export function itemSize(item: LayoutTable | LayoutBlock, scale: number) {
           w: Math.max(1, item.seatsPerRow) * SEAT_PITCH,
           h: (Math.max(1, item.rows) * SEAT_PITCH) / (1 - curveShare(item) / 100),
         };
-  return { w: (units.w * scale * 100) / BOARD_W, h: (units.h * scale * 100) / BOARD_H };
+  const own = itemScale(item);
+  return { w: (units.w * scale * own * 100) / BOARD_W, h: (units.h * scale * own * 100) / BOARD_H };
+}
+
+export const MIN_ITEM_SIZE = 0.3;
+export const MAX_ITEM_SIZE = 4;
+export function itemScale(item: { size?: number }) {
+  const v = Number(item.size);
+  return Number.isFinite(v) && v > 0 ? Math.min(MAX_ITEM_SIZE, Math.max(MIN_ITEM_SIZE, v)) : 1;
 }
 
 export function curveShare(block: LayoutBlock) {
