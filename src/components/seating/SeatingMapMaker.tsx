@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  PenTool,
   Plus,
   Theater,
   Trash2,
@@ -17,14 +18,20 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 import { CustomerHallMap } from "@/components/seating/CustomerHallMap";
 import { SeatsIoDashboard } from "@/components/seating/SeatsIoDashboard";
+import { LayoutEditor } from "@/components/seating/LayoutEditor";
+import { createClient } from "@/lib/supabase/client";
 import {
+  blankCustom,
   buildPlan,
+  customFromForm,
+  customFromTheatre,
   TABLE_STARTERS,
   THEATRE_STARTERS,
   toPreviewPlan,
   validateBuilder,
   ZONE_COLORS,
   type BuilderInput,
+  type CustomBuilderInput,
   type TableZone,
   type TablesBuilderInput,
   type TheatreBuilderInput,
@@ -148,7 +155,7 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
   useEffect(() => {
     if (loadedFromPlan || planLoading) return;
     const saved = (plan?.metadata as { builder?: BuilderInput } | null)?.builder;
-    if (saved && (saved.kind === "tables" || saved.kind === "theatre")) setForm(clone(saved));
+    if (saved && (saved.kind === "tables" || saved.kind === "theatre" || saved.kind === "custom")) setForm(clone(saved));
     if (plan) setShowOnPage(Boolean(plan.enabled));
     setLoadedFromPlan(true);
   }, [plan, planLoading, loadedFromPlan]);
@@ -233,11 +240,12 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
       }
       await saveMutation.mutateAsync({
         eventId,
-        floorPlanUrl: null,
+        floorPlanUrl: built.layout?.floors[0]?.background ?? null,
         enabled: showOnPage,
         labels: built.labels,
         sections: built.sections,
         tables: built.tables,
+        layout: built.layout,
         builder: form as unknown as Record<string, unknown>,
       });
       await utils.seating.get.invalidate({ eventId });
@@ -260,7 +268,38 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
     }
   };
 
-  const starters = form.kind === "tables" ? TABLE_STARTERS : THEATRE_STARTERS;
+  const starters: Array<{ id: string; title: string; detail: string; make: () => BuilderInput }> =
+    form.kind === "custom"
+      ? [
+          { id: "blank", title: "Empty room", detail: "Start with just a stage", make: blankCustom },
+          { id: "gala", title: "Gala night", detail: "20 round tables, VIP at the front", make: () => customFromForm(TABLE_STARTERS[1].input) },
+          { id: "restaurant", title: "Restaurant", detail: "Tables for 2 and 4, long tables", make: () => customFromForm(TABLE_STARTERS[2].input) },
+          { id: "theatre", title: "Theatre", detail: "Seat rows in blocks, VIP front rows", make: () => customFromTheatre(THEATRE_STARTERS[1].input) },
+        ]
+      : (form.kind === "tables" ? TABLE_STARTERS : THEATRE_STARTERS).map((starter) => ({
+          id: starter.id,
+          title: starter.title,
+          detail: starter.detail,
+          make: () => clone(starter.input) as BuilderInput,
+        }));
+  const openDesigner = () => {
+    if (form.kind === "tables") setForm(customFromForm(form));
+    else if (form.kind === "theatre") setForm(customFromTheatre(form));
+  };
+  const uploadBackground = async (file: File) => {
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error("Please use a photo under 8 MB.");
+      throw new Error("too big");
+    }
+    const supabase = createClient();
+    const path = `seating-plans/${eventId}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+    const { error: uploadError } = await supabase.storage.from("events").upload(path, file, { contentType: file.type, cacheControl: "3600" });
+    if (uploadError) {
+      toast.error(uploadError.message || "Could not upload the photo.");
+      throw uploadError;
+    }
+    return supabase.storage.from("events").getPublicUrl(path).data.publicUrl;
+  };
 
   return (
     <main className="min-h-[70vh] bg-slate-50 p-4 text-slate-950 dark:bg-slate-950 dark:text-white md:p-8">
@@ -325,17 +364,20 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-slate-900">
           <p className="text-sm font-black">1. What kind of place is it?</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
             {([
-              { kind: "tables", title: "Restaurant & tables", text: "Dinners, galas, lounges, nightlife", icon: UtensilsCrossed },
-              { kind: "theatre", title: "Theatre & rows", text: "Theatre, cinema, comedy, concerts", icon: Theater },
+              { kind: "tables", title: "Quick tables", text: "Type the numbers, the map is made for you", icon: UtensilsCrossed },
+              { kind: "theatre", title: "Quick theatre", text: "Rows, sections and price groups", icon: Theater },
+              { kind: "custom", title: "Design your own", text: "Drag tables anywhere, floors, floor-plan photo", icon: PenTool },
             ] as const).map((option) => (
               <button
                 key={option.kind}
                 type="button"
-                onClick={() =>
-                  setForm(clone(option.kind === "tables" ? TABLE_STARTERS[1].input : THEATRE_STARTERS[0].input))
-                }
+                onClick={() => {
+                  if (option.kind === form.kind) return;
+                  if (option.kind === "custom") return openDesigner();
+                  setForm(clone(option.kind === "tables" ? TABLE_STARTERS[1].input : THEATRE_STARTERS[0].input));
+                }}
                 className={`flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition ${form.kind === option.kind ? "border-cyan-500 bg-cyan-50 dark:bg-cyan-950/40" : "border-slate-200 hover:border-slate-300 dark:border-white/10"}`}
               >
                 <span className={`grid h-12 w-12 place-items-center rounded-xl ${form.kind === option.kind ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-white/70"}`}>
@@ -354,7 +396,10 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
               <button
                 key={starter.id}
                 type="button"
-                onClick={() => setForm(clone(starter.input))}
+                onClick={() => {
+                  if (form.kind === "custom" && !window.confirm("Replace your current design with this starting layout?")) return;
+                  setForm(starter.make());
+                }}
                 className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left hover:border-cyan-400 hover:bg-cyan-50 dark:border-white/10 dark:bg-slate-800"
               >
                 <span className="block text-sm font-black">{starter.title}</span>
@@ -365,9 +410,25 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-slate-900">
-          <p className="text-sm font-black">2. {form.kind === "tables" ? "Your tables" : "Your rows and seats"}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm font-black">2. {form.kind === "custom" ? "Design your floor plan" : form.kind === "tables" ? "Your tables" : "Your rows and seats"}</p>
+            {form.kind !== "custom" ? (
+              <button type="button" onClick={openDesigner} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900">
+                <PenTool className="h-4 w-4" /> Move things around in the designer
+              </button>
+            ) : null}
+          </div>
 
-          {form.kind === "tables" ? (
+          {form.kind === "custom" ? (
+            <div className="mt-3">
+              <LayoutEditor
+                value={form}
+                onChange={(next: CustomBuilderInput) => setForm(next)}
+                currency={currency}
+                onUploadBackground={uploadBackground}
+              />
+            </div>
+          ) : form.kind === "tables" ? (
             <div className="mt-3 space-y-3">
               {form.zones.map((zone) => (
                 <div key={zone.id} className="rounded-2xl border border-slate-200 p-4 dark:border-white/10" style={{ borderLeft: `6px solid ${zone.color}` }}>
@@ -531,6 +592,7 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
             </div>
           )}
 
+          {form.kind !== "custom" ? (
           <div className="mt-5 flex flex-wrap items-end gap-3 border-t border-slate-200 pt-4 dark:border-white/10">
             <label className="flex h-11 items-center gap-2 text-sm font-bold">
               <input
@@ -553,6 +615,7 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
               </label>
             ) : null}
           </div>
+          ) : null}
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-slate-900">

@@ -7,8 +7,8 @@ const sectionInput = z.object({
   price: z.number().int().min(0).nullable(),
   x: z.number().int().min(0).max(100),
   y: z.number().int().min(0).max(100),
-  width: z.number().int().min(5).max(100),
-  height: z.number().int().min(5).max(100),
+  width: z.number().int().min(2).max(100),
+  height: z.number().int().min(2).max(100),
   rotation: z.number().int().min(-180).max(180),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
   seatSpacing: z.number().int().min(40).max(200),
@@ -40,6 +40,7 @@ const sectionInput = z.object({
                 .nullable(),
               category: z.string().max(80).nullable(),
               status: z.enum(["available", "blocked"]),
+              accessible: z.boolean().optional(),
             }),
           )
           .max(200)
@@ -54,9 +55,12 @@ const mapLabelInput = z.object({
   text: z.string().min(1).max(80),
   x: z.number().min(0).max(100),
   y: z.number().min(0).max(100),
-  width: z.number().min(5).max(100),
-  height: z.number().min(5).max(100).optional(),
+  width: z.number().min(1).max(100),
+  height: z.number().min(1).max(100).optional(),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  kind: z.enum(["stage", "bar", "entrance", "wall", "area", "text"]).optional(),
+  rotation: z.number().min(-360).max(360).optional(),
+  floor: z.string().max(40).optional(),
 });
 
 async function nestedPlan(
@@ -143,7 +147,7 @@ export const seatingRouter = router({
         eventId: z.string().uuid(),
         floorPlanUrl: z.string().url().nullable(),
         enabled: z.boolean(),
-        labels: z.array(mapLabelInput).max(30).default([]),
+        labels: z.array(mapLabelInput).max(100).default([]),
         sections: z.array(sectionInput).max(150),
         // Seating map maker: which sections are tables, and the form used to
         // make the map so the organizer can edit it again later.
@@ -152,7 +156,7 @@ export const seatingRouter = router({
             z.string().max(120),
             z.object({
               number: z.number().int().min(1).max(999),
-              shape: z.enum(["round", "long"]),
+              shape: z.enum(["round", "square", "long", "tall", "booth"]),
               whole: z.boolean(),
               aspect: z.number().min(0.2).max(10),
               zone: z.string().max(120),
@@ -160,6 +164,23 @@ export const seatingRouter = router({
           )
           .optional(),
         builder: z.record(z.string(), z.unknown()).optional(),
+        // Free layouts: keep positions exactly, split by floor, photo per floor.
+        layout: z
+          .object({
+            fixed: z.literal(true),
+            floors: z
+              .array(
+                z.object({
+                  id: z.string().min(1).max(40),
+                  name: z.string().min(1).max(60),
+                  background: z.string().url().max(1000).nullable(),
+                }),
+              )
+              .min(1)
+              .max(10),
+            sectionFloor: z.record(z.string().max(120), z.string().max(40)),
+          })
+          .optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -182,6 +203,7 @@ export const seatingRouter = router({
               labels: input.labels,
               ...(input.tables ? { tables: input.tables } : {}),
               ...(input.builder ? { builder: input.builder } : {}),
+              ...(input.layout ?? {}),
             },
             updated_at: new Date().toISOString(),
           },
@@ -290,6 +312,7 @@ export const seatingRouter = router({
                 color: seat.color,
                 category: seat.category,
                 inventory_status: seat.status,
+                accessible: seat.accessible ?? false,
                 x: seat.x,
                 y: seat.y,
               }))

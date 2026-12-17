@@ -1,0 +1,1074 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { Eye, Map as MapIcon, RotateCw } from "lucide-react";
+import { tableBody, type GlyphShape } from "@/components/seating/TableGlyph";
+
+/**
+ * A 3D walk-through of a seating map. It reads the same sections and labels
+ * as the flat map (positions in percent of a 16:9 board) and builds a room:
+ * tables with chairs, seat blocks, a raised stage, bar, walls and areas.
+ * Buyers can orbit around, tap chairs or tables, and jump to the view from
+ * the seat they picked.
+ */
+
+type TableInfo = { number: number; shape: GlyphShape; whole: boolean; aspect: number; zone: string };
+
+export type HallView3DProps = {
+  sections: any[];
+  labels: any[];
+  tables: Record<string, TableInfo>;
+  backgroundUrl: string | null;
+  selectedSeatIds: string[];
+  /** A chair (seatId) or a table top (seatId null) was tapped. */
+  onPick?: (sectionId: string, seatId: string | null) => void;
+  onHover?: (sectionId: string | null, seatId: string | null) => void;
+  /** Compact controls for small previews. */
+  compact?: boolean;
+};
+
+// The flat board is 16:9; in 3D it becomes a room of W x H metres.
+const W = 32;
+const H = 18;
+const BG = "#0a0f1c";
+
+type ChairRecord = {
+  seatId: string;
+  sectionId: string;
+  sectionName: string;
+  seatLabel: string;
+  rowLabel?: string;
+  color: string;
+  off: boolean;
+  whole: boolean;
+  x: number;
+  z: number;
+  y: number;
+  scale: number;
+  yaw: number;
+  /** Where to look from this seat when there is no stage: the table centre. */
+  focus: THREE.Vector3;
+};
+
+type TableRecord = {
+  sectionId: string;
+  color: string;
+  off: boolean;
+  whole: boolean;
+  seatIds: string[];
+  skirt: THREE.Mesh;
+  top: THREE.Mesh;
+};
+
+const toWorld = (xPct: number, yPct: number) => ({
+  x: ((xPct ?? 50) / 100 - 0.5) * W,
+  z: ((yPct ?? 50) / 100 - 0.5) * H,
+});
+
+/** Rotate a local point by a CSS rotation (degrees, clockwise on screen). */
+function rotateLocal(px: number, pz: number, deg: number) {
+  const a = (deg * Math.PI) / 180;
+  return { x: px * Math.cos(a) - pz * Math.sin(a), z: px * Math.sin(a) + pz * Math.cos(a) };
+}
+
+function seatOff(seat: any) {
+  if (seat.unavailable || seat.sold_ticket_id || seat.inventory_status === "blocked") return true;
+  return (seat.seat_holds ?? []).some(
+    (hold: any) => hold.status === "pending" && new Date(hold.expires_at).getTime() > Date.now(),
+  );
+}
+
+/** Chair footprint for a table, following the flat drawing's seat sizes. */
+function tableChairSize(shape: GlyphShape, n: number, drawW: number, drawH: number) {
+  const count = Math.max(1, n);
+  const m = Math.min(drawW, drawH);
+  switch (shape) {
+    case "round":
+      return (Math.min(17, (0.78 * 2 * Math.PI * 41) / count) / 100) * m;
+    case "square":
+      return (Math.min(16, 56 / Math.ceil(count / 4)) / 100) * m;
+    case "booth":
+      return (Math.min(15, 150 / count) / 100) * m;
+    case "tall":
+      return Math.min(0.17 * drawW, (78 / Math.ceil(count / 2) / 100) * drawH);
+    default:
+      return Math.min(0.17 * drawH, (78 / Math.ceil(count / 2) / 100) * drawW);
+  }
+}
+
+/** One chair, one unit wide, back towards +z. Scaled per seat. */
+function chairGeometry() {
+  const base = new THREE.CylinderGeometry(0.1, 0.16, 0.9, 10);
+  base.translate(0, 0.45, 0);
+  const seat = new RoundedBoxGeometry(0.92, 0.2, 0.92, 2, 0.08);
+  seat.translate(0, 1.0, 0);
+  const back = new RoundedBoxGeometry(0.92, 1.0, 0.18, 2, 0.08);
+  back.translate(0, 1.55, 0.38);
+  const merged = mergeGeometries([base.toNonIndexed(), seat.toNonIndexed(), back.toNonIndexed()]);
+  base.dispose();
+  seat.dispose();
+  back.dispose();
+  return merged;
+}
+
+/** Text drawn on a canvas, used for sprites and floor writing. */
+function textTexture(text: string, color: string, background: string | null, bold = 800) {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d")!;
+  const fontSize = 96;
+  ctx.font = `${bold} ${fontSize}px Inter, system-ui, sans-serif`;
+  const width = Math.ceil(ctx.measureText(text).width) + 80;
+  canvas.width = Math.max(128, width);
+  canvas.height = 160;
+  ctx.font = `${bold} ${fontSize}px Inter, system-ui, sans-serif`;
+  if (background) {
+    ctx.fillStyle = background;
+    const r = 48;
+    ctx.beginPath();
+    ctx.roundRect(4, 14, canvas.width - 8, canvas.height - 28, r);
+    ctx.fill();
+  }
+  ctx.fillStyle = color;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return { texture, aspect: canvas.width / canvas.height };
+}
+
+function textSprite(text: string, height: number, color = "#ffffff", background: string | null = "rgba(15,23,42,.78)") {
+  const { texture, aspect } = textTexture(text, color, background);
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(height * aspect, height, 1);
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+function floorText(text: string, maxWidth: number, maxHeight: number, color: string) {
+  const { texture, aspect } = textTexture(text, color, null, 900);
+  let w = maxWidth;
+  let h = w / aspect;
+  if (h > maxHeight) {
+    h = maxHeight;
+    w = h * aspect;
+  }
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  return mesh;
+}
+
+/** A soft polished floor with a faint grid, used when there is no floor photo. */
+function floorTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 576;
+  const ctx = canvas.getContext("2d")!;
+  const gradient = ctx.createRadialGradient(512, 260, 60, 512, 288, 640);
+  gradient.addColorStop(0, "#263247");
+  gradient.addColorStop(1, "#151c2b");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "rgba(148,163,184,.07)";
+  ctx.lineWidth = 2;
+  for (let x = 0; x <= canvas.width; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= canvas.height; y += 32) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** The stage screen: a soft gradient with the stage name. */
+function screenTexture(text: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 430;
+  const ctx = canvas.getContext("2d")!;
+  const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  gradient.addColorStop(0, "#0e7490");
+  gradient.addColorStop(0.55, "#4338ca");
+  gradient.addColorStop(1, "#7e22ce");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < 26; i += 1) {
+    ctx.fillStyle = `rgba(255,255,255,${0.04 + (i % 5) * 0.012})`;
+    ctx.beginPath();
+    ctx.arc((i * 137) % canvas.width, (i * 89) % canvas.height, 30 + (i % 7) * 18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  let size = 150;
+  ctx.font = `900 ${size}px Inter, system-ui, sans-serif`;
+  while (ctx.measureText(text).width > canvas.width * 0.85 && size > 40) {
+    size -= 8;
+    ctx.font = `900 ${size}px Inter, system-ui, sans-serif`;
+  }
+  ctx.fillText(text.toUpperCase(), canvas.width / 2, canvas.height / 2);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+export default function HallView3D({
+  sections,
+  labels,
+  tables,
+  backgroundUrl,
+  selectedSeatIds,
+  onPick,
+  onHover,
+  compact = false,
+}: HallView3DProps) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [mode, setMode] = useState<"overview" | "seat">("overview");
+  const [spinning, setSpinning] = useState(false);
+  const [seatCaption, setSeatCaption] = useState<string | null>(null);
+  const selectedRef = useRef(new Set(selectedSeatIds));
+  const callbacks = useRef({ onPick, onHover });
+  callbacks.current = { onPick, onHover };
+  // Things the effects below share with the scene once it is built.
+  const api = useRef<{
+    paint: () => void;
+    flyToSeat: (seatId: string) => string | null;
+    overview: () => void;
+    setSpin: (on: boolean) => void;
+  } | null>(null);
+
+  const stageLabel = useMemo(
+    () => labels.find((label: any) => (label.kind ?? "stage") === "stage"),
+    [labels],
+  );
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    } catch {
+      setFailed(true);
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.touchAction = "none";
+    mount.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(BG);
+    scene.fog = new THREE.Fog(BG, 48, 110);
+
+    const camera = new THREE.PerspectiveCamera(compact ? 50 : 44, 1, 0.05, 300);
+    camera.position.set(0, 46, 0.5);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 4;
+    controls.maxDistance = 60;
+    controls.maxPolarAngle = Math.PI * 0.47;
+    controls.target.set(0, 0, 0.6);
+    controls.autoRotateSpeed = 0.6;
+
+    // Light: a cool sky, a warm key light with shadows, and stage spots.
+    scene.add(new THREE.HemisphereLight("#cfe0ff", "#20263a", 1.1));
+    const key = new THREE.DirectionalLight("#fff1dc", 1.9);
+    key.position.set(10, 26, 14);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.left = -24;
+    key.shadow.camera.right = 24;
+    key.shadow.camera.top = 16;
+    key.shadow.camera.bottom = -16;
+    key.shadow.camera.near = 1;
+    key.shadow.camera.far = 80;
+    key.shadow.bias = -0.0004;
+    scene.add(key);
+    const rim = new THREE.DirectionalLight("#7dd3fc", 0.55);
+    rim.position.set(-14, 10, -16);
+    scene.add(rim);
+
+    const disposables: Array<{ dispose: () => void }> = [];
+    const keep = <T extends { dispose: () => void }>(thing: T) => {
+      disposables.push(thing);
+      return thing;
+    };
+
+    // Ground around the room and the room floor itself.
+    const ground = new THREE.Mesh(
+      keep(new THREE.PlaneGeometry(W * 5, H * 6)),
+      keep(new THREE.MeshStandardMaterial({ color: "#0d1322", roughness: 1 })),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.02;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const floorMaterial = keep(
+      new THREE.MeshStandardMaterial({ map: keep(floorTexture()), roughness: 0.62, metalness: 0.05 }),
+    );
+    const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(W, H)), floorMaterial);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+    const hasPhoto = backgroundUrl && !/\.pdf(?:$|[?#])/i.test(backgroundUrl);
+    if (hasPhoto) {
+      const loader = new THREE.TextureLoader();
+      loader.setCrossOrigin("anonymous");
+      loader.load(backgroundUrl!, (texture) => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        keep(texture);
+        // Fit the photo inside the floor like the flat map (contain).
+        const image = texture.image as { width: number; height: number };
+        const photoAspect = image.width / image.height;
+        let pw = W;
+        let ph = W / photoAspect;
+        if (ph > H) {
+          ph = H;
+          pw = H * photoAspect;
+        }
+        const photo = new THREE.Mesh(
+          keep(new THREE.PlaneGeometry(pw, ph)),
+          keep(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.8, transparent: true, opacity: 0.92 })),
+        );
+        photo.rotation.x = -Math.PI / 2;
+        photo.position.y = 0.006;
+        photo.receiveShadow = true;
+        scene.add(photo);
+      });
+    }
+
+    // A thin glowing outline around the room.
+    const outline = new THREE.LineSegments(
+      keep(new THREE.EdgesGeometry(keep(new THREE.BoxGeometry(W, 0.01, H)))),
+      keep(new THREE.LineBasicMaterial({ color: "#22d3ee", transparent: true, opacity: 0.35 })),
+    );
+    outline.position.y = 0.01;
+    scene.add(outline);
+    // Four walls facing inwards: from outside, the near walls disappear and the
+    // far ones frame the room; from a seat, you are inside the room.
+    const wallHeight = 4.2;
+    const wallMaterial = keep(new THREE.MeshStandardMaterial({ color: "#1b2438", roughness: 0.9 }));
+    const walls: Array<[number, number, number, number]> = [
+      [0, -H / 2, 0, W],
+      [0, H / 2, Math.PI, W],
+      [-W / 2, 0, Math.PI / 2, H],
+      [W / 2, 0, -Math.PI / 2, H],
+    ];
+    for (const [wx, wz, turn, length] of walls) {
+      const wall = new THREE.Mesh(keep(new THREE.PlaneGeometry(length, wallHeight)), wallMaterial);
+      wall.position.set(wx, wallHeight / 2, wz);
+      wall.rotation.y = turn;
+      wall.receiveShadow = true;
+      scene.add(wall);
+      const glow = new THREE.Mesh(
+        keep(new THREE.PlaneGeometry(length, 0.06)),
+        keep(new THREE.MeshBasicMaterial({ color: "#22d3ee", transparent: true, opacity: 0.5 })),
+      );
+      glow.position.set(wx, 0.08, wz);
+      glow.rotation.y = turn;
+      glow.translateZ(0.01);
+      scene.add(glow);
+    }
+
+    // ---- Labels: stage, bar, entrance, walls, areas and floor text ----
+    let stageCenter: THREE.Vector3 | null = null;
+    for (const label of labels) {
+      const kind: string = label.kind ?? "stage";
+      const { x, z } = toWorld(label.x, label.y);
+      const lw = Math.max(0.2, ((label.width ?? 10) / 100) * W);
+      const ld = Math.max(0.2, ((label.height ?? 10) / 100) * H);
+      const color = label.color === "#ffffff" || !label.color ? "#64748b" : label.color;
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = -((label.rotation ?? 0) * Math.PI) / 180;
+      scene.add(group);
+      if (kind === "stage") {
+        const height = 0.85;
+        const body = new THREE.Mesh(
+          keep(new RoundedBoxGeometry(lw, height, ld, 2, 0.08)),
+          keep(new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color("#475569"), 0.6), roughness: 0.5 })),
+        );
+        body.position.y = height / 2;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        group.add(body);
+        const top = new THREE.Mesh(
+          keep(new THREE.PlaneGeometry(lw - 0.2, ld - 0.2)),
+          keep(new THREE.MeshStandardMaterial({ color: "#7c5a3c", roughness: 0.35, metalness: 0.1 })),
+        );
+        top.rotation.x = -Math.PI / 2;
+        top.position.y = height + 0.005;
+        top.receiveShadow = true;
+        group.add(top);
+        // Glowing front edge, facing the room (towards +z of the stage).
+        const strip = new THREE.Mesh(
+          keep(new THREE.BoxGeometry(lw * 0.96, 0.06, 0.06)),
+          keep(new THREE.MeshBasicMaterial({ color: "#67e8f9" })),
+        );
+        strip.position.set(0, height - 0.04, ld / 2 + 0.01);
+        group.add(strip);
+        // A glowing screen at the back of the stage, with the stage's name.
+        const screenW = Math.min(lw * 0.78, 14);
+        const screenH = Math.min(screenW * 0.42, 4.2);
+        const screen = new THREE.Mesh(
+          keep(new THREE.PlaneGeometry(screenW, screenH)),
+          keep(new THREE.MeshBasicMaterial({ map: keep(screenTexture(label.text || "STAGE")), toneMapped: false })),
+        );
+        screen.position.set(0, height + 0.5 + screenH / 2, -ld / 2 + 0.05);
+        group.add(screen);
+        const frame = new THREE.Mesh(
+          keep(new THREE.BoxGeometry(screenW + 0.2, screenH + 0.2, 0.08)),
+          keep(new THREE.MeshStandardMaterial({ color: "#0f172a", roughness: 0.4 })),
+        );
+        frame.position.set(0, screen.position.y, -ld / 2 - 0.01);
+        group.add(frame);
+        stageCenter = new THREE.Vector3(x, height + 0.6, z);
+        // Two coloured spotlights washing the stage.
+        for (const side of [-1, 1]) {
+          const spot = new THREE.SpotLight(side < 0 ? "#c4b5fd" : "#67e8f9", 7, 0, Math.PI / 8, 0.5, 0);
+          const from = rotateLocal(side * lw * 0.45, ld * 2.6, label.rotation ?? 0);
+          spot.position.set(x + from.x, 9, z + from.z);
+          spot.target.position.set(x, height, z);
+          scene.add(spot, spot.target);
+        }
+      } else if (kind === "bar") {
+        const height = 1.1;
+        const counter = new THREE.Mesh(
+          keep(new RoundedBoxGeometry(lw, height, ld, 2, 0.06)),
+          keep(new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.7), roughness: 0.45 })),
+        );
+        counter.position.y = height / 2;
+        counter.castShadow = true;
+        counter.receiveShadow = true;
+        group.add(counter);
+        const slab = new THREE.Mesh(
+          keep(new RoundedBoxGeometry(lw + 0.15, 0.08, ld + 0.15, 2, 0.03)),
+          keep(new THREE.MeshStandardMaterial({ color: "#e5e7eb", roughness: 0.2, metalness: 0.4 })),
+        );
+        slab.position.y = height + 0.04;
+        slab.castShadow = true;
+        group.add(slab);
+        const sign = textSprite(label.text || "BAR", 0.8, "#ffffff", "rgba(146,64,14,.85)");
+        sign.position.set(0, height + 1, 0);
+        keep(sign.material);
+        keep((sign.material as THREE.SpriteMaterial).map!);
+        group.add(sign);
+      } else if (kind === "wall") {
+        const wall = new THREE.Mesh(
+          keep(new THREE.BoxGeometry(lw, 2.4, ld)),
+          keep(new THREE.MeshStandardMaterial({ color: "#cbd5e1", roughness: 0.85 })),
+        );
+        wall.position.y = 1.2;
+        wall.castShadow = true;
+        wall.receiveShadow = true;
+        group.add(wall);
+      } else if (kind === "area") {
+        const pad = new THREE.Mesh(
+          keep(new THREE.PlaneGeometry(lw, ld)),
+          keep(new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false })),
+        );
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.y = 0.012;
+        pad.receiveShadow = true;
+        group.add(pad);
+        const edge = new THREE.LineSegments(
+          keep(new THREE.EdgesGeometry(keep(new THREE.BoxGeometry(lw, 0.01, ld)))),
+          keep(new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.8 })),
+        );
+        edge.position.y = 0.015;
+        group.add(edge);
+        if (label.text) {
+          const text = floorText(label.text.toUpperCase(), lw * 0.8, ld * 0.3, color);
+          keep(text.geometry);
+          keep(text.material as THREE.Material);
+          text.position.y = 0.02;
+          group.add(text);
+        }
+      } else if (kind === "entrance") {
+        const pad = new THREE.Mesh(
+          keep(new THREE.PlaneGeometry(lw, ld)),
+          keep(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 })),
+        );
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.y = 0.014;
+        group.add(pad);
+        // A simple door frame over the long side.
+        const span = Math.max(lw, ld);
+        const along = lw >= ld;
+        const postMaterial = keep(new THREE.MeshStandardMaterial({ color: "#e2e8f0", roughness: 0.4 }));
+        const postGeometry = keep(new THREE.BoxGeometry(0.14, 2.3, 0.14));
+        for (const side of [-1, 1]) {
+          const post = new THREE.Mesh(postGeometry, postMaterial);
+          post.position.set(along ? (side * span) / 2 : 0, 1.15, along ? 0 : (side * span) / 2);
+          post.castShadow = true;
+          group.add(post);
+        }
+        const lintel = new THREE.Mesh(
+          keep(along ? new THREE.BoxGeometry(span + 0.14, 0.14, 0.14) : new THREE.BoxGeometry(0.14, 0.14, span + 0.14)),
+          postMaterial,
+        );
+        lintel.position.y = 2.3;
+        group.add(lintel);
+        const sign = textSprite(label.text || "ENTRANCE", 0.6, "#ffffff", "rgba(21,128,61,.85)");
+        sign.position.set(0, 2.85, 0);
+        keep(sign.material);
+        keep((sign.material as THREE.SpriteMaterial).map!);
+        group.add(sign);
+      } else if (label.text) {
+        const text = floorText(label.text, lw, ld, color);
+        keep(text.geometry);
+        keep(text.material as THREE.Material);
+        text.position.y = 0.02;
+        group.add(text);
+      }
+    }
+
+    // ---- Tables and seat blocks ----
+    const chairs: ChairRecord[] = [];
+    const numberSprites: THREE.Sprite[] = [];
+    const tableRecords: TableRecord[] = [];
+    const clothMaterial = keep(new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.7 }));
+    const sofaMaterial = keep(new THREE.MeshStandardMaterial({ color: "#334155", roughness: 0.8 }));
+    for (const section of sections) {
+      const info = tables[section.name];
+      const { x: cx, z: cz } = toWorld(section.x, section.y);
+      const rotation = section.rotation ?? 0;
+      const seatsHere: Array<{ seat: any; row: any; rowIndex: number; seatIndex: number }> = (section.rows ?? []).flatMap(
+        (row: any, rowIndex: number) =>
+          (row.seats ?? []).map((seat: any, seatIndex: number) => ({ seat, row, rowIndex, seatIndex })),
+      );
+      if (!seatsHere.length) continue;
+      const color: string = seatsHere[0].seat.color ?? seatsHere[0].row.color ?? section.color ?? "#22d3ee";
+      if (info) {
+        const boxW = ((section.width ?? 10) / 100) * W;
+        const boxH = ((section.height ?? 10) / 100) * H;
+        const aspect = info.aspect || 1;
+        const drawW = Math.min(boxW, boxH * aspect);
+        const drawH = drawW / aspect;
+        const body = tableBody(info.shape);
+        const bcx = ((body.left + body.width / 2) / 100 - 0.5) * drawW;
+        const bcz = ((body.top + body.height / 2) / 100 - 0.5) * drawH;
+        const bw = (body.width / 100) * drawW;
+        const bd = (body.height / 100) * drawH;
+        const chairSize = Math.max(0.16, tableChairSize(info.shape, seatsHere.length, drawW, drawH) * 0.8);
+        const tableHeight = Math.min(0.95, Math.max(0.42, chairSize * 1.6));
+        const anyOff = seatsHere.some(({ seat }) => seatOff(seat));
+        const group = new THREE.Group();
+        group.position.set(cx, 0, cz);
+        group.rotation.y = -(rotation * Math.PI) / 180;
+        scene.add(group);
+        const skirtMaterial = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.55 }));
+        let skirt: THREE.Mesh;
+        let top: THREE.Mesh;
+        if (info.shape === "round") {
+          const r = Math.min(bw, bd) / 2;
+          skirt = new THREE.Mesh(keep(new THREE.CylinderGeometry(r * 0.98, r * 1.06, tableHeight, 40)), skirtMaterial);
+          top = new THREE.Mesh(keep(new THREE.CylinderGeometry(r, r, 0.05, 40)), clothMaterial);
+        } else {
+          skirt = new THREE.Mesh(keep(new RoundedBoxGeometry(bw * 0.98, tableHeight, bd * 0.98, 2, 0.05)), skirtMaterial);
+          top = new THREE.Mesh(keep(new RoundedBoxGeometry(bw, 0.05, bd, 2, 0.02)), clothMaterial.clone());
+          keep(top.material as THREE.Material);
+        }
+        skirt.position.set(bcx, tableHeight / 2, bcz);
+        top.position.set(bcx, tableHeight + 0.025, bcz);
+        for (const mesh of [skirt, top]) {
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.userData = { sectionId: section.id };
+          group.add(mesh);
+        }
+        // A small centrepiece glow on each table.
+        const candle = new THREE.Mesh(
+          keep(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 10)),
+          keep(new THREE.MeshBasicMaterial({ color: "#fde68a" })),
+        );
+        candle.position.set(bcx, tableHeight + 0.12, bcz);
+        group.add(candle);
+        if (info.shape === "booth") {
+          // Sofa around three sides, like the flat drawing.
+          const parts: Array<[number, number, number, number]> = [
+            [0, 18, 18, 82],
+            [0, 80, 100, 20],
+            [82, 18, 18, 82],
+          ];
+          for (const [left, topPct, width, height] of parts) {
+            const sw = (width / 100) * drawW;
+            const sd = (height / 100) * drawH;
+            const sofa = new THREE.Mesh(keep(new RoundedBoxGeometry(sw, chairSize * 1.1, sd, 2, 0.05)), sofaMaterial);
+            sofa.position.set(((left + width / 2) / 100 - 0.5) * drawW, chairSize * 0.55, ((topPct + height / 2) / 100 - 0.5) * drawH);
+            sofa.castShadow = true;
+            sofa.receiveShadow = true;
+            group.add(sofa);
+          }
+        }
+        const number = textSprite(String(info.number), Math.max(0.45, Math.min(0.8, Math.min(bw, bd) * 0.45)), "#0f172a", "rgba(255,255,255,.92)");
+        number.position.set(bcx, tableHeight + 0.75, bcz);
+        numberSprites.push(number);
+        keep(number.material);
+        keep((number.material as THREE.SpriteMaterial).map!);
+        group.add(number);
+        const focus = new THREE.Vector3();
+        group.updateMatrixWorld();
+        group.localToWorld(focus.set(bcx, tableHeight, bcz));
+        for (const { seat, row } of seatsHere) {
+          const px = ((seat.x ?? 50) / 100 - 0.5) * drawW;
+          const pz = ((seat.y ?? 50) / 100 - 0.5) * drawH;
+          const world = rotateLocal(px, pz, rotation);
+          const yaw = Math.atan2(px - bcx, pz - bcz) - (rotation * Math.PI) / 180;
+          chairs.push({
+            seatId: seat.id,
+            sectionId: section.id,
+            sectionName: section.name,
+            seatLabel: String(seat.label ?? ""),
+            rowLabel: row.label,
+            color: seat.color ?? row.color ?? color,
+            off: seatOff(seat) || (info.whole && anyOff),
+            whole: info.whole,
+            x: cx + world.x,
+            z: cz + world.z,
+            y: info.shape === "booth" ? chairSize * 0.35 : 0,
+            scale: chairSize,
+            yaw,
+            focus: focus.clone(),
+          });
+        }
+        tableRecords.push({
+          sectionId: section.id,
+          color,
+          off: anyOff && info.whole,
+          whole: info.whole,
+          seatIds: seatsHere.map(({ seat }) => seat.id),
+          skirt,
+          top,
+        });
+      } else {
+        const boxW = ((section.width ?? 30) / 100) * W;
+        const boxH = ((section.height ?? 20) / 100) * H;
+        const rows = Math.max(1, section.rows.length);
+        const perRow = Math.max(1, ...section.rows.map((row: any) => row.seats.length));
+        const chairSize = Math.max(0.14, Math.min(0.7, Math.min(boxW / (perRow + 1), boxH / (rows + 1)) * 0.82));
+        const focus = new THREE.Vector3(cx, 1, cz);
+        for (const { seat, row, rowIndex, seatIndex } of seatsHere) {
+          const sx = seat.x ?? ((seatIndex + 1) / (row.seats.length + 1)) * 100;
+          const sy = seat.y ?? ((rowIndex + 1) / (section.rows.length + 1)) * 100;
+          const px = (sx / 100 - 0.5) * boxW;
+          const pz = (sy / 100 - 0.5) * boxH;
+          const world = rotateLocal(px, pz, rotation);
+          chairs.push({
+            seatId: seat.id,
+            sectionId: section.id,
+            sectionName: section.name,
+            seatLabel: String(seat.label ?? ""),
+            rowLabel: row.label,
+            color: seat.color ?? row.color ?? color,
+            off: seatOff(seat),
+            whole: false,
+            x: cx + world.x,
+            z: cz + world.z,
+            y: 0,
+            scale: chairSize,
+            yaw: -(rotation * Math.PI) / 180,
+            focus,
+          });
+        }
+      }
+    }
+
+    // All chairs in one instanced mesh, so big halls stay smooth.
+    const chairGeo = keep(chairGeometry());
+    const chairMaterial = keep(new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.05 }));
+    const chairMesh = new THREE.InstancedMesh(chairGeo, chairMaterial, Math.max(1, chairs.length));
+    chairMesh.count = chairs.length;
+    chairMesh.castShadow = true;
+    chairMesh.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    chairs.forEach((chair, index) => {
+      dummy.position.set(chair.x, chair.y, chair.z);
+      dummy.rotation.set(0, chair.yaw, 0);
+      dummy.scale.setScalar(chair.scale);
+      dummy.updateMatrix();
+      chairMesh.setMatrixAt(index, dummy.matrix);
+      chairMesh.setColorAt(index, new THREE.Color(chair.color));
+    });
+    chairMesh.instanceMatrix.needsUpdate = true;
+    scene.add(chairMesh);
+    const chairIndex = new Map(chairs.map((chair, index) => [chair.seatId, index]));
+
+    // Pulsing rings under picked chairs.
+    const haloMaterial = keep(
+      new THREE.MeshBasicMaterial({ color: "#22d3ee", transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    const halo = new THREE.InstancedMesh(keep(new THREE.RingGeometry(0.62, 0.95, 32)), haloMaterial, Math.max(1, chairs.length));
+    halo.count = 0;
+    halo.renderOrder = 5;
+    scene.add(halo);
+
+    let hovered: { sectionId: string; seatId: string | null } | null = null;
+    const tmpColor = new THREE.Color();
+    const paint = () => {
+      const picked = selectedRef.current;
+      let haloCount = 0;
+      chairs.forEach((chair, index) => {
+        const isHover =
+          hovered &&
+          !chair.off &&
+          (hovered.seatId === chair.seatId || (chair.whole && hovered.sectionId === chair.sectionId));
+        if (chair.off) tmpColor.set("#475569");
+        else if (picked.has(chair.seatId)) tmpColor.set("#ffffff");
+        else if (isHover) tmpColor.set(chair.color).lerp(new THREE.Color("#ffffff"), 0.45);
+        else tmpColor.set(chair.color);
+        chairMesh.setColorAt(index, tmpColor);
+        if (picked.has(chair.seatId)) {
+          dummy.position.set(chair.x, 0.02, chair.z);
+          dummy.rotation.set(-Math.PI / 2, 0, 0);
+          dummy.scale.setScalar(chair.scale);
+          dummy.updateMatrix();
+          halo.setMatrixAt(haloCount, dummy.matrix);
+          haloCount += 1;
+        }
+      });
+      halo.count = haloCount;
+      halo.instanceMatrix.needsUpdate = true;
+      if (chairMesh.instanceColor) chairMesh.instanceColor.needsUpdate = true;
+      for (const table of tableRecords) {
+        const material = table.skirt.material as THREE.MeshStandardMaterial;
+        const all = table.seatIds.length > 0 && table.seatIds.every((id) => picked.has(id));
+        const isHover = hovered?.sectionId === table.sectionId && table.whole && !table.off;
+        material.color.set(table.off ? "#475569" : table.color);
+        if (isHover) material.color.lerp(new THREE.Color("#ffffff"), 0.3);
+        material.emissive.set(all && table.whole ? "#0891b2" : "#000000");
+        material.emissiveIntensity = all && table.whole ? 0.9 : 0;
+      }
+    };
+    paint();
+
+    // ---- Camera moves ----
+    let flight: {
+      fromPos: THREE.Vector3;
+      toPos: THREE.Vector3;
+      fromTarget: THREE.Vector3;
+      toTarget: THREE.Vector3;
+      start: number;
+      duration: number;
+      done?: () => void;
+    } | null = null;
+    const flyTo = (pos: THREE.Vector3, target: THREE.Vector3, duration = 1400, done?: () => void) => {
+      flight = {
+        fromPos: camera.position.clone(),
+        toPos: pos,
+        fromTarget: controls.target.clone(),
+        toTarget: target,
+        start: performance.now(),
+        duration,
+        done,
+      };
+    };
+    // Step back further when the box is narrower than the room.
+    const overviewPos = () => {
+      const k = Math.min(2.6, Math.max(1, 16 / 9 / Math.max(0.3, camera.aspect)));
+      const base = compact ? 20 : 17.5;
+      if (camera.aspect < 1) {
+        // Phones: look down more steeply, so the room fills the tall screen.
+        const f = 0.35 + 0.62 * k;
+        return new THREE.Vector3(0, base * f * 1.12, base * f * 0.5);
+      }
+      return new THREE.Vector3(0, base * (0.25 + 0.75 * k), base * (0.25 + 0.75 * k));
+    };
+    const overviewTarget = new THREE.Vector3(0, 0, 1);
+    const enterOverview = () => {
+      controls.enableZoom = true;
+      controls.enablePan = true;
+      controls.minDistance = 4;
+      controls.maxDistance = 60;
+      controls.maxPolarAngle = Math.PI * 0.47;
+      controls.rotateSpeed = 1;
+      for (const sprite of numberSprites) sprite.visible = true;
+      camera.fov = compact ? 50 : 44;
+      camera.updateProjectionMatrix();
+      flyTo(overviewPos(), overviewTarget.clone(), 1300);
+    };
+
+    const flyToSeat = (seatId: string) => {
+      const index = chairIndex.get(seatId);
+      if (index === undefined) return null;
+      let chair = chairs[index];
+      // For a whole table, sit on the chair that faces the stage across the table.
+      if (chair.whole && stageCenter) {
+        const stage = stageCenter;
+        chair = chairs
+          .filter((item) => item.sectionId === chair.sectionId)
+          .reduce((best, item) =>
+            Math.hypot(item.x - stage.x, item.z - stage.z) > Math.hypot(best.x - stage.x, best.z - stage.z) ? item : best,
+          chair);
+      }
+      const eye = new THREE.Vector3(chair.x, chair.y + 1.25, chair.z);
+      const look = (stageCenter ?? chair.focus).clone();
+      // Step the eye back a little, behind the chair's back, so the chair is in view.
+      const back = new THREE.Vector3(Math.sin(chair.yaw), 0, Math.cos(chair.yaw)).multiplyScalar(chair.scale * 0.6);
+      eye.add(back);
+      const direction = look.clone().sub(eye).normalize();
+      // Look around from a fixed spot: orbit around a point just in front of the eye.
+      const pivot = eye.clone().add(direction.clone().multiplyScalar(0.05));
+      controls.autoRotate = false;
+      controls.enableZoom = false;
+      controls.enablePan = false;
+      for (const sprite of numberSprites) sprite.visible = false;
+      camera.fov = 62;
+      camera.updateProjectionMatrix();
+      flyTo(eye, pivot, 1700, () => {
+        controls.minDistance = 0.01;
+        controls.maxDistance = 0.2;
+        controls.maxPolarAngle = Math.PI * 0.75;
+        controls.rotateSpeed = -0.35;
+      });
+      const where = tables[chair.sectionName]
+        ? chair.whole
+          ? chair.sectionName
+          : `${chair.sectionName} · Seat ${chair.seatLabel}`
+        : `${chair.sectionName} · Row ${chair.rowLabel}, Seat ${chair.seatLabel}`;
+      return where;
+    };
+
+    api.current = {
+      paint,
+      flyToSeat,
+      overview: enterOverview,
+      setSpin: (on: boolean) => {
+        controls.autoRotate = on;
+      },
+    };
+
+    // ---- Picking ----
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const tableMeshes = tableRecords.flatMap((table) => [table.skirt, table.top]);
+    const pick = (clientX: number, clientY: number) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([chairMesh, ...tableMeshes], false);
+      for (const hit of hits) {
+        if (hit.object === chairMesh && hit.instanceId !== undefined) {
+          const chair = chairs[hit.instanceId];
+          if (!chair) continue;
+          return { sectionId: chair.sectionId, seatId: chair.seatId, off: chair.off };
+        }
+        const sectionId = hit.object.userData?.sectionId;
+        if (sectionId) {
+          const table = tableRecords.find((item) => item.sectionId === sectionId);
+          return { sectionId, seatId: null, off: Boolean(table?.off) };
+        }
+      }
+      return null;
+    };
+    let down: { x: number; y: number } | null = null;
+    const onPointerDown = (event: PointerEvent) => {
+      down = { x: event.clientX, y: event.clientY };
+      if (controls.autoRotate) {
+        controls.autoRotate = false;
+        setSpinning(false);
+      }
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      if (!down) return;
+      const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
+      down = null;
+      if (moved > 6) return;
+      const hit = pick(event.clientX, event.clientY);
+      if (!hit || hit.off) return;
+      callbacks.current.onPick?.(hit.sectionId, hit.seatId);
+    };
+    let hoverFrame = 0;
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || down) return;
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame = requestAnimationFrame(() => {
+        const hit = pick(event.clientX, event.clientY);
+        const next = hit ? { sectionId: hit.sectionId, seatId: hit.seatId } : null;
+        if (next?.sectionId === hovered?.sectionId && next?.seatId === hovered?.seatId) return;
+        hovered = next;
+        renderer.domElement.style.cursor = hit && !hit.off ? "pointer" : "grab";
+        paint();
+        callbacks.current.onHover?.(next?.sectionId ?? null, next?.seatId ?? null);
+      });
+    };
+    const onPointerLeave = () => {
+      if (!hovered) return;
+      hovered = null;
+      paint();
+      callbacks.current.onHover?.(null, null);
+    };
+    renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointermove", onPointerMove);
+    renderer.domElement.addEventListener("pointerleave", onPointerLeave);
+
+    // ---- Size and render loop ----
+    const resize = () => {
+      const width = mount.clientWidth || 1;
+      const height = mount.clientHeight || 1;
+      renderer.setSize(width, height, false);
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = "100%";
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    flyTo(overviewPos(), overviewTarget.clone(), 1900);
+    const observer = new ResizeObserver(resize);
+    observer.observe(mount);
+
+    let frame = 0;
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      if (flight) {
+        const t = Math.min(1, (now - flight.start) / flight.duration);
+        const k = easeInOut(t);
+        camera.position.lerpVectors(flight.fromPos, flight.toPos, k);
+        controls.target.lerpVectors(flight.fromTarget, flight.toTarget, k);
+        camera.lookAt(controls.target);
+        if (t >= 1) {
+          const done = flight.done;
+          flight = null;
+          done?.();
+        }
+      } else {
+        controls.update();
+      }
+      haloMaterial.opacity = 0.55 + 0.35 * Math.sin(now / 260);
+      renderer.render(scene, camera);
+    };
+    frame = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(hoverFrame);
+      observer.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
+      controls.dispose();
+      chairMesh.dispose();
+      halo.dispose();
+      for (const thing of disposables) thing.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
+      api.current = null;
+      // A new room starts from the overview.
+      setMode("overview");
+      setSeatCaption(null);
+      setSpinning(false);
+    };
+    // Rebuild only when the room itself changes; picks are painted below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sections, labels, tables, backgroundUrl, compact]);
+
+  useEffect(() => {
+    selectedRef.current = new Set(selectedSeatIds);
+    api.current?.paint();
+  }, [selectedSeatIds]);
+
+  const lastPicked = selectedSeatIds[selectedSeatIds.length - 1] ?? null;
+
+  if (failed) {
+    return (
+      <div className="grid h-full place-items-center bg-slate-900 p-6 text-center text-sm font-bold text-slate-300">
+        3D view is not supported on this device. Use the map view instead.
+      </div>
+    );
+  }
+
+  const pill = "inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-black shadow-lg backdrop-blur transition";
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-[#0a0f1c]">
+      <div ref={mountRef} className="absolute inset-0" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex flex-wrap items-center justify-center gap-2 px-3">
+        {mode === "seat" ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMode("overview");
+              setSeatCaption(null);
+              api.current?.overview();
+            }}
+            className={`${pill} pointer-events-auto bg-white/95 text-slate-900 hover:bg-white`}
+          >
+            <MapIcon className="h-3.5 w-3.5" /> Back to the whole room
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={!lastPicked}
+              onClick={() => {
+                if (!lastPicked) return;
+                const caption = api.current?.flyToSeat(lastPicked) ?? null;
+                if (caption) {
+                  setSpinning(false);
+                  setSeatCaption(caption);
+                  setMode("seat");
+                }
+              }}
+              className={`${pill} pointer-events-auto ${lastPicked ? "bg-cyan-400 text-slate-950 hover:bg-cyan-300" : "cursor-not-allowed bg-white/15 text-white/60"}`}
+              title={lastPicked ? "See the view from your seat" : "Pick a seat or table first"}
+            >
+              <Eye className="h-3.5 w-3.5" /> {lastPicked ? "View from my seat" : "Pick a seat to see its view"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !spinning;
+                setSpinning(next);
+                api.current?.setSpin(next);
+              }}
+              className={`${pill} pointer-events-auto ${spinning ? "bg-white text-slate-900" : "bg-white/15 text-white hover:bg-white/25"}`}
+            >
+              <RotateCw className="h-3.5 w-3.5" /> {spinning ? "Stop tour" : "Tour"}
+            </button>
+          </>
+        )}
+      </div>
+      {mode === "seat" && seatCaption ? (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-xs font-black text-white backdrop-blur">
+          Your view from {seatCaption} · drag to look around
+        </div>
+      ) : null}
+      {mode === "overview" && !compact ? (
+        <div className="pointer-events-none absolute bottom-14 left-3 z-10 hidden rounded-xl bg-black/45 px-3 py-2 text-[10px] font-bold leading-4 text-white/80 backdrop-blur sm:block">
+          Drag to turn · scroll or pinch to zoom · right-drag to move
+        </div>
+      ) : null}
+    </div>
+  );
+}
