@@ -72,6 +72,16 @@ const SHAPES: Array<{ shape: TableShape; label: string; seats: number }> = [
   { shape: "booth", label: "Booth / sofa", seats: 6 },
 ];
 
+function HighTableIcon({ long = false }: { long?: boolean }) {
+  // A tall table on one leg with a bar stool beside it.
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+      <path d={long ? "M3 6h12M9 6v14M6 20h6" : "M5 6h10M10 6v14M7 20h6"} />
+      <path d="M17 11h4M19 11v9M17.5 20h3M17.5 15.5h3" />
+    </svg>
+  );
+}
+
 const LABEL_KINDS: LabelKind[] = ["stage", "bar", "entrance", "wall", "area", "text"];
 
 function ShapeIcon({ shape }: { shape: TableShape }) {
@@ -251,7 +261,7 @@ export function LayoutEditor({
     return { x: snapX(50 + (n - 2.5) * 3), y: snapY(50 + (n - 2.5) * 2) };
   };
 
-  const addTable = (shape: TableShape, seats: number) => {
+  const addTable = (shape: TableShape, seats: number, high = false) => {
     const id = newItemId();
     const last = [...value.items].reverse().find((i): i is LayoutTable => i.type === "table");
     commit((draft) => {
@@ -261,7 +271,8 @@ export function LayoutEditor({
         floor: floor?.id ?? "main",
         number: nextTableNumber(draft),
         shape,
-        seats: last && last.shape === shape ? last.seats : seats,
+        seats: last && last.shape === shape && Boolean(last.high) === high ? last.seats : seats,
+        ...(high ? { high: true } : {}),
         ...spawnPoint(),
         group: last?.group ?? draft.groups[0]?.id ?? "g1",
         rotation: 0,
@@ -702,6 +713,7 @@ export function LayoutEditor({
           aspect={units.w / units.h}
           rotation={rotation}
           number={item.number}
+          high={Boolean(item.high)}
           color={group?.color ?? "#0ea5e9"}
           interactive={editingSeats}
           onSeat={editingSeats ? (key) => toggleSeatFlag(item, key) : undefined}
@@ -836,6 +848,12 @@ export function LayoutEditor({
             <span className="hidden xl:inline">{s.label}</span>
           </ToolButton>
         ))}
+        <ToolButton onClick={() => addTable("round", 4, true)} title="Add a high cocktail table with bar stools">
+          <HighTableIcon /> <span className="hidden xl:inline">High table</span>
+        </ToolButton>
+        <ToolButton onClick={() => addTable("long", 6, true)} title="Add a high bar table with bar stools">
+          <HighTableIcon long /> <span className="hidden xl:inline">High bar table</span>
+        </ToolButton>
         <ToolButton onClick={addBlock} title="Add a block of seat rows">
           <Grid3x3 className="h-4 w-4" /> <span className="hidden xl:inline">Seat rows</span>
         </ToolButton>
@@ -1077,6 +1095,10 @@ export function LayoutEditor({
                       ))}
                     </div>
                   </div>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-slate-100 px-2.5 py-2 text-sm font-bold text-slate-700 dark:bg-white/10 dark:text-white/80">
+                    <input type="checkbox" className="h-4 w-4 accent-cyan-600" checked={Boolean(single.high)} onChange={(e) => updateItems([single.id], (i) => { if (i.type === "table") { if (e.target.checked) i.high = true; else delete i.high; } })} />
+                    High table with bar stools
+                  </label>
                 </>
               ) : null}
 

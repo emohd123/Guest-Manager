@@ -57,6 +57,7 @@ type TableInfo = {
   whole: boolean;
   aspect: number;
   zone: string;
+  high?: boolean;
 };
 
 function seatPrice(seat: any, row: any, section: any) {
@@ -599,6 +600,7 @@ export function CustomerHallMap({
                           aspect={tableInfo.aspect || 1}
                           rotation={section.rotation ?? 0}
                           number={tableInfo.number}
+                          high={Boolean(tableInfo.high)}
                           color={color}
                           selected={tableSelected}
                           soldOut={allSold || wholeBlocked}
@@ -836,8 +838,9 @@ export function CustomerHallMap({
             </div>
           ) : (
             <p className="mt-5 text-xs leading-5 text-slate-500">
-              {hasTables ? "Tap a table on the map. " : "Select seats directly from the map. "}Your choices are held for 10
-              minutes when you continue.
+              {locale === "ar"
+                ? "اختر من الخريطة. نحجز اختيارك لك لمدة 5 دقائق."
+                : `${hasTables ? "Tap a table on the map. " : "Select seats directly from the map. "}Your choices are held for you for 5 minutes.`}
             </p>
           )}
           <div className="mt-5 flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-4">

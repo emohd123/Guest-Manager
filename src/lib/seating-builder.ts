@@ -133,6 +133,8 @@ export type LayoutTable = {
   rotation?: number;
   /** This table's own size, 1 = normal (on top of the map-wide size). */
   size?: number;
+  /** Bar-height (cocktail) table with high stools instead of chairs. */
+  high?: boolean;
   /** Seat labels ("3") that can't be sold, and wheelchair spaces. */
   blocked?: string[];
   wheelchair?: string[];
@@ -199,6 +201,8 @@ export type TableInfo = {
   /** Width / height of the table drawing, so it stays round on every screen. */
   aspect: number;
   zone: string;
+  /** Bar-height table with high stools. */
+  high?: boolean;
 };
 
 export type SaveSeat = {
@@ -892,6 +896,7 @@ export function buildCustom(input: CustomBuilderInput): BuiltPlan {
         whole: group.bookWhole,
         aspect: Number((size.w / size.h).toFixed(3)),
         zone: group.name,
+        ...(item.high ? { high: true } : {}),
       };
       sectionFloor[name] = floorOf(item.floor);
       sections.push({

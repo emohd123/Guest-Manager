@@ -18,7 +18,7 @@ import { lookOf, type RoomLook } from "@/lib/seating-builder";
  * the seat they picked.
  */
 
-type TableInfo = { number: number; shape: GlyphShape; whole: boolean; aspect: number; zone: string };
+type TableInfo = { number: number; shape: GlyphShape; whole: boolean; aspect: number; zone: string; high?: boolean };
 
 export type HallView3DProps = {
   sections: any[];
@@ -58,6 +58,8 @@ type ChairRecord = {
   y: number;
   scale: number;
   yaw: number;
+  /** A bar stool at a high table instead of a chair. */
+  stool?: boolean;
   /** Where to look from this seat when there is no stage: the table centre. */
   focus: THREE.Vector3;
 };
@@ -190,6 +192,28 @@ function chairFrameGeometry(style: RoomLook["chair"]) {
   under.translate(0, 0.83, -0.02);
   parts.push(under);
   return mergeParts(parts);
+}
+
+/** Bar stool: round padded seat with a low back ring, about 1.9x chair height. */
+function stoolSeatGeometry() {
+  const seat = new THREE.CylinderGeometry(0.42, 0.4, 0.14, 24);
+  seat.translate(0, 1.72, 0);
+  const back = new RoundedBoxGeometry(0.7, 0.32, 0.1, 2, 0.04);
+  back.translate(0, 2.0, 0.36);
+  return mergeParts([seat, back]);
+}
+
+function stoolFrameGeometry() {
+  const pole = new THREE.CylinderGeometry(0.05, 0.05, 1.62, 10);
+  pole.translate(0, 0.83, 0);
+  const base = new THREE.CylinderGeometry(0.36, 0.4, 0.05, 24);
+  base.translate(0, 0.03, 0);
+  const foot = new THREE.TorusGeometry(0.3, 0.025, 6, 24);
+  foot.rotateX(Math.PI / 2);
+  foot.translate(0, 0.75, 0);
+  const post = new THREE.CylinderGeometry(0.03, 0.03, 0.34, 8);
+  post.translate(0, 1.85, 0.36);
+  return mergeParts([pole, base, foot, post]);
 }
 
 /** Canvas texture helper. */
@@ -894,7 +918,8 @@ export default function HallView3D({
         const bw = (body.width / 100) * drawW;
         const bd = (body.height / 100) * drawH;
         const chairSize = Math.max(0.16, tableChairSize(info.shape, seatsHere.length, drawW, drawH) * 0.8);
-        const tableHeight = Math.min(0.95, Math.max(0.42, chairSize * 1.6));
+        // High (cocktail / bar) tables stand about twice as tall as dining tables.
+        const tableHeight = Math.min(0.95, Math.max(0.42, chairSize * 1.6)) * (info.high ? 1.9 : 1);
         const anyOff = seatsHere.some(({ seat }) => seatOff(seat));
         const group = new THREE.Group();
         group.position.set(cx, 0, cz);
@@ -973,6 +998,7 @@ export default function HallView3D({
             scale: chairSize,
             yaw,
             focus: focus.clone(),
+            stool: Boolean(info.high),
           });
         }
         tableRecords.push({
@@ -1064,18 +1090,33 @@ export default function HallView3D({
     chairMesh.castShadow = true;
     chairMesh.receiveShadow = true;
     const dummy = new THREE.Object3D();
+    // Bar stools for high tables, in their own instanced meshes (same index as chairs).
+    const stoolSeatMesh = new THREE.InstancedMesh(keep(stoolSeatGeometry()), chairMaterial, Math.max(1, chairs.length));
+    const stoolFrameMesh = new THREE.InstancedMesh(
+      keep(stoolFrameGeometry()),
+      keep(new THREE.MeshStandardMaterial({ color: "#c0c4cc", roughness: 0.25, metalness: 0.85 })),
+      Math.max(1, chairs.length),
+    );
+    for (const mesh of [stoolSeatMesh, stoolFrameMesh]) {
+      mesh.count = chairs.length;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
+    const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
     chairs.forEach((chair, index) => {
       dummy.position.set(chair.x, chair.y, chair.z);
       dummy.rotation.set(0, chair.yaw, 0);
       dummy.scale.setScalar(chair.scale);
       dummy.updateMatrix();
-      chairMesh.setMatrixAt(index, dummy.matrix);
-      frameMesh.setMatrixAt(index, dummy.matrix);
+      chairMesh.setMatrixAt(index, chair.stool ? hidden : dummy.matrix);
+      frameMesh.setMatrixAt(index, chair.stool ? hidden : dummy.matrix);
+      stoolSeatMesh.setMatrixAt(index, chair.stool ? dummy.matrix : hidden);
+      stoolFrameMesh.setMatrixAt(index, chair.stool ? dummy.matrix : hidden);
       chairMesh.setColorAt(index, new THREE.Color(fabric(chair.color)));
+      stoolSeatMesh.setColorAt(index, new THREE.Color(fabric(chair.color)));
     });
-    chairMesh.instanceMatrix.needsUpdate = true;
-    frameMesh.instanceMatrix.needsUpdate = true;
-    scene.add(chairMesh, frameMesh);
+    for (const mesh of [chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh]) mesh.instanceMatrix.needsUpdate = true;
+    scene.add(chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh);
     const chairIndex = new Map(chairs.map((chair, index) => [chair.seatId, index]));
 
     // Pulsing rings under picked chairs.
@@ -1102,6 +1143,7 @@ export default function HallView3D({
         else if (isHover) tmpColor.set(fabric(chair.color)).lerp(new THREE.Color("#ffffff"), 0.45);
         else tmpColor.set(fabric(chair.color));
         chairMesh.setColorAt(index, tmpColor);
+        stoolSeatMesh.setColorAt(index, tmpColor);
         if (picked.has(chair.seatId)) {
           dummy.position.set(chair.x, 0.02, chair.z);
           dummy.rotation.set(-Math.PI / 2, 0, 0);
@@ -1114,6 +1156,7 @@ export default function HallView3D({
       halo.count = haloCount;
       halo.instanceMatrix.needsUpdate = true;
       if (chairMesh.instanceColor) chairMesh.instanceColor.needsUpdate = true;
+      if (stoolSeatMesh.instanceColor) stoolSeatMesh.instanceColor.needsUpdate = true;
       for (const table of tableRecords) {
         const material = table.skirt.material as THREE.MeshStandardMaterial;
         const all = table.seatIds.length > 0 && table.seatIds.every((id) => picked.has(id));
@@ -1249,9 +1292,9 @@ export default function HallView3D({
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects([chairMesh, frameMesh, ...tableMeshes], false);
+      const hits = raycaster.intersectObjects([chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh, ...tableMeshes], false);
       for (const hit of hits) {
-        if ((hit.object === chairMesh || hit.object === frameMesh) && hit.instanceId !== undefined) {
+        if ((hit.object === chairMesh || hit.object === frameMesh || hit.object === stoolSeatMesh || hit.object === stoolFrameMesh) && hit.instanceId !== undefined) {
           const chair = chairs[hit.instanceId];
           if (!chair) continue;
           return { sectionId: chair.sectionId, seatId: chair.seatId, off: chair.off };
@@ -1355,6 +1398,8 @@ export default function HallView3D({
       controls.dispose();
       chairMesh.dispose();
       frameMesh.dispose();
+      stoolSeatMesh.dispose();
+      stoolFrameMesh.dispose();
       halo.dispose();
       environment.dispose();
       for (const thing of disposables) thing.dispose();

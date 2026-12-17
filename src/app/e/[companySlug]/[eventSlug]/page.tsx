@@ -335,7 +335,7 @@ export default function PublicEventPage({
     };
   }, [event?.id]);
 
-  // Seats picked on the map are held for this buyer straight away (10 minutes),
+  // Seats picked on the map are held for this buyer straight away (5 minutes),
   // and the map refreshes every few seconds, so two people can never take the
   // same seat or table. The server also refuses a seat that is already held.
   const seatPlanReady = Boolean(publicSeating.plan?.enabled && publicSeating.plan?.sections?.length);

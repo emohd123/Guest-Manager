@@ -335,6 +335,7 @@ export const seatingRouter = router({
               whole: z.boolean(),
               aspect: z.number().min(0.2).max(10),
               zone: z.string().max(120),
+              high: z.boolean().optional(),
             }),
           )
           .optional(),

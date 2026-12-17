@@ -67,6 +67,7 @@ export function TableGlyph({
   tableLabel,
   interactive = true,
   children,
+  high = false,
 }: {
   shape: GlyphShape;
   aspect: number;
@@ -84,6 +85,8 @@ export function TableGlyph({
   tableLabel?: string;
   interactive?: boolean;
   children?: ReactNode;
+  /** Bar-height table: drawn with a double ring and a small "HIGH" tag. */
+  high?: boolean;
 }) {
   const body = tableBody(shape);
   const seatSize = seatSizeFor(shape, seats.length);
@@ -127,7 +130,7 @@ export function TableGlyph({
         }}
         aria-label={tableLabel}
       >
-        <span style={{ transform: `rotate(${-rotation}deg)` }}>{number}</span>
+        <span style={{ transform: `rotate(${-rotation}deg)` }} className="flex flex-col items-center leading-none">{number}{high ? <span style={{ fontSize: "0.32em", letterSpacing: ".08em", marginTop: "0.15em", opacity: 0.9 }}>HIGH</span> : null}</span>
       </button>
       {seats.map((seat) => (
         <button

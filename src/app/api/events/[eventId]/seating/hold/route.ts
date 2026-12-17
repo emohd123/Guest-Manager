@@ -55,7 +55,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       p_event_id: eventId,
       p_seat_ids: seatIds,
       p_hold_token: token,
-      p_minutes: 10,
+      p_minutes: 5,
     });
     if (error)
       return NextResponse.json(
