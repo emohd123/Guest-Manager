@@ -14,9 +14,11 @@ async function inChunks<T>(ids: string[], fetchChunk: (chunk: string[]) => Promi
   return out;
 }
 
-export async function GET(_: Request, { params }: { params: Promise<{ eventId: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ eventId: string }> }) {
   try {
     const { eventId } = await params;
+    // The buyer's own hold token: their held seats stay choosable for them.
+    const ownHold = new URL(request.url).searchParams.get("hold");
     const db = createSupabaseAdminClient();
     const { data: plan, error } = await db.from("seating_plans").select("*").eq("event_id", eventId).eq("enabled", true).maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -27,14 +29,16 @@ export async function GET(_: Request, { params }: { params: Promise<{ eventId: s
     const rows = await inChunks<any>(sectionIds, (chunk) => db.from("seat_rows").select("*").in("section_id", chunk).order("sort_order"));
     const rowIds = rows.map((r) => r.id);
     const seats = await inChunks<any>(rowIds, (chunk) =>
-      db.from("reserved_seats").select("*,seat_holds(status,expires_at)").in("row_id", chunk).order("label"),
+      db.from("reserved_seats").select("*,seat_holds(status,expires_at,hold_token)").in("row_id", chunk).order("label"),
     );
     const now = Date.now();
     const seatsByRow = new Map<string, any[]>();
     for (const seat of seats) {
       const list = seatsByRow.get(seat.row_id) ?? [];
       // One hold per seat comes back as a single object, not a list.
-      const holds: any[] = Array.isArray(seat.seat_holds) ? seat.seat_holds : seat.seat_holds ? [seat.seat_holds] : [];
+      const holds: any[] = (Array.isArray(seat.seat_holds) ? seat.seat_holds : seat.seat_holds ? [seat.seat_holds] : [])
+        .filter((h: any) => !ownHold || h.hold_token !== ownHold)
+        .map((h: any) => ({ status: h.status, expires_at: h.expires_at }));
       list.push({
         ...seat,
         seat_holds: holds,

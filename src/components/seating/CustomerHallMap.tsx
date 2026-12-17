@@ -36,7 +36,8 @@ type CustomerHallMapProps = {
   locale: string;
   eventContext: { title: string; date: string; time: string; location: string };
   startFullScreen?: boolean;
-  onContinue?: () => void;
+  /** Gets each chosen seat's checkout line (section, row, seat) and price. */
+  onContinue?: (seats: Array<{ name: string; price: number }>) => void;
   continueDisabled?: boolean;
   /**
    * Event page: show only a "Select your seats" card; the map opens full
@@ -279,6 +280,18 @@ export function CustomerHallMap({
   }, []);
 
   const seatTotal = selected.reduce((sum: number, item: any) => sum + item.price, 0);
+  const continueWithSeats = () =>
+    onContinue?.(
+      selected.map((item: any) => {
+        const table = tables[item.section.name];
+        return {
+          name: table
+            ? `Table ${table.number}, Seat ${item.seat.label}`
+            : `${item.section.name}, Row ${item.row.label}, Seat ${item.seat.label}`,
+          price: item.price,
+        };
+      }),
+    );
   if (launcher && !fullScreen) {
     const ar = locale === "ar";
     return (
@@ -324,7 +337,7 @@ export function CustomerHallMap({
           <button
             type="button"
             disabled={continueDisabled}
-            onClick={onContinue}
+            onClick={continueWithSeats}
             className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-black text-slate-900 hover:bg-slate-50 disabled:opacity-60"
           >
             {ar ? "متابعة" : "Continue"}
@@ -802,7 +815,7 @@ export function CustomerHallMap({
           <button
             type="button"
             disabled={continueDisabled || !selectedSeatIds.length || !onContinue}
-            onClick={onContinue}
+            onClick={continueWithSeats}
             className="rounded-full bg-blue-600 px-6 py-2.5 text-sm font-black text-white shadow-lg transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:px-9 sm:py-3"
           >
             Continue

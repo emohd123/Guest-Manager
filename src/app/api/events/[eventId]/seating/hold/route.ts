@@ -67,6 +67,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         },
         { status: 409 },
       );
+    // Seats this buyer held before but no longer wants go back on sale.
+    await admin
+      .from("seat_holds")
+      .delete()
+      .eq("hold_token", token)
+      .eq("status", "pending")
+      .not("seat_id", "in", `(${seatIds.join(",")})`);
     return NextResponse.json({ holdToken: token, expiresAt: data });
   } catch {
     return NextResponse.json({ error: "Seats could not be held." }, { status: 500 });

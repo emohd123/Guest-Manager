@@ -42,6 +42,7 @@ import {
   normalizeLocale,
 } from "@/lib/marketplace";
 import { CustomerHallMap } from "@/components/seating/CustomerHallMap";
+import { readSeatHold, saveSeatHold } from "@/lib/seat-hold-storage";
 import { SeatsIoChart } from "@/components/seating/SeatsIoChart";
 import { readSeatsIoPricing } from "@/lib/seatsio";
 import { readSeatsIoChartKey, readSeatsIoEventKey } from "@/lib/seatsio";
@@ -300,14 +301,25 @@ export default function PublicEventPage({
     if (!event?.id) return;
     let cancelled = false;
     setPublicSeating({ loaded: false, plan: null });
-    void fetch(`/api/events/${event.id}/seating`, { cache: "no-store" })
+    // Coming back from checkout: keep the buyer's own held seats chosen.
+    const savedHold = readSeatHold(event.id);
+    const holdQuery = savedHold ? `?hold=${encodeURIComponent(savedHold.token)}` : "";
+    void fetch(`/api/events/${event.id}/seating${holdQuery}`, { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("Seating map request failed");
         return response.json();
       })
       .then((payload) => {
-        if (!cancelled)
-          setPublicSeating({ loaded: true, plan: payload.plan ?? null });
+        if (cancelled) return;
+        setPublicSeating({ loaded: true, plan: payload.plan ?? null });
+        if (savedHold && payload.plan) {
+          // Pick the buyer's held seats again, unless they were bought meanwhile.
+          const open = new Set<string>();
+          for (const section of payload.plan.sections ?? [])
+            for (const row of section.rows ?? [])
+              for (const seat of row.seats ?? []) if (!seat.unavailable) open.add(seat.id);
+          setSelectedSeatIds(savedHold.seatIds.filter((id) => open.has(id)));
+        }
       })
       .catch(() => {
         if (!cancelled) setPublicSeating({ loaded: true, plan: null });
@@ -399,7 +411,10 @@ export default function PublicEventPage({
     );
   }
 
-  const handleCheckout = async (selection: Record<string, number>) => {
+  const handleCheckout = async (
+    selection: Record<string, number>,
+    seatItems?: Array<{ name: string; price: number }>,
+  ) => {
     const supabase = createClient();
     const { data: authData } = await supabase.auth.getUser();
     if (!authData.user) {
@@ -449,7 +464,8 @@ export default function PublicEventPage({
       const holdResponse = await fetch(`/api/events/${event.id}/seating/hold`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ seatIds: selectedSeatIds }),
+        // Reuse this buyer's hold, so going back and changing seats never blocks them.
+        body: JSON.stringify({ seatIds: selectedSeatIds, holdToken: readSeatHold(event.id)?.token }),
       });
       const hold = await holdResponse.json();
       if (!holdResponse.ok) {
@@ -457,14 +473,20 @@ export default function PublicEventPage({
         return;
       }
       seatHoldToken = hold.holdToken;
+      saveSeatHold(event.id, { token: hold.holdToken, seatIds: selectedSeatIds, expiresAt: hold.expiresAt });
     }
+    // Show each chosen seat (section, row, seat and its own price) on checkout.
+    const checkoutItems =
+      hasNativeSeatMap && seatItems?.length === selectedSeatIds.length && cartItems[0]
+        ? seatItems.map((seat) => ({ ...cartItems[0], name: seat.name, price: publicPage.isPaidEvent ? seat.price : 0, quantity: 1 }))
+        : cartItems;
 
     setCheckoutLoading(true);
     const checkoutParams = new URLSearchParams({
       company: companySlug,
       locale,
       event: eventSlug,
-      items: JSON.stringify(cartItems),
+      items: JSON.stringify(checkoutItems),
     });
     if (selectedSeatIds.length) checkoutParams.set("seats", selectedSeatIds.join(","));
     if (seatHoldToken) checkoutParams.set("hold", seatHoldToken);
@@ -1107,9 +1129,9 @@ export default function PublicEventPage({
                         time: eventTime,
                         location: venueLabel,
                       }}
-                      onContinue={() => void handleCheckout({
+                      onContinue={(seats) => void handleCheckout({
                         [tickets[0]?.id ?? "reserved-seat"]: selectedSeatIds.length,
-                      })}
+                      }, seats)}
                       continueDisabled={checkoutLoading}
                       startFullScreen={searchParams.get("openSeats") === "1"}
                       launcher
