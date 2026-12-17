@@ -79,7 +79,7 @@ function rotateLocal(px: number, pz: number, deg: number) {
 
 function seatOff(seat: any) {
   if (seat.unavailable || seat.sold_ticket_id || seat.inventory_status === "blocked") return true;
-  return (seat.seat_holds ?? []).some(
+  return (Array.isArray(seat.seat_holds) ? seat.seat_holds : seat.seat_holds ? [seat.seat_holds] : []).some(
     (hold: any) => hold.status === "pending" && new Date(hold.expires_at).getTime() > Date.now(),
   );
 }

@@ -114,7 +114,7 @@ async function nestedPlan(
               unavailable:
                 seat.inventory_status === "blocked" ||
                 Boolean(seat.sold_ticket_id) ||
-                (seat.seat_holds ?? []).some(
+                holdList(seat.seat_holds).some(
                   (hold: any) =>
                     hold.status === "pending" &&
                     new Date(hold.expires_at).getTime() > now,
@@ -123,6 +123,11 @@ async function nestedPlan(
         })),
     })),
   };
+}
+
+/** A seat's holds; a single hold comes back as one record, not a list. */
+function holdList(value: unknown): any[] {
+  return Array.isArray(value) ? value : value ? [value] : [];
 }
 
 export const seatingRouter = router({
@@ -280,7 +285,7 @@ export const seatingRouter = router({
         const hasInventory = (lockedSeats ?? []).some(
           (seat: any) =>
             seat.sold_ticket_id ||
-            (seat.seat_holds ?? []).some(
+            holdList(seat.seat_holds).some(
               (hold: any) =>
                 hold.status === "pending" &&
                 new Date(hold.expires_at).getTime() > Date.now(),

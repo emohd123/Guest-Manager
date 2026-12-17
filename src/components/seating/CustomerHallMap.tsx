@@ -624,7 +624,7 @@ export function CustomerHallMap({
                         const blocked = seat.inventory_status === "blocked";
                         const held =
                           !sold &&
-                          (seat.seat_holds ?? []).some(
+                          (Array.isArray(seat.seat_holds) ? seat.seat_holds : seat.seat_holds ? [seat.seat_holds] : []).some(
                             (hold: any) =>
                               hold.status === "pending" &&
                               new Date(hold.expires_at).getTime() > Date.now(),
