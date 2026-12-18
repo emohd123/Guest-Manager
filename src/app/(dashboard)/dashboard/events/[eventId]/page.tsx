@@ -11,6 +11,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { formatMoney } from "@/lib/marketplace";
+import { SeatBlocker } from "@/components/seating/SeatBlocker";
 
 const MODY_COLORS = ["#22c55e", "#f97316", "#3b82f6", "#ef4444", "#eab308", "#14b8a6"];
 
@@ -303,6 +304,8 @@ export default function EventOverviewPage({
       </motion.div>
         </>
       )}
+
+      {!readOnly ? <SeatBlocker eventId={eventId} eventTitle={event.title} currency="BHD" /> : null}
 
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="grid gap-6 md:grid-cols-3">
         <div className={cn(panelClass, "p-8")}>
