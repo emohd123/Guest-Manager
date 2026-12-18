@@ -4,7 +4,7 @@ export type GuestListState = "open" | "full" | "closed";
 export type PublicGuestList = {
   /** "code" = guests need the host's access code; locked = not entered yet, details hidden */
   accessMode?: "open" | "code"; locked?: boolean;
-  code: string; title: string; description: string; benefit: string; venue: string; venueInstagram?: string; venueMapUrl?: string; imageUrl: string | null;
+  code: string; title: string; description: string; benefit: string; venue: string; venueInstagram?: string; venueMapUrl?: string; /** optional "By ..." name */ byName?: string; imageUrl: string | null;
   startsAt: string | null; closesAt: string; maxPerPerson: number; state: GuestListState; audience: "mixed" | "female";
   /** null = unlimited */
   maxGuests: number | null; maxFemale?: number | null; maxMale?: number | null; spotsLeft: number | null; spotsUnlimited?: boolean; femaleLeft?: number | null; maleLeft?: number | null;
