@@ -2,11 +2,11 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
-import { getGuestListViewer, isValidPhone, listState, phoneKey } from "@/server/guest-lists";
+import { accessCodeMatches, getGuestListViewer, isValidPhone, listState, phoneKey } from "@/server/guest-lists";
 
 async function findList(code: string) {
   const admin = createSupabaseAdminClient();
-  const { data } = await admin.from("guest_lists").select("id,status,closes_at").eq("share_code", code.toLowerCase().slice(0, 16)).maybeSingle();
+  const { data } = await admin.from("guest_lists").select("id,host_id,status,closes_at,access_mode,access_code").eq("share_code", code.toLowerCase().slice(0, 16)).maybeSingle();
   return { admin, list: data };
 }
 
@@ -14,7 +14,7 @@ async function findList(code: string) {
 export async function POST(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   const viewer = await getGuestListViewer(request);
   if (!viewer) return NextResponse.json({ error: "Please sign in to join the guest list.", reason: "sign_in" }, { status: 401 });
-  const body = (await request.json().catch(() => ({}))) as { people?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { people?: unknown; accessCode?: unknown };
   const raw = Array.isArray(body.people) ? body.people.slice(0, 50) : [];
   const people: Array<{ name: string; phone: string; phone_key: string; gender: string }> = [];
   for (const item of raw as Array<{ name?: unknown; phone?: unknown; gender?: unknown }>) {
@@ -32,6 +32,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { code } = await params;
   const { admin, list } = await findList(code);
   if (!list) return NextResponse.json({ error: "This guest list was not found." }, { status: 404 });
+  if (list.access_mode === "code" && list.host_id !== viewer.userId && !viewer.isAdmin && !accessCodeMatches(list, body.accessCode)) {
+    // Someone who already added names had the code before, so they can add more.
+    const { count } = await admin.from("guest_list_entries").select("id", { count: "exact", head: true }).eq("guest_list_id", list.id).eq("added_by", viewer.userId);
+    if (!count) return NextResponse.json({ error: "This guest list needs an access code. Please enter the code from the host (update the iTicket app if you can't see the code box).", reason: "code" }, { status: 403 });
+  }
   const { data, error } = await admin.rpc("guest_list_register", { p_list: list.id, p_user: viewer.userId, p_people: people });
   if (error) return NextResponse.json({ error: "Please try again." }, { status: 500 });
   const result = data as { ok?: boolean; added?: number; error?: string; left?: number; phone?: string };

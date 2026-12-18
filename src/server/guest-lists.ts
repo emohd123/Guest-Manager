@@ -22,15 +22,17 @@ export type GuestListRow = {
   max_per_person: number;
   audience: "mixed" | "female";
   status: "open" | "closed";
+  access_mode: "open" | "code";
+  access_code: string;
   created_at: string;
   updated_at: string;
 };
 
-export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,venue_instagram,venue_map_url,image_url,starts_at,closes_at,max_guests,max_female,max_male,max_per_person,audience,status,created_at,updated_at";
+export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,venue_instagram,venue_map_url,image_url,starts_at,closes_at,max_guests,max_female,max_male,max_per_person,audience,status,access_mode,access_code,created_at,updated_at";
 
 export type GuestListViewer = { userId: string; email: string; name: string; isAdmin: boolean; canHost: boolean };
 
-export const GUEST_LIST_FIELD_KEYS = ["title", "description", "benefit", "venue", "venueInstagram", "venueMapUrl", "startsAt", "closesAt", "maxGuests", "maxFemale", "maxMale", "maxPerPerson", "audience"] as const;
+export const GUEST_LIST_FIELD_KEYS = ["title", "description", "benefit", "venue", "venueInstagram", "venueMapUrl", "startsAt", "closesAt", "maxGuests", "maxFemale", "maxMale", "maxPerPerson", "audience", "accessMode", "accessCode"] as const;
 
 /** Signed-in user from the website cookie or the app's Bearer token, plus their guest list rights. */
 export async function getGuestListViewer(request: NextRequest): Promise<GuestListViewer | null> {
@@ -52,6 +54,24 @@ export async function getGuestListViewer(request: NextRequest): Promise<GuestLis
     isAdmin,
     canHost: isAdmin || Boolean(host),
   };
+}
+
+/** Short access code like "VIP7K2" that a host can give to their customers. */
+export function newAccessCode() {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  return Array.from(randomBytes(6), (byte) => alphabet[byte % alphabet.length]).join("");
+}
+
+export function normalizeAccessCode(value: unknown) {
+  return typeof value === "string" ? value.trim().toUpperCase().replace(/\s+/g, "").slice(0, 32) : "";
+}
+
+/** True when the list is open to everyone, or the given code matches the host's code. */
+export function accessCodeMatches(row: Pick<GuestListRow, "access_mode" | "access_code">, code: unknown) {
+  if (row.access_mode !== "code") return true;
+  const given = Buffer.from(normalizeAccessCode(code));
+  const expected = Buffer.from(normalizeAccessCode(row.access_code));
+  return given.length > 0 && given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 export function newShareCode() {
@@ -118,6 +138,8 @@ export const NO_GUESTS: GuestCounts = { total: 0, female: 0, male: 0 };
 export function publicGuestList(row: GuestListRow, counts: GuestCounts) {
   const left = spotsLeft(row, counts);
   return {
+    accessMode: row.access_mode ?? "open",
+    locked: false,
     code: row.share_code,
     title: row.title,
     description: row.description,
@@ -143,8 +165,45 @@ export function publicGuestList(row: GuestListRow, counts: GuestCounts) {
   };
 }
 
+/**
+ * What visitors without the access code see: the picture, name and dates only.
+ * Number fields stay numbers so older app versions don't break.
+ */
+export function lockedGuestList(row: GuestListRow, counts: GuestCounts) {
+  const state = listState(row, counts);
+  return {
+    accessMode: "code" as const,
+    locked: true,
+    code: row.share_code,
+    title: row.title,
+    description: "",
+    benefit: "",
+    venue: "",
+    venueInstagram: "",
+    venueMapUrl: "",
+    imageUrl: row.image_url,
+    startsAt: row.starts_at,
+    closesAt: row.closes_at,
+    maxGuests: null,
+    maxFemale: null,
+    maxMale: null,
+    maxPerPerson: 1,
+    audience: row.audience ?? "mixed",
+    spotsLeft: UNLIMITED_SPOTS,
+    spotsUnlimited: true,
+    femaleLeft: null,
+    maleLeft: null,
+    state,
+  };
+}
+
+/** Public view: full details when the list is open or the code is right, otherwise the locked teaser. */
+export function visitorGuestList(row: GuestListRow, counts: GuestCounts, unlocked: boolean) {
+  return unlocked || row.access_mode !== "code" ? publicGuestList(row, counts) : lockedGuestList(row, counts);
+}
+
 export function hostGuestList(row: GuestListRow, counts: GuestCounts) {
-  return { id: row.id, ...publicGuestList(row, counts), status: row.status, guestCount: counts.total, femaleCount: counts.female, maleCount: counts.male, createdAt: row.created_at };
+  return { id: row.id, ...publicGuestList(row, counts), accessCode: row.access_code ?? "", status: row.status, guestCount: counts.total, femaleCount: counts.female, maleCount: counts.male, createdAt: row.created_at };
 }
 
 const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -160,7 +219,7 @@ export async function uploadGuestListImage(listId: string, file: File) {
   return admin.storage.from("events").getPublicUrl(path).data.publicUrl;
 }
 
-type FieldInput = { title?: unknown; description?: unknown; benefit?: unknown; venue?: unknown; venueInstagram?: unknown; venueMapUrl?: unknown; startsAt?: unknown; closesAt?: unknown; maxGuests?: unknown; maxFemale?: unknown; maxMale?: unknown; maxPerPerson?: unknown; audience?: unknown };
+type FieldInput = { title?: unknown; description?: unknown; benefit?: unknown; venue?: unknown; venueInstagram?: unknown; venueMapUrl?: unknown; startsAt?: unknown; closesAt?: unknown; maxGuests?: unknown; maxFemale?: unknown; maxMale?: unknown; maxPerPerson?: unknown; audience?: unknown; accessMode?: unknown; accessCode?: unknown };
 
 /** "@club", "club" or an instagram.com link -> https://www.instagram.com/club/ ("" clears it). */
 export function normalizeInstagram(value: string) {
@@ -249,6 +308,15 @@ export function readGuestListFields(input: FieldInput, partial = false) {
     const value = audience ?? "mixed";
     if (value !== "mixed" && value !== "female") throw new Error("Choose Mixed or Ladies only.");
     out.audience = value;
+  }
+  if (input.accessMode !== undefined || input.accessCode !== undefined || !partial) {
+    const mode = input.accessMode === "code" ? "code" : input.accessMode === undefined && partial ? undefined : "open";
+    const code = normalizeAccessCode(input.accessCode);
+    if (mode !== undefined) out.access_mode = mode;
+    if (mode === "code" || (mode === undefined && input.accessCode !== undefined)) {
+      if (!/^[A-Z0-9-]{3,20}$/.test(code)) throw new Error("The access code must be 3 to 20 letters or numbers.");
+      out.access_code = code;
+    } else if (mode === "open") out.access_code = "";
   }
   return out;
 }

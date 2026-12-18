@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { ImagePlus, Infinity as InfinityIcon, Instagram, MapPin, Navigation } from "lucide-react";
+import { Globe, ImagePlus, Infinity as InfinityIcon, Instagram, KeyRound, MapPin, Navigation, Shuffle } from "lucide-react";
 import { inputClass, primaryButton, toLocalInput, type HostGuestList, type Translate } from "./shared";
 
 /** A number of guests, or Unlimited. Sends "unlimited" when switched on. */
@@ -17,6 +17,46 @@ function LimitField({ name, label, initial, tone, tr }: { name: string; label: s
         <input type="number" min={0} max={10000} required={!unlimited} disabled={unlimited} value={unlimited ? "" : value} placeholder={unlimited ? tr("Unlimited") : ""} onChange={(event) => setValue(event.target.value)} aria-label={label} className={`${inputClass} min-w-0 flex-1 disabled:opacity-60`} />
         <button type="button" aria-pressed={unlimited} onClick={() => setUnlimited((v) => !v)} className={`inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-black transition ${unlimited ? on : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.06]"}`}><InfinityIcon className="h-4 w-4" />{tr("Unlimited")}</button>
       </div>
+    </div>
+  );
+}
+
+function randomCode() {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+}
+
+/** Open to everyone, or only people who have the host's access code. */
+function AccessField({ initial, tr }: { initial?: HostGuestList; tr: Translate }) {
+  const [mode, setMode] = useState<"open" | "code">(initial?.accessMode ?? "open");
+  const [code, setCode] = useState(initial?.accessCode || "");
+  const pick = (next: "open" | "code") => { setMode(next); if (next === "code" && !code) setCode(randomCode()); };
+  return (
+    <div>
+      <span className="mb-1.5 block text-sm font-black">{tr("Who can see the guest list")}</span>
+      <input type="hidden" name="accessMode" value={mode} />
+      <div className="grid grid-cols-2 gap-2" role="radiogroup">
+        {(["open", "code"] as const).map((option) => {
+          const Icon = option === "open" ? Globe : KeyRound;
+          return (
+            <button key={option} type="button" role="radio" aria-checked={mode === option} onClick={() => pick(option)} className={`rounded-xl border p-3 text-start transition ${mode === option ? "border-cyan-400 bg-cyan-50 dark:bg-cyan-400/15" : "border-slate-200 hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/[0.06]"}`}>
+              <span className="flex items-center gap-1.5 text-sm font-black"><Icon className="h-4 w-4" />{option === "open" ? tr("Open to everyone") : tr("Code required")}</span>
+              <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{option === "open" ? tr("Anyone can register") : tr("Only people with your code can join")}</span>
+            </button>
+          );
+        })}
+      </div>
+      {mode === "code" ? (
+        <div className="mt-3">
+          <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300" htmlFor="gl-code">{tr("Access code")}</label>
+          <div className="flex gap-2">
+            <input id="gl-code" name="accessCode" required minLength={3} maxLength={20} pattern="[A-Za-z0-9-]{3,20}" dir="ltr" value={code} onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))} className={`${inputClass} min-w-0 flex-1 font-mono text-lg font-black tracking-[0.2em] placeholder:font-sans placeholder:text-sm placeholder:font-semibold placeholder:tracking-normal`} />
+            <button type="button" onClick={() => setCode(randomCode())} className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-black text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/[0.06]"><Shuffle className="h-4 w-4" />{tr("Create code")}</button>
+          </div>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{tr("Type your own code or tap Create code. Give it to your customers. They enter it to see and join the list.")}</p>
+        </div>
+      ) : <input type="hidden" name="accessCode" value="" />}
     </div>
   );
 }
@@ -73,6 +113,7 @@ export function GuestListForm({ tr, initial, submitLabel, onSaved }: { tr: Trans
           {audience === "mixed" ? <LimitField name="maxMale" label={tr("How many men")} initial={initial ? initial.maxMale : 50} tone="cyan" tr={tr} /> : null}
         </div>
       </div>
+      <AccessField initial={initial} tr={tr} />
       <div><label className={label} htmlFor="gl-title">{tr("Event name")}</label><input id="gl-title" name="title" required maxLength={160} defaultValue={initial?.title} className={inputClass} /></div>
       <div><label className={label} htmlFor="gl-benefit">{tr("Guest list benefit")}</label><input id="gl-benefit" name="benefit" maxLength={240} defaultValue={initial?.benefit} placeholder={tr("e.g. Free entry before 11pm")} className={inputClass} /></div>
       <div><label className={label} htmlFor="gl-starts">{tr("Event date and time")}</label><input id="gl-starts" name="startsAt" type="datetime-local" defaultValue={toLocalInput(initial?.startsAt)} className={inputClass} /></div>

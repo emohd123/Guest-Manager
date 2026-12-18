@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, Clock3, Gift, Instagram, MapPin, Navigation, Users } from "lucide-react";
+import { CalendarDays, Clock3, Gift, Instagram, KeyRound, MapPin, Navigation, Users } from "lucide-react";
 
 export type PublicGuestList = {
+  /** "code" = guests need the host's access code */
+  accessMode?: "open" | "code";
+  /** true = the visitor hasn't entered the code yet, so details are hidden */
+  locked?: boolean;
   code: string;
   title: string;
   description: string;
@@ -28,7 +32,7 @@ export type PublicGuestList = {
   state: "open" | "full" | "closed";
 };
 
-export type HostGuestList = PublicGuestList & { id: string; status: "open" | "closed"; guestCount: number; femaleCount: number; maleCount: number; createdAt: string };
+export type HostGuestList = PublicGuestList & { accessCode?: string; id: string; status: "open" | "closed"; guestCount: number; femaleCount: number; maleCount: number; createdAt: string };
 
 export type Translate = ((text: string) => string) & { locale: string; href: (path: string) => string };
 
@@ -47,6 +51,10 @@ export function StateBadge({ state, tr }: { state: PublicGuestList["state"]; tr:
   }[state];
   const label = { open: tr("Open now"), full: tr("Full"), closed: tr("Closed") }[state];
   return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-black ${styles}`}>{label}</span>;
+}
+
+export function CodeBadge({ tr }: { tr: Translate }) {
+  return <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1 text-xs font-black text-white dark:bg-white/15"><KeyRound className="h-3.5 w-3.5" />{tr("Code required")}</span>;
 }
 
 export function LadiesBadge({ tr }: { tr: Translate }) {
@@ -121,7 +129,7 @@ export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestLis
         {(() => {
           const overlay = (
             <>
-              <div className="absolute start-4 top-4 flex gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</div>
+              <div className="absolute start-4 top-4 flex gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}</div>
               {list.benefit ? <div className="absolute inset-x-0 bottom-0 p-4"><span className="inline-flex max-w-full items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-bold text-white backdrop-blur"><Gift className="h-3.5 w-3.5 shrink-0 text-cyan-200" /><span className="truncate">{list.benefit}</span></span></div> : null}
             </>
           );
@@ -133,7 +141,7 @@ export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestLis
           {list.venue ? <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><MapPin className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" /><span className="truncate">{list.venue}</span></p> : null}
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-slate-500 dark:text-slate-400">
             <span className="flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5" />{tr("Closes")} {formatWhen(list.closesAt, tr.locale)}</span>
-            {list.state === "open" && spotsText(list, tr) ? <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{spotsText(list, tr)}</span> : null}
+            {list.state === "open" && !list.locked && spotsText(list, tr) ? <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{spotsText(list, tr)}</span> : null}
           </div>
         </div>
       </Link>

@@ -3,11 +3,11 @@
 import { usePublicCopy } from "@/lib/use-public-copy";
 import { FormEvent, use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, LogIn, Plus, Settings2, Trash2, Users, X } from "lucide-react";
-import { formatWhen, GenderPicker, overallLeft, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, KeyRound, LogIn, Plus, Settings2, Trash2, Users, X } from "lucide-react";
+import { CodeBadge, formatWhen, GenderPicker, overallLeft, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
 
 type Entry = { id: string; name: string; phone: string; gender: "male" | "female" | null; createdAt: string };
-type Payload = { guestList: PublicGuestList; signedIn: boolean; isHost: boolean; hostListId: string | null; myEntries: Entry[] };
+type Payload = { guestList: PublicGuestList; wrongCode?: boolean; signedIn: boolean; isHost: boolean; hostListId: string | null; myEntries: Entry[] };
 type Row = { name: string; phone: string; gender: "male" | "female" | "" };
 
 export default function GuestListPage({ params }: { params: Promise<{ code: string }> }) {
@@ -19,13 +19,42 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  // Access code for lists that need one: from ?code= in the link, or remembered in this browser tab.
+  const [accessCode, setAccessCode] = useState<string | null>(null);
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const storageKey = `guest-list-code:${code}`;
+  useEffect(() => {
+    const fromLink = new URLSearchParams(window.location.search).get("code");
+    setAccessCode(fromLink || window.sessionStorage.getItem(storageKey) || "");
+  }, [storageKey]);
 
   const load = useCallback(async () => {
-    const response = await fetch(`/api/guest-lists/public/${encodeURIComponent(code)}`, { cache: "no-store" }).catch(() => null);
+    if (accessCode === null) return;
+    const query = accessCode ? `?accessCode=${encodeURIComponent(accessCode)}` : "";
+    const response = await fetch(`/api/guest-lists/public/${encodeURIComponent(code)}${query}`, { cache: "no-store" }).catch(() => null);
     if (!response?.ok) { setNotFound(true); return; }
-    setData((await response.json()) as Payload);
-  }, [code]);
+    const payload = (await response.json()) as Payload;
+    if (accessCode && !payload.guestList.locked) window.sessionStorage.setItem(storageKey, accessCode);
+    if (payload.wrongCode) window.sessionStorage.removeItem(storageKey);
+    setData(payload);
+  }, [code, accessCode, storageKey]);
   useEffect(() => { void load(); }, [load]);
+
+  async function unlock(event: FormEvent) {
+    event.preventDefault();
+    const value = codeInput.trim().toUpperCase();
+    if (!value) { setCodeError(tr("Please enter the access code.")); return; }
+    setChecking(true); setCodeError("");
+    const response = await fetch(`/api/guest-lists/public/${encodeURIComponent(code)}?accessCode=${encodeURIComponent(value)}`, { cache: "no-store" }).catch(() => null);
+    const payload = response?.ok ? ((await response.json()) as Payload) : null;
+    setChecking(false);
+    if (!payload || payload.guestList.locked) { setCodeError(tr("That code isn't right. Please check it with the host.")); return; }
+    window.sessionStorage.setItem(storageKey, value);
+    setAccessCode(value);
+    setData(payload);
+  }
 
   const list = data?.guestList;
   const canAddMore = list ? Math.min(list.maxPerPerson - (data?.myEntries.length ?? 0), overallLeft(list) ?? Infinity) : 0;
@@ -36,7 +65,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
     const ladiesOnly = list?.audience === "female";
     const people = rows.filter((row) => row.name.trim() || row.phone.trim()).map((row) => ({ ...row, gender: ladiesOnly ? "female" : row.gender }));
     if (people.some((row) => !row.gender)) { setBusy(false); setError(tr("Please choose male or female for every person.")); return; }
-    const response = await fetch(`/api/guest-lists/public/${encodeURIComponent(code)}/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ people }) }).catch(() => null);
+    const response = await fetch(`/api/guest-lists/public/${encodeURIComponent(code)}/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ people, accessCode: accessCode || undefined }) }).catch(() => null);
     const payload = response ? await response.json().catch(() => ({})) : {};
     setBusy(false);
     if (!response?.ok) {
@@ -76,8 +105,20 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
             </div>
           ) : <div className="h-40 bg-[radial-gradient(circle_at_20%_0%,rgba(34,211,238,0.25),transparent_37%),linear-gradient(135deg,#13263b,#090c14_66%,#151222)]" />}
           <div className="p-6 sm:p-8">
-            <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}<span className="text-xs font-black uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{tr("Guest list")}</span></div>
+            <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}<span className="text-xs font-black uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{tr("Guest list")}</span></div>
             <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{list.title}</h1>
+            {list.locked ? (
+              <form onSubmit={unlock} className="mt-6 rounded-2xl border border-cyan-200 bg-cyan-50 p-5 dark:border-cyan-400/20 dark:bg-cyan-400/10">
+                <p className="flex items-center gap-2 text-lg font-black"><KeyRound className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />{tr("This guest list needs a code")}</p>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{tr("Enter the access code you got from the host to see the details and join.")}</p>
+                <div className="mt-4 flex gap-2">
+                  <input value={codeInput} onChange={(event) => setCodeInput(event.target.value.toUpperCase())} placeholder={tr("Access code")} aria-label={tr("Access code")} autoCapitalize="characters" autoComplete="off" dir="ltr" maxLength={20} className={`${inputClass} min-w-0 flex-1 font-mono text-lg font-black tracking-[0.2em] placeholder:font-sans placeholder:text-sm placeholder:font-semibold placeholder:tracking-normal`} />
+                  <button type="submit" disabled={checking} className={primaryButton}>{checking ? tr("Checking...") : tr("Unlock")}</button>
+                </div>
+                {codeError || data.wrongCode ? <p className="mt-3 text-sm font-bold text-red-700 dark:text-red-300">{codeError || tr("That code isn't right. Please check it with the host.")}</p> : null}
+              </form>
+            ) : null}
+            {list.locked ? null : <>
             {list.benefit ? <div className="mt-5 flex items-start gap-3 rounded-2xl bg-cyan-50 p-4 text-cyan-950 dark:bg-cyan-300/10 dark:text-cyan-50"><Gift className="mt-0.5 h-5 w-5 shrink-0 text-cyan-600 dark:text-cyan-300" /><div><p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300">{tr("Guest list benefit")}</p><p className="mt-1 text-lg font-black">{list.benefit}</p></div></div> : null}
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
               {list.startsAt ? <p className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{formatWhen(list.startsAt, tr.locale)}</p> : null}
@@ -86,6 +127,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
             </div>
             <div className="mt-5 text-sm"><VenueLinks list={list} tr={tr} /></div>
             {list.description ? <p className="mt-5 whitespace-pre-line text-sm leading-7 text-slate-600 dark:text-slate-300">{list.description}</p> : null}
+            </>}
             {data.isHost && data.hostListId ? <Link href={tr.href(`/private-event/guest-lists/${data.hostListId}`)} className={`${secondaryButton} mt-6`}><Settings2 className="h-4 w-4" />{tr("Manage this guest list")}</Link> : null}
           </div>
         </section>
@@ -106,7 +148,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
           </section>
         ) : null}
 
-        <section className="mt-6 rounded-3xl border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-[#11131a]">
+        {list.locked ? null : <section className="mt-6 rounded-3xl border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-[#11131a]">
           {list.state !== "open" ? (
             <p className="text-center font-bold text-slate-600 dark:text-slate-300">{list.state === "full" ? tr("Sorry, this guest list is full.") : tr("Sorry, this guest list is closed.")}</p>
           ) : !data.signedIn ? (
@@ -141,7 +183,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
               <button type="submit" disabled={busy} className={`${primaryButton} mt-5 w-full`}>{busy ? tr("Adding...") : rows.length > 1 ? `${tr("Add")} ${rows.length} ${tr("names")}` : tr("Add me to the guest list")}</button>
             </form>
           )}
-        </section>
+        </section>}
       </div>
     </main>
   );
