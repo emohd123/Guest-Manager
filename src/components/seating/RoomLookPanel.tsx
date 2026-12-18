@@ -9,12 +9,6 @@ import { DEFAULT_LOOK, lookOf, type RoomLook } from "@/lib/seating-builder";
  * saved venues, and shown to buyers in the 3D view.
  */
 
-const CHAIRS: Array<{ id: RoomLook["chair"]; title: string; detail: string }> = [
-  { id: "theatre", title: "Theatre seat", detail: "Padded, with armrests" },
-  { id: "banquet", title: "Banquet chair", detail: "Tall back, slim legs" },
-  { id: "modern", title: "Modern chair", detail: "Simple shell on legs" },
-];
-
 const FLOORS: Array<{ id: RoomLook["floor"]; title: string; color: string }> = [
   { id: "carpet", title: "Carpet", color: "#5a2430" },
   { id: "wood", title: "Wood", color: "#8a5a34" },
@@ -76,7 +70,7 @@ export function RoomLookPanel({ value, onChange }: { value?: RoomLook; onChange:
             <Paintbrush className="mr-1 inline h-4 w-4" /> 3D look of the room
           </p>
           <p className="mt-1 text-sm text-slate-600 dark:text-white/60">
-            Choose the chairs, floor, walls and lights buyers see in 3D. Changes show in the preview above.
+            Choose the floor, walls, colours and lights buyers see in 3D. Changes show in the preview above.
           </p>
         </div>
         <button
@@ -91,17 +85,10 @@ export function RoomLookPanel({ value, onChange }: { value?: RoomLook; onChange:
       <div className="mt-4 grid gap-5 lg:grid-cols-2">
         <div>
           <p className="mb-2 text-xs font-black uppercase tracking-wide text-slate-500">
-            <Armchair className="mr-1 inline h-3.5 w-3.5" /> Chairs
+            <Armchair className="mr-1 inline h-3.5 w-3.5" /> Chair colour
           </p>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {CHAIRS.map((chair) => (
-              <Choice key={chair.id} active={look.chair === chair.id} onClick={() => set({ chair: chair.id })}>
-                {chair.title}
-                <span className="block text-xs font-medium text-slate-500">{chair.detail}</span>
-              </Choice>
-            ))}
-          </div>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <p className="mb-2 text-xs font-medium text-slate-500">The type of seat is chosen for each section and table on the floor plan above.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
             <Choice active={priceColours} onClick={() => set({ chairColor: "price" })}>
               Price colours
               <span className="block text-xs font-medium text-slate-500">Each seat in its price colour</span>
