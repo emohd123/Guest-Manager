@@ -1,7 +1,31 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Globe, ImagePlus, Infinity as InfinityIcon, Instagram, KeyRound, MapPin, Navigation, RefreshCw } from "lucide-react";
+
+const VIDEO_MAX_MB = 50;
+
+/** Sends the video straight to storage with a one-time link (too big for the website's server), reporting progress. */
+function uploadVideo(listId: string, file: File, onProgress: (percent: number) => void) {
+  return (async () => {
+    const start = await fetch(`/api/guest-lists/mine/${listId}/video`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "start", type: file.type || "video/mp4", size: file.size }) });
+    const link = await start.json().catch(() => ({}));
+    if (!start.ok) throw new Error(link.error ?? "Could not upload the video.");
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", link.uploadUrl);
+      xhr.setRequestHeader("content-type", file.type || "video/mp4");
+      xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100)); };
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("The video upload failed. Please try again.")));
+      xhr.onerror = () => reject(new Error("The video upload failed. Please check your internet and try again."));
+      xhr.send(file);
+    });
+    const finish = await fetch(`/api/guest-lists/mine/${listId}/video`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "finish", path: link.path }) });
+    const done = await finish.json().catch(() => ({}));
+    if (!finish.ok) throw new Error(done.error ?? "Could not upload the video.");
+    return done.guestList as HostGuestList;
+  })();
+}
+import { Film, Globe, ImagePlus, Infinity as InfinityIcon, Instagram, KeyRound, MapPin, Navigation, RefreshCw } from "lucide-react";
 import { inputClass, primaryButton, toLocalInput, type HostGuestList, type Translate } from "./shared";
 
 /** A number of guests, or Unlimited. Sends "unlimited" when switched on. */
@@ -67,6 +91,10 @@ export function GuestListForm({ tr, initial, submitLabel, onSaved }: { tr: Trans
   const [audience, setAudience] = useState<"mixed" | "female">(initial?.audience ?? "mixed");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [video, setVideo] = useState<File | null>(null);
+  const [videoPreview, setVideoPreview] = useState<string | null>(initial?.videoUrl ?? null);
+  const [removeVideo, setRemoveVideo] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,11 +106,35 @@ export function GuestListForm({ tr, initial, submitLabel, onSaved }: { tr: Trans
     }
     const image = form.get("image");
     if (image instanceof File && image.size === 0) form.delete("image");
+    form.delete("video");
     const response = await fetch(initial ? `/api/guest-lists/mine/${initial.id}` : "/api/guest-lists/mine", { method: initial ? "PATCH" : "POST", body: form }).catch(() => null);
     const payload = response ? await response.json().catch(() => ({})) : {};
     setBusy(false);
     if (!response?.ok) { setError(tr(payload.error ?? "Please try again.")); return; }
-    onSaved(payload.guestList as HostGuestList);
+    let saved = payload.guestList as HostGuestList;
+    try {
+      if (video) {
+        setBusy(true); setProgress(0);
+        saved = await uploadVideo(saved.id, video, setProgress);
+      } else if (removeVideo && initial?.videoUrl) {
+        const removed = await fetch(`/api/guest-lists/mine/${saved.id}/video`, { method: "DELETE" });
+        const done = await removed.json().catch(() => ({}));
+        if (removed.ok) saved = done.guestList as HostGuestList;
+      }
+    } catch (cause) {
+      // The details are saved; only the video failed. Keep the host on the form to try again.
+      setBusy(false); setProgress(null);
+      setError(tr(cause instanceof Error ? cause.message : "Could not upload the video."));
+      return;
+    }
+    setBusy(false); setProgress(null);
+    onSaved(saved);
+  }
+
+  function pickVideo(file: File | undefined) {
+    if (!file) return;
+    if (file.size > VIDEO_MAX_MB * 1024 * 1024) { setError(tr("The video must be 50 MB or smaller. Try a shorter clip.")); return; }
+    setError(""); setVideo(file); setRemoveVideo(false); setVideoPreview(URL.createObjectURL(file));
   }
 
   const label = "mb-1.5 block text-sm font-black";
@@ -96,6 +148,24 @@ export function GuestListForm({ tr, initial, submitLabel, onSaved }: { tr: Trans
           <input type="file" name="image" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) setPreview(URL.createObjectURL(file)); }} />
         </label>
         {preview ? <p className={hint}>{tr("Tap the picture to change it.")}</p> : null}
+      </div>
+      <div>
+        <span className={label}>{tr("Video (optional)")}</span>
+        {videoPreview && !removeVideo ? (
+          <div className="space-y-2">
+            <video src={videoPreview} controls playsInline preload="metadata" className="max-h-80 w-full rounded-2xl bg-black" />
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-cyan-200 bg-cyan-50 px-3 text-xs font-black text-cyan-800 dark:border-cyan-400/30 dark:bg-cyan-400/10 dark:text-cyan-100"><Film className="h-3.5 w-3.5" />{tr("Change video")}<input type="file" name="video" accept="video/mp4,video/quicktime,video/webm,video/x-m4v" className="sr-only" onChange={(event) => pickVideo(event.target.files?.[0])} /></label>
+              <button type="button" onClick={() => { setVideo(null); setVideoPreview(null); setRemoveVideo(true); }} className="inline-flex h-9 items-center rounded-full border border-slate-200 px-3 text-xs font-black text-slate-600 dark:border-white/10 dark:text-slate-300">{tr("Remove video")}</button>
+            </div>
+          </div>
+        ) : (
+          <label className="flex h-24 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-sm font-bold text-slate-500 transition hover:border-cyan-400 dark:border-white/15 dark:bg-white/[0.03] dark:text-slate-400">
+            <Film className="h-6 w-6" />{tr("Tap to add a video")}
+            <input type="file" name="video" accept="video/mp4,video/quicktime,video/webm,video/x-m4v" className="sr-only" onChange={(event) => pickVideo(event.target.files?.[0])} />
+          </label>
+        )}
+        <p className={hint}>{tr("A short clip, up to 50 MB (about 30 to 60 seconds). Guests see it on the guest list page.")}</p>
       </div>
       <div>
         <span className={label}>{tr("Who can join")}</span>
@@ -115,6 +185,7 @@ export function GuestListForm({ tr, initial, submitLabel, onSaved }: { tr: Trans
       </div>
       <AccessField initial={initial} tr={tr} />
       <div><label className={label} htmlFor="gl-title">{tr("Event name")}</label><input id="gl-title" name="title" required maxLength={160} defaultValue={initial?.title} className={inputClass} /></div>
+      <div><label className={label} htmlFor="gl-by">{tr("By (optional)")}</label><input id="gl-by" name="byName" maxLength={80} defaultValue={initial?.byName} placeholder={tr("e.g. your name or the promoter's name")} className={inputClass} /><p className={hint}>{tr("Shown on the guest list card as \"By ...\". Leave empty to hide it.")}</p></div>
       <div><label className={label} htmlFor="gl-benefit">{tr("Guest list benefit")}</label><input id="gl-benefit" name="benefit" maxLength={240} defaultValue={initial?.benefit} placeholder={tr("e.g. Free entry before 11pm")} className={inputClass} /></div>
       <div><label className={label} htmlFor="gl-starts">{tr("Event date and time")}</label><input id="gl-starts" name="startsAt" type="datetime-local" defaultValue={toLocalInput(initial?.startsAt)} className={inputClass} /></div>
       <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-white/10">
@@ -129,7 +200,7 @@ export function GuestListForm({ tr, initial, submitLabel, onSaved }: { tr: Trans
         <div><label className={label} htmlFor="gl-per">{tr("Names one person can add")}</label><input id="gl-per" name="maxPerPerson" type="number" min={1} max={50} required defaultValue={initial?.maxPerPerson ?? 5} className={inputClass} /></div>
       </div>
       {error ? <p className="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700 dark:bg-red-400/10 dark:text-red-200">{error}</p> : null}
-      <button type="submit" disabled={busy} className={`${primaryButton} w-full`}>{busy ? tr("Saving...") : submitLabel}</button>
+      <button type="submit" disabled={busy} className={`${primaryButton} w-full`}>{progress !== null ? `${tr("Uploading video...")} ${progress}%` : busy ? tr("Saving...") : submitLabel}</button>
     </form>
   );
 }
