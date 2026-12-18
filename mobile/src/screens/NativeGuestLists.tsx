@@ -122,6 +122,12 @@ function Choice<T extends string>({ options, value, onChange }: { options: Array
   </View>;
 }
 
+/** "By <name>" line for the optional promoter / host name. */
+function ByLine({ name, locale, tr, color = "#0891B2", textColor, size = 13 }: { name: string; locale: AppLocale; tr: Tr; color?: string; textColor?: string; size?: number }) {
+  const s = useNativeStyles();
+  return <View style={[s.row, { gap: 6 }]}><Feather name="user" size={size} color={color} /><Text numberOfLines={1} style={[s.muted, { flexShrink: 1, fontSize: size }, textColor ? { color: textColor } : null, direction(locale)]}>{tr("By", "بواسطة")} <Text style={{ fontWeight: "900" }}>{name}</Text></Text></View>;
+}
+
 function ListCard({ list, locale, tr, onPress, footer }: { list: PublicGuestList; locale: AppLocale; tr: Tr; onPress: () => void; footer?: string }) {
   const s = useNativeStyles();
   return <Pressable accessibilityRole="button" onPress={onPress} style={[s.card, { padding: 0, overflow: "hidden", borderRadius: 24 }]}>
@@ -135,6 +141,7 @@ function ListCard({ list, locale, tr, onPress, footer }: { list: PublicGuestList
       <Text style={[s.heading, direction(locale)]}>{list.title}</Text>
       {list.venue ? <View style={s.row}><Feather name="map-pin" size={14} color="#0891B2" /><Text style={s.muted}>{list.venue}</Text></View> : null}
       <Text style={[s.muted, direction(locale)]}>{tr("Closes", "تُغلق")} {when(list.closesAt, locale)}{list.state === "open" && !list.locked && spotsText(list, tr) ? ` · ${spotsText(list, tr)}` : ""}</Text>
+      {list.byName ? <ByLine name={list.byName} locale={locale} tr={tr} /> : null}
       {footer ? <Text style={[{ fontWeight: "900", color: "#0891B2" }, direction(locale)]}>{footer}</Text> : null}
     </View>
   </Pressable>;
@@ -293,6 +300,7 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
     <View style={{ gap: 10 }}>
       <Text style={[{ color: L.label, fontSize: 11, fontWeight: "900", letterSpacing: 3 }, direction(locale)]}>{tr("EXCLUSIVE GUEST LIST", "قائمة ضيوف حصرية")}</Text>
       <Text style={[{ color: L.text, fontSize: 34, lineHeight: 42, fontWeight: "900", letterSpacing: -0.5 }, direction(locale)]}>{list.title}</Text>
+      {list.byName ? <ByLine name={list.byName} locale={locale} tr={tr} color={L.accent} textColor={L.muted} size={14} /> : null}
       <LinearGradient colors={[L.gold, "rgba(8,145,178,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 2, width: 90, borderRadius: 2 }} />
     </View>
     {list.locked ? <View style={{ backgroundColor: L.card, borderRadius: 26, borderWidth: 1, borderColor: L.goldSoft, padding: 20, gap: 12 }}>
@@ -507,6 +515,7 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
   const [closesAt, setClosesAt] = useState<Date | null>(initial?.closesAt ? new Date(initial.closesAt) : null);
   const [venueInstagram, setVenueInstagram] = useState(initial?.venueInstagram ? initial.venueInstagram.replace(/^https:\/\/www\.instagram\.com\/([^/]+)\/?$/, "@$1") : "");
   const [venueMapUrl, setVenueMapUrl] = useState(initial?.venueMapUrl ?? "");
+  const [byName, setByName] = useState(initial?.byName ?? "");
   const [maxFemale, setMaxFemale] = useState(String(initial?.maxFemale ?? 50));
   const [femaleUnlimited, setFemaleUnlimited] = useState(initial ? initial.maxFemale === null || initial.maxFemale === undefined : false);
   const [maxMale, setMaxMale] = useState(String(initial?.maxMale ?? 50));
@@ -529,7 +538,7 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
     setBusy(true); setError("");
     try {
       const form = new FormData();
-      form.append("title", title.trim()); form.append("benefit", benefit.trim()); form.append("venue", venue.trim()); form.append("venueInstagram", venueInstagram.trim()); form.append("venueMapUrl", venueMapUrl.trim()); form.append("description", description.trim());
+      form.append("title", title.trim()); form.append("benefit", benefit.trim()); form.append("venue", venue.trim()); form.append("venueInstagram", venueInstagram.trim()); form.append("venueMapUrl", venueMapUrl.trim()); form.append("byName", byName.trim()); form.append("description", description.trim());
       form.append("startsAt", startsAt ? startsAt.toISOString() : ""); form.append("closesAt", closesAt.toISOString());
       form.append("maxFemale", femaleUnlimited ? "unlimited" : maxFemale.trim());
       if (audience === "mixed") form.append("maxMale", maleUnlimited ? "unlimited" : maxMale.trim());
@@ -565,6 +574,8 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
       <Text style={[s.muted, direction(locale)]}>{tr("Type your own code or tap Create code. Give it to your customers. They enter it to see and join the list.", "اكتب رمزك أو اضغط إنشاء رمز. أعطه لعملائك ليدخلوه ويروا القائمة وينضموا إليها.")}</Text>
     </View> : null}
     <NativeField label={tr("Event name", "اسم الفعالية")} locale={locale} value={title} onChangeText={setTitle} maxLength={160} />
+    <NativeField label={tr("By (optional)", "بواسطة (اختياري)")} locale={locale} value={byName} onChangeText={setByName} placeholder={tr("e.g. your name or the promoter's name", "مثلاً اسمك أو اسم المنظّم")} maxLength={80} />
+    <Text style={[s.muted, direction(locale), { marginTop: -6 }]}>{tr("Shown on the guest list card as \"By ...\". Leave empty to hide it.", "يظهر على بطاقة قائمة الضيوف بعبارة \"بواسطة ...\". اتركه فارغاً لإخفائه.")}</Text>
     <NativeField label={tr("Guest list benefit", "ميزة قائمة الضيوف")} locale={locale} value={benefit} onChangeText={setBenefit} placeholder={tr("e.g. Free entry before 11pm", "مثال: دخول مجاني قبل الساعة 11 مساءً")} maxLength={240} />
     <Text style={[s.body, direction(locale)]}>{tr("Event date and time", "تاريخ ووقت الفعالية")}</Text>
     <DateTimeChips value={startsAt} onChange={setStartsAt} locale={locale} tr={tr} optional />
