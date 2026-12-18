@@ -1,0 +1,2 @@
+3D furniture, floor texture and lighting map from Poly Haven (https://polyhaven.com), licensed CC0.
+dining_chair_02, ArmChair_01, bar_chair_round_01, round_wooden_table_01, herringbone_parquet, events_hall_interior.

@@ -9,6 +9,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { Eye, Map as MapIcon, RotateCw } from "lucide-react";
 import { tableBody, type GlyphShape } from "@/components/seating/TableGlyph";
 import { lookOf, type RoomLook } from "@/lib/seating-builder";
+import { loadFurniture, loadHallLight, loadParquet, type FurnitureKind } from "@/components/seating/real-furniture";
 
 /**
  * A 3D walk-through of a seating map. It reads the same sections and labels
@@ -60,6 +61,8 @@ type ChairRecord = {
   yaw: number;
   /** A bar stool at a high table instead of a chair. */
   stool?: boolean;
+  /** Which real furniture model stands here (booth seats keep the sofa). */
+  kind: "chair" | "theatre" | "stool" | "booth";
   /** Where to look from this seat when there is no stage: the table centre. */
   focus: THREE.Vector3;
 };
@@ -72,6 +75,8 @@ type TableRecord = {
   seatIds: string[];
   skirt: THREE.Mesh;
   top: THREE.Mesh;
+  /** High round tables become a real wooden bar table. */
+  bar?: { group: THREE.Group; x: number; z: number; size: number; height: number };
 };
 
 const toWorld = (xPct: number, yPct: number) => ({
@@ -621,6 +626,7 @@ export default function HallView3D({
       return thing;
     };
 
+    const skirtColor = (color: string) => new THREE.Color(look.clothColor).lerp(new THREE.Color(color), 0.28);
     // Ground around the room and the room floor itself.
     const ground = new THREE.Mesh(
       keep(new THREE.PlaneGeometry(W * 5, H * 6)),
@@ -925,7 +931,8 @@ export default function HallView3D({
         group.position.set(cx, 0, cz);
         group.rotation.y = -(rotation * Math.PI) / 180;
         scene.add(group);
-        const skirtMaterial = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.55 }));
+        // Linen skirt in the cloth colour with a hint of the price colour, like a real dressed table.
+        const skirtMaterial = keep(new THREE.MeshStandardMaterial({ color: skirtColor(color), roughness: 0.9 }));
         let skirt: THREE.Mesh;
         let top: THREE.Mesh;
         if (info.shape === "round") {
@@ -999,6 +1006,7 @@ export default function HallView3D({
             yaw,
             focus: focus.clone(),
             stool: Boolean(info.high),
+            kind: info.high ? "stool" : info.shape === "booth" ? "booth" : "chair",
           });
         }
         tableRecords.push({
@@ -1009,6 +1017,7 @@ export default function HallView3D({
           seatIds: seatsHere.map(({ seat }) => seat.id),
           skirt,
           top,
+          ...(info.high && info.shape === "round" ? { bar: { group, x: bcx, z: bcz, size: Math.min(bw, bd), height: tableHeight } } : {}),
         });
       } else {
         const boxW = ((section.width ?? 30) / 100) * W;
@@ -1068,6 +1077,7 @@ export default function HallView3D({
             scale: chairSize,
             yaw: -(rotation * Math.PI) / 180,
             focus,
+            kind: "theatre",
           });
         }
       }
@@ -1128,6 +1138,12 @@ export default function HallView3D({
     halo.renderOrder = 5;
     scene.add(halo);
 
+    // Real furniture replaces the simple shapes once it has loaded.
+    const realMeshes: THREE.InstancedMesh[] = [];
+    const realColor = new THREE.Color();
+    const white = new THREE.Color("#ffffff");
+    let alive = true;
+
     let hovered: { sectionId: string; seatId: string | null } | null = null;
     const tmpColor = new THREE.Color();
     const paint = () => {
@@ -1144,6 +1160,9 @@ export default function HallView3D({
         else tmpColor.set(fabric(chair.color));
         chairMesh.setColorAt(index, tmpColor);
         stoolSeatMesh.setColorAt(index, tmpColor);
+        // Real chairs keep their leather and wood; the price colour tints them.
+        realColor.copy(white).lerp(tmpColor, 0.7);
+        for (const mesh of realMeshes) mesh.setColorAt(index, realColor);
         if (picked.has(chair.seatId)) {
           dummy.position.set(chair.x, 0.02, chair.z);
           dummy.rotation.set(-Math.PI / 2, 0, 0);
@@ -1157,11 +1176,12 @@ export default function HallView3D({
       halo.instanceMatrix.needsUpdate = true;
       if (chairMesh.instanceColor) chairMesh.instanceColor.needsUpdate = true;
       if (stoolSeatMesh.instanceColor) stoolSeatMesh.instanceColor.needsUpdate = true;
+      for (const mesh of realMeshes) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       for (const table of tableRecords) {
         const material = table.skirt.material as THREE.MeshStandardMaterial;
         const all = table.seatIds.length > 0 && table.seatIds.every((id) => picked.has(id));
         const isHover = hovered?.sectionId === table.sectionId && table.whole && !table.off;
-        material.color.set(table.off ? "#475569" : table.color);
+        material.color.set(table.off ? "#475569" : skirtColor(table.color));
         if (isHover) material.color.lerp(new THREE.Color("#ffffff"), 0.3);
         material.emissive.set(all && table.whole ? "#0891b2" : "#000000");
         material.emissiveIntensity = all && table.whole ? 0.9 : 0;
@@ -1292,9 +1312,9 @@ export default function HallView3D({
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects([chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh, ...tableMeshes], false);
+      const hits = raycaster.intersectObjects([chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh, ...realMeshes, ...tableMeshes], false);
       for (const hit of hits) {
-        if ((hit.object === chairMesh || hit.object === frameMesh || hit.object === stoolSeatMesh || hit.object === stoolFrameMesh) && hit.instanceId !== undefined) {
+        if ((hit.object === chairMesh || hit.object === frameMesh || hit.object === stoolSeatMesh || hit.object === stoolFrameMesh || realMeshes.includes(hit.object as THREE.InstancedMesh)) && hit.instanceId !== undefined) {
           const chair = chairs[hit.instanceId];
           if (!chair) continue;
           return { sectionId: chair.sectionId, seatId: chair.seatId, off: chair.off };
@@ -1361,6 +1381,75 @@ export default function HallView3D({
     };
     resize();
     flyTo(overviewPos(), overviewTarget.clone(), 1900);
+    // Swap in the real furniture, floor and hall lighting when they arrive.
+    const REAL: Partial<Record<FurnitureKind, { scale: number; yaw: number }>> = {
+      chair: { scale: 1.98, yaw: Math.PI },
+      theatre: { scale: 1.18, yaw: Math.PI },
+      stool: { scale: 2.5, yaw: Math.PI },
+    };
+    void Promise.all([loadFurniture(), loadHallLight(), look.floor === "wood" ? loadParquet() : Promise.resolve(null)]).then(([pieces, hall, wood]) => {
+      if (!alive) return;
+      if (hall) {
+        scene.environment = hall;
+        scene.environmentIntensity = 0.6;
+      }
+      if (wood) {
+        const repeat = (texture: THREE.Texture) => {
+          const copy = keep(texture.clone());
+          copy.repeat.set(W / 2.4, H / 2.4);
+          copy.needsUpdate = true;
+          return copy;
+        };
+        floorMaterial.map = repeat(wood.map);
+        floorMaterial.normalMap = repeat(wood.normalMap);
+        floorMaterial.roughnessMap = repeat(wood.roughnessMap);
+        floorMaterial.roughness = 1;
+        floorMaterial.color.set(look.floorColor).lerp(white, 0.8);
+        floorMaterial.envMapIntensity = 0.35;
+        floorMaterial.needsUpdate = true;
+      }
+      const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+      for (const kind of ["chair", "theatre", "stool"] as const) {
+        const piece = pieces[kind];
+        const fit = REAL[kind];
+        if (!piece || !fit || !chairs.some((chair) => chair.kind === kind)) continue;
+        const mesh = new THREE.InstancedMesh(piece.geometry, piece.material, chairs.length);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        chairs.forEach((chair, index) => {
+          if (chair.kind !== kind) {
+            mesh.setMatrixAt(index, hidden);
+            return;
+          }
+          dummy.position.set(chair.x, chair.y, chair.z);
+          dummy.rotation.set(0, chair.yaw + fit.yaw, 0);
+          dummy.scale.setScalar(chair.scale * fit.scale);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(index, dummy.matrix);
+          for (const simple of [chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh]) simple.setMatrixAt(index, hidden);
+          mesh.setColorAt(index, white);
+        });
+        for (const simple of [chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh]) simple.instanceMatrix.needsUpdate = true;
+        realMeshes.push(mesh);
+        scene.add(mesh);
+      }
+      const barTable = pieces.table;
+      if (barTable) {
+        for (const table of tableRecords) {
+          if (!table.bar) continue;
+          const mesh = new THREE.Mesh(barTable.geometry, barTable.material);
+          mesh.scale.set(table.bar.size / 1.4, table.bar.height, table.bar.size / 1.4);
+          mesh.position.set(table.bar.x, 0, table.bar.z);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          table.bar.group.add(mesh);
+          table.skirt.visible = false;
+          table.top.visible = false;
+        }
+      }
+      paint();
+    });
+
     const observer = new ResizeObserver(resize);
     observer.observe(mount);
 
@@ -1396,6 +1485,8 @@ export default function HallView3D({
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       controls.dispose();
+      alive = false;
+      for (const mesh of realMeshes) mesh.dispose();
       chairMesh.dispose();
       frameMesh.dispose();
       stoolSeatMesh.dispose();
