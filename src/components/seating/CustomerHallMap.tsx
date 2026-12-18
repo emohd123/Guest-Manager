@@ -907,8 +907,8 @@ export function MapLabel({ label }: { label: any }) {
   }
   return (
     <div
-      className="pointer-events-none absolute z-30 flex items-center justify-center overflow-hidden rounded-md border-2 border-white/40 px-1 text-center font-black uppercase tracking-widest text-white shadow-sm"
-      style={{ ...base, backgroundColor: color }}
+      className="pointer-events-none absolute z-30 flex items-center justify-center overflow-hidden rounded-md border-2 border-white/40 px-1 text-center font-black uppercase tracking-widest shadow-sm"
+      style={{ ...base, backgroundColor: color, color: "#fff" }}
     >
       <span style={textStyle}>{label.text}</span>
     </div>

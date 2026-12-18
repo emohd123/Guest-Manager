@@ -369,7 +369,8 @@ html:not(.dark) .hover\:text-white\/30:hover {
   color: var(--foreground) !important;
 }
 
-html:not(.dark) .dashboard-theme-scope .text-white:not([class*="bg-primary"]):not([class*="bg-[#635BFF]"]) {
+/* Solid dark or strong-colour buttons keep white text in light mode. */
+html:not(.dark) .dashboard-theme-scope .text-white:not([class*="bg-primary"]):not([class*="bg-[#635BFF]"]):not([class~="bg-slate-900"]):not([class~="bg-slate-800"]):not([class~="bg-slate-900/80"]):not([class~="bg-rose-600"]):not([class~="bg-red-600"]):not([class~="bg-blue-600"]):not([class~="bg-cyan-600"]):not([class~="bg-emerald-600"]) {
   color: var(--foreground) !important;
 }
 

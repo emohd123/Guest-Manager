@@ -733,7 +733,7 @@ export function LayoutEditor({
       const dot = `min(${(78 / item.seatsPerRow).toFixed(2)}cqw, ${(70 / item.rows).toFixed(2)}cqh)`;
       content = (
         <>
-          <div className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-slate-900/80 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">
+          <div className="pointer-events-none absolute right-full top-1/2 mr-0.5 -translate-y-1/2 whitespace-nowrap rounded bg-white/90 px-0.5 py-1 text-[8px] font-black uppercase leading-none text-slate-700 shadow-sm ring-1 ring-slate-300 [writing-mode:vertical-rl] rotate-180 dark:bg-slate-800/90 dark:text-white/80 dark:ring-white/15">
             {item.name}
           </div>
           {Array.from({ length: item.rows }, (_, r) =>
