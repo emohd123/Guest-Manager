@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, Clock3, Gift, Instagram, KeyRound, MapPin, Navigation, UserRound, Users } from "lucide-react";
+import { CalendarDays, Clock3, Gift, Instagram, KeyRound, MapPin, Navigation, Play, UserRound, Users } from "lucide-react";
 
 export type PublicGuestList = {
   /** "code" = guests need the host's access code */
@@ -18,6 +18,8 @@ export type PublicGuestList = {
   /** optional "By ..." name (promoter or host), "" = not shown */
   byName?: string;
   imageUrl: string | null;
+  /** optional video (hidden while the list is locked) */
+  videoUrl?: string | null;
   startsAt: string | null;
   closesAt: string;
   /** null = unlimited */
@@ -129,6 +131,15 @@ export function ByLine({ name, tr, className = "" }: { name: string; tr: Transla
   return <p className={`flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 ${className}`}><UserRound className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300" /><span className="truncate">{tr("By")} <span className="font-black text-slate-800 dark:text-slate-100">{name}</span></span></p>;
 }
 
+export function VideoBadge({ tr }: { tr: Translate }) {
+  return <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-xs font-black text-white backdrop-blur"><Play className="h-3 w-3 fill-current" />{tr("Video")}</span>;
+}
+
+/** The host's video, played inline with the picture as its cover. */
+export function GuestListVideo({ src, poster, className = "" }: { src: string; poster?: string | null; className?: string }) {
+  return <video src={src} poster={poster ?? undefined} controls playsInline preload="metadata" className={`block max-h-[75vh] w-full rounded-2xl bg-black ${className}`} />;
+}
+
 export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestList; href: string; tr: Translate; footer?: React.ReactNode }) {
   return (
     <article className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-200/60 transition hover:-translate-y-1 hover:shadow-xl dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/20">
@@ -136,7 +147,7 @@ export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestLis
         {(() => {
           const overlay = (
             <>
-              <div className="absolute start-4 top-4 flex gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}</div>
+              <div className="absolute start-4 top-4 flex gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}{list.videoUrl ? <VideoBadge tr={tr} /> : null}</div>
               {list.benefit ? <div className="absolute inset-x-0 bottom-0 p-4"><span className="inline-flex max-w-full items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-bold text-white backdrop-blur"><Gift className="h-3.5 w-3.5 shrink-0 text-cyan-200" /><span className="truncate">{list.benefit}</span></span></div> : null}
             </>
           );

@@ -15,6 +15,7 @@ export type GuestListRow = {
   venue_map_url: string;
   by_name: string;
   image_url: string | null;
+  video_url: string | null;
   starts_at: string | null;
   closes_at: string;
   max_guests: number | null;
@@ -29,7 +30,7 @@ export type GuestListRow = {
   updated_at: string;
 };
 
-export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,venue_instagram,venue_map_url,by_name,image_url,starts_at,closes_at,max_guests,max_female,max_male,max_per_person,audience,status,access_mode,access_code,created_at,updated_at";
+export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,venue_instagram,venue_map_url,by_name,image_url,video_url,starts_at,closes_at,max_guests,max_female,max_male,max_per_person,audience,status,access_mode,access_code,created_at,updated_at";
 
 export type GuestListViewer = { userId: string; email: string; name: string; isAdmin: boolean; canHost: boolean };
 
@@ -150,6 +151,7 @@ export function publicGuestList(row: GuestListRow, counts: GuestCounts) {
     venueMapUrl: row.venue_map_url ?? "",
     byName: row.by_name ?? "",
     imageUrl: row.image_url,
+    videoUrl: row.video_url ?? null,
     startsAt: row.starts_at,
     closesAt: row.closes_at,
     maxGuests: row.max_guests,
@@ -186,6 +188,8 @@ export function lockedGuestList(row: GuestListRow, counts: GuestCounts) {
     // Shown on the card even when locked, like the name and dates.
     byName: row.by_name ?? "",
     imageUrl: row.image_url,
+    // The video is part of the details, so it stays hidden until the code is entered.
+    videoUrl: null,
     startsAt: row.starts_at,
     closesAt: row.closes_at,
     maxGuests: null,
@@ -208,6 +212,24 @@ export function visitorGuestList(row: GuestListRow, counts: GuestCounts, unlocke
 
 export function hostGuestList(row: GuestListRow, counts: GuestCounts) {
   return { id: row.id, ...publicGuestList(row, counts), accessCode: row.access_code ?? "", status: row.status, guestCount: counts.total, femaleCount: counts.female, maleCount: counts.male, createdAt: row.created_at };
+}
+
+export const VIDEO_TYPES: Record<string, string> = { "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/x-m4v": "m4v" };
+/** Supabase's free plan allows files up to 50 MB. */
+export const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
+
+/** Storage path for a new guest list video. Videos go straight from the phone or browser to storage (too big for the API). */
+export function newGuestListVideoPath(listId: string, type: string, size: number) {
+  const ext = VIDEO_TYPES[type.toLowerCase()];
+  if (!ext) throw new Error("The video must be an MP4, MOV or WEBM file.");
+  if (!Number.isFinite(size) || size <= 0) throw new Error("The video file is empty.");
+  if (size > VIDEO_MAX_BYTES) throw new Error("The video must be 50 MB or smaller. Try a shorter clip.");
+  return `guest-lists/${listId}/video-${randomUUID()}.${ext}`;
+}
+
+/** True when the path is a video this list's upload link created. */
+export function isGuestListVideoPath(listId: string, path: string) {
+  return new RegExp(`^guest-lists/${listId}/video-[0-9a-f-]{36}\\.(mp4|mov|webm|m4v)$`, "i").test(path);
 }
 
 const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };

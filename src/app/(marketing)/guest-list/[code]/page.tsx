@@ -4,7 +4,7 @@ import { usePublicCopy } from "@/lib/use-public-copy";
 import { FormEvent, use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, KeyRound, LogIn, Unlock, Plus, Settings2, Trash2, Users, X } from "lucide-react";
-import { ByLine, CodeBadge, formatWhen, GenderPicker, overallLeft, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
+import { ByLine, CodeBadge, GuestListVideo, formatWhen, GenderPicker, overallLeft, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
 
 type Entry = { id: string; name: string; phone: string; gender: "male" | "female" | null; createdAt: string };
 type Payload = { guestList: PublicGuestList; wrongCode?: boolean; signedIn: boolean; isHost: boolean; hostListId: string | null; myEntries: Entry[] };
@@ -121,6 +121,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
             ) : null}
             {list.locked ? null : <>
             {list.benefit ? <div className="mt-5 flex items-start gap-3 rounded-2xl bg-cyan-50 p-4 text-cyan-950 dark:bg-cyan-300/10 dark:text-cyan-50"><Gift className="mt-0.5 h-5 w-5 shrink-0 text-cyan-600 dark:text-cyan-300" /><div><p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300">{tr("Guest list benefit")}</p><p className="mt-1 text-lg font-black">{list.benefit}</p></div></div> : null}
+            {list.videoUrl ? <GuestListVideo src={list.videoUrl} poster={list.imageUrl} className="mt-5" /> : null}
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
               {list.startsAt ? <p className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{formatWhen(list.startsAt, tr.locale)}</p> : null}
               <p className="flex items-center gap-2"><Clock3 className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />{tr("List closes")} {formatWhen(list.closesAt, tr.locale)}</p>
