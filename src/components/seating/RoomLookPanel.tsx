@@ -24,7 +24,11 @@ const FLOORS: Array<{ id: RoomLook["floor"]; title: string; color: string }> = [
 
 const LIGHTS: Array<{ id: RoomLook["lights"]; title: string }> = [
   { id: "warm", title: "Warm" },
-  { id: "cool", title: "Cool" },
+  { id: "cool", title: "Cool daylight" },
+  { id: "restaurant", title: "Restaurant" },
+  { id: "bar", title: "Bar / lounge" },
+  { id: "show", title: "Show / concert" },
+  { id: "club", title: "DJ / club" },
   { id: "party", title: "Party colours" },
 ];
 

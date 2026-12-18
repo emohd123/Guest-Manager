@@ -60,7 +60,7 @@ const mapLabelInput = z.object({
   width: z.number().min(1).max(100),
   height: z.number().min(1).max(100).optional(),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
-  kind: z.enum(["stage", "bar", "entrance", "wall", "area", "text"]).optional(),
+  kind: z.enum(["stage", "bar", "dj", "entrance", "wall", "area", "text"]).optional(),
   rotation: z.number().min(-360).max(360).optional(),
   floor: z.string().max(40).optional(),
 });
@@ -344,6 +344,8 @@ export const seatingRouter = router({
         rises: z
           .record(z.string().max(120), z.object({ rise: z.number().min(0).max(80), base: z.number().min(0).max(2000), heights: z.array(z.number().min(0).max(6000)).max(40).optional() }))
           .optional(),
+        // Seat style per section in 3D (theatre seat, VIP armchair, ...).
+        seatStyles: z.record(z.string().max(120), z.enum(["theatre", "vip", "chair", "simple"])).optional(),
         // Free layouts: keep positions exactly, split by floor, photo per floor.
         layout: z
           .object({
@@ -405,6 +407,7 @@ export const seatingRouter = router({
               ...(input.builder ? { builder: input.builder } : {}),
               ...(input.layout ?? {}),
               ...(input.rises && Object.keys(input.rises).length ? { sectionRise: input.rises } : {}),
+              ...(input.seatStyles && Object.keys(input.seatStyles).length ? { seatStyle: input.seatStyles } : {}),
             },
             updated_at: new Date().toISOString(),
           },

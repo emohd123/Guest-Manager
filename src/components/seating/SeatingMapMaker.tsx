@@ -254,6 +254,7 @@ export function SeatingMapMaker({ eventId }: { eventId: string }) {
         tables: built.tables,
         layout: built.layout,
         rises: built.rises,
+        seatStyles: built.seatStyles,
         builder: form as unknown as Record<string, unknown>,
       });
       await utils.seating.get.invalidate({ eventId });

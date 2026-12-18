@@ -8,7 +8,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Eye, Map as MapIcon, RotateCw } from "lucide-react";
 import { tableBody, type GlyphShape } from "@/components/seating/TableGlyph";
-import { lookOf, type RoomLook } from "@/lib/seating-builder";
+import { lookOf, type RoomLook, type SeatStyle } from "@/lib/seating-builder";
 import { loadFurniture, loadHallLight, loadParquet, type FurnitureKind } from "@/components/seating/real-furniture";
 
 /**
@@ -36,6 +36,8 @@ export type HallView3DProps = {
   onUnsupported?: () => void;
   /** Rows that go up like stairs: section name -> cm per row and start height (cm). */
   rises?: Record<string, { rise: number; base: number; heights?: number[] }> | null;
+  /** Section name -> seat style picked in the designer. */
+  seatStyles?: Record<string, SeatStyle> | null;
   /** Chairs, floor, walls and lights chosen by the organizer. */
   look?: Partial<RoomLook> | null;
 };
@@ -62,7 +64,7 @@ type ChairRecord = {
   /** A bar stool at a high table instead of a chair. */
   stool?: boolean;
   /** Which real furniture model stands here (booth seats keep the sofa). */
-  kind: "chair" | "theatre" | "stool" | "booth";
+  kind: SeatStyle | "stool" | "booth";
   /** Where to look from this seat when there is no stage: the table centre. */
   focus: THREE.Vector3;
 };
@@ -152,15 +154,13 @@ function chairFabricGeometry(style: RoomLook["chair"]) {
     back.translate(0, 1.32, 0.42);
     return mergeParts([shell, back]);
   }
-  const seat = new RoundedBoxGeometry(0.8, 0.2, 0.78, 3, 0.09);
-  seat.translate(0, 0.98, -0.04);
-  const back = new RoundedBoxGeometry(0.8, 0.98, 0.2, 3, 0.09);
-  back.rotateX(0.12);
-  back.translate(0, 1.55, 0.36);
-  const headroll = new RoundedBoxGeometry(0.76, 0.16, 0.24, 3, 0.08);
-  headroll.rotateX(0.12);
-  headroll.translate(0, 2.0, 0.42);
-  return mergeParts([seat, back, headroll]);
+  // Auditorium seat: thick padded cushion and a tall, rounded padded back.
+  const seat = new RoundedBoxGeometry(0.82, 0.22, 0.8, 4, 0.1);
+  seat.translate(0, 0.94, -0.05);
+  const back = new RoundedBoxGeometry(0.84, 1.22, 0.22, 5, 0.11);
+  back.rotateX(0.14);
+  back.translate(0, 1.62, 0.38);
+  return mergeParts([seat, back]);
 }
 
 function chairFrameGeometry(style: RoomLook["chair"]) {
@@ -185,12 +185,13 @@ function chairFrameGeometry(style: RoomLook["chair"]) {
     return mergeParts(parts);
   }
   for (const side of [-1, 1]) {
-    const panel = new RoundedBoxGeometry(0.08, 1.05, 0.86, 2, 0.03);
-    panel.translate(side * 0.45, 0.62, 0.02);
-    const arm = new RoundedBoxGeometry(0.13, 0.07, 0.9, 2, 0.03);
-    arm.translate(side * 0.45, 1.2, 0.0);
-    const foot = new THREE.BoxGeometry(0.12, 0.04, 0.7);
-    foot.translate(side * 0.45, 0.02, 0.05);
+    // Slim side standards with a padded armrest, tucked under the seat back.
+    const panel = new RoundedBoxGeometry(0.06, 0.9, 0.62, 2, 0.025);
+    panel.translate(side * 0.46, 0.5, 0.0);
+    const arm = new RoundedBoxGeometry(0.1, 0.06, 0.7, 2, 0.03);
+    arm.translate(side * 0.46, 1.1, -0.03);
+    const foot = new THREE.BoxGeometry(0.1, 0.04, 0.55);
+    foot.translate(side * 0.46, 0.02, 0.02);
     parts.push(panel, arm, foot);
   }
   const under = new THREE.BoxGeometry(0.8, 0.1, 0.7);
@@ -219,6 +220,329 @@ function stoolFrameGeometry() {
   const post = new THREE.CylinderGeometry(0.03, 0.03, 0.34, 8);
   post.translate(0, 1.85, 0.36);
   return mergeParts([pole, base, foot, post]);
+}
+
+/**
+ * A real-looking cocktail bar: glossy black counter with a warm glow along
+ * the foot, a back bar of lit shelves with bottles and glasses, a black steel
+ * frame overhead with hanging Edison bulbs, and bar stools in front.
+ * The guests' side is +z (the bottom edge of the drawing).
+ */
+function buildBar(lw: number, ld: number, text: string, keep: <T extends { dispose: () => void }>(item: T) => T) {
+  const bar = new THREE.Group();
+  const len = Math.max(1.6, lw);
+  const counterD = 0.62;
+  const counterH = 1.1;
+  const counterZ = ld / 2 - counterD / 2;
+  const backZ = Math.min(-ld / 2 + 0.22, counterZ - 1.15);
+  const black = keep(new THREE.MeshStandardMaterial({ color: "#121014", roughness: 0.18, metalness: 0.35 }));
+  const wood = keep(new THREE.MeshStandardMaterial({ map: keep(woodTexture([Math.max(1, len / 2), 1])), color: "#6b4a2b", roughness: 0.55 }));
+  const steel = keep(new THREE.MeshStandardMaterial({ color: "#1c1c1f", roughness: 0.4, metalness: 0.8 }));
+  const glow = keep(new THREE.MeshStandardMaterial({ color: "#ffb347", emissive: "#ffa53a", emissiveIntensity: 2.2 }));
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, shadow = true) => {
+    const mesh = new THREE.Mesh(keep(geo), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    bar.add(mesh);
+    return mesh;
+  };
+  // Counter: dark front panel, glossy black top, warm light strip at the foot.
+  add(new RoundedBoxGeometry(len, counterH - 0.06, counterD, 2, 0.03), wood, 0, (counterH - 0.06) / 2, counterZ);
+  add(new THREE.BoxGeometry(len - 0.1, counterH - 0.3, 0.02), steel, 0, (counterH - 0.06) / 2 + 0.05, counterZ + counterD / 2 + 0.005);
+  add(new RoundedBoxGeometry(len + 0.2, 0.06, counterD + 0.22, 2, 0.02), black, 0, counterH - 0.03, counterZ + 0.06);
+  add(new THREE.BoxGeometry(len - 0.1, 0.035, 0.03), glow, 0, 0.12, counterZ + counterD / 2 + 0.03, false);
+  add(new THREE.BoxGeometry(len, 0.05, 0.08), steel, 0, 0.22, counterZ + counterD / 2 + 0.12);
+  // Back bar: low cabinet, dark wall, three lit shelves.
+  const backH = 2.5;
+  add(new THREE.BoxGeometry(len, 0.95, 0.5), wood, 0, 0.475, backZ + 0.1);
+  add(new THREE.BoxGeometry(len + 0.1, 0.04, 0.55), black, 0, 0.97, backZ + 0.1);
+  add(new THREE.BoxGeometry(len + 0.2, backH, 0.08), wood, 0, backH / 2, backZ - 0.18);
+  const shelfYs = [1.35, 1.85, 2.35];
+  for (const y of shelfYs) {
+    add(new THREE.BoxGeometry(len, 0.04, 0.3), wood, 0, y, backZ - 0.02, false);
+    add(new THREE.BoxGeometry(len - 0.06, 0.015, 0.02), glow, 0, y - 0.03, backZ + 0.11, false);
+  }
+  for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.04, backH, 0.04), steel, side * (len / 2), backH / 2, backZ + 0.13);
+  // Bottles (two upper shelves) and glasses (lowest shelf), as instanced meshes.
+  // A real bottle outline (body, shoulder, neck, lip) turned on a lathe.
+  const bottleGeo = keep(
+    new THREE.LatheGeometry(
+      [[0, 0], [0.028, 0], [0.03, 0.006], [0.03, 0.15], [0.024, 0.18], [0.01, 0.205], [0.01, 0.255], [0.012, 0.26], [0.012, 0.268], [0, 0.27]].map(([x, y]) => new THREE.Vector2(x, y)),
+      14,
+    ),
+  );
+  const bottleMat = keep(new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.05, transparent: true, opacity: 0.82, emissive: "#5a2c08", emissiveIntensity: 0.5 }));
+  const perShelf = Math.max(4, Math.floor((len - 0.2) / 0.085));
+  const bottles = new THREE.InstancedMesh(bottleGeo, bottleMat, perShelf * 2);
+  const dummy = new THREE.Object3D();
+  const palette = ["#b45309", "#92400e", "#d97706", "#166534", "#e5e7eb", "#7c2d12", "#a16207", "#1e3a8a"];
+  let n = 0;
+  for (const y of [shelfYs[1], shelfYs[2]]) {
+    for (let i = 0; i < perShelf; i++) {
+      const tall = 0.85 + ((i * 37) % 10) / 25;
+      dummy.position.set(-len / 2 + 0.15 + i * ((len - 0.3) / Math.max(1, perShelf - 1)), y + 0.02, backZ - 0.03);
+      dummy.scale.set(1, tall, 1);
+      dummy.updateMatrix();
+      bottles.setMatrixAt(n, dummy.matrix);
+      bottles.setColorAt(n, new THREE.Color(palette[(i * 5 + (y > 2 ? 3 : 0)) % palette.length]));
+      n += 1;
+    }
+  }
+  bar.add(bottles);
+  const glassGeo = keep(new THREE.CylinderGeometry(0.03, 0.025, 0.11, 10, 1, true));
+  const glassMat = keep(new THREE.MeshStandardMaterial({ color: "#fff7e0", roughness: 0.05, transparent: true, opacity: 0.45, emissive: "#ffcf80", emissiveIntensity: 0.35, side: THREE.DoubleSide }));
+  const glassCount = Math.max(4, Math.floor((len - 0.2) / 0.08));
+  const glasses = new THREE.InstancedMesh(glassGeo, glassMat, glassCount);
+  for (let i = 0; i < glassCount; i++) {
+    dummy.position.set(-len / 2 + 0.12 + i * ((len - 0.24) / Math.max(1, glassCount - 1)), shelfYs[0] + 0.075, backZ - 0.02);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    glasses.setMatrixAt(i, dummy.matrix);
+  }
+  bar.add(glasses);
+  // Black steel frame overhead with hanging Edison bulbs.
+  const frameH = 3.3;
+  const frameZ = (counterZ + backZ) / 2;
+  const frameD = Math.abs(counterZ - backZ) + 0.5;
+  for (const dz of [-frameD / 2, frameD / 2]) add(new THREE.BoxGeometry(len + 0.3, 0.06, 0.06), steel, 0, frameH, frameZ + dz, false);
+  for (const dx of [-(len + 0.3) / 2, (len + 0.3) / 2]) add(new THREE.BoxGeometry(0.06, 0.06, frameD), steel, dx, frameH, frameZ, false);
+  for (const dx of [-(len + 0.3) / 2, (len + 0.3) / 2]) add(new THREE.BoxGeometry(0.04, frameH - counterH, 0.04), steel, dx, counterH + (frameH - counterH) / 2, counterZ - 0.1, false);
+  const bulbGeo = keep(new THREE.SphereGeometry(0.036, 12, 10));
+  const bulbMat = keep(new THREE.MeshStandardMaterial({ color: "#ffd28a", emissive: "#ffb347", emissiveIntensity: 4 }));
+  const cordGeo = keep(new THREE.CylinderGeometry(0.004, 0.004, 1, 4));
+  const bulbsAcross = Math.max(3, Math.round(len / 0.6));
+  for (let i = 0; i < bulbsAcross; i++) {
+    for (const row of [0, 1]) {
+      const drop = 0.35 + (((i * 7 + row * 3) % 5) / 5) * 0.5;
+      const bx = -len / 2 + 0.2 + (i + row * 0.5) * ((len - 0.4) / bulbsAcross);
+      const bz = counterZ + (row ? 0.05 : -0.35);
+      const cord = new THREE.Mesh(cordGeo, steel);
+      cord.scale.y = drop;
+      cord.position.set(bx, frameH - drop / 2, bz);
+      bar.add(cord);
+      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+      bulb.scale.set(1, 1.35, 1);
+      bulb.position.set(bx, frameH - drop - 0.05, bz);
+      bar.add(bulb);
+    }
+  }
+  // Warm light spilling from the bulbs onto the counter and floor.
+  const lampCount = Math.min(3, Math.max(1, Math.round(len / 4)));
+  for (let i = 0; i < lampCount; i++) {
+    const lamp = new THREE.PointLight("#ffb46b", 4, 7, 1.6);
+    lamp.position.set(-len / 2 + ((i + 0.5) * len) / lampCount, frameH - 0.9, frameZ);
+    bar.add(lamp);
+  }
+  // Bar stools along the guests' side.
+  const stoolSeat = keep(stoolSeatGeometry());
+  const stoolFrame = keep(stoolFrameGeometry());
+  const leather = keep(new THREE.MeshStandardMaterial({ color: "#3b2416", roughness: 0.5 }));
+  const stoolMetal = keep(new THREE.MeshStandardMaterial({ color: "#2a2a2e", roughness: 0.35, metalness: 0.85 }));
+  const stools = Math.max(2, Math.floor(len / 0.75));
+  for (let i = 0; i < stools; i++) {
+    const sx = -len / 2 + ((i + 0.5) * len) / stools;
+    for (const [geo, mat] of [[stoolSeat, leather], [stoolFrame, stoolMetal]] as const) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.scale.setScalar(0.44);
+      mesh.position.set(sx, 0, counterZ + counterD / 2 + 0.42);
+      mesh.castShadow = true;
+      bar.add(mesh);
+    }
+  }
+  const sign = textSprite(text, 0.7, "#ffe2b0", "rgba(20,12,8,.85)");
+  sign.position.set(0, frameH + 0.45, frameZ);
+  keep(sign.material);
+  keep((sign.material as THREE.SpriteMaterial).map!);
+  bar.add(sign);
+  return bar;
+}
+
+/** Room lighting presets chosen in the designer. */
+type LightMode = { sky: string; key: string; rim: string; hemi: number; keyI: number; rimI: number; spots: [string, string]; spotI: number; env: number; beams: string[] };
+const LIGHT_MODES: Record<RoomLook["lights"], LightMode> = {
+  warm: { sky: "#ffe9d2", key: "#fff1dc", rim: "#ffd6a5", hemi: 0.85, keyI: 1.9, rimI: 0.4, spots: ["#ffd9a8", "#fff1d6"], spotI: 7, env: 0.6, beams: [] },
+  cool: { sky: "#dbe7ff", key: "#eef4ff", rim: "#9cc7ff", hemi: 0.9, keyI: 2, rimI: 0.4, spots: ["#dbeafe", "#dbeafe"], spotI: 7, env: 0.65, beams: [] },
+  restaurant: { sky: "#ffe0bd", key: "#ffe6c4", rim: "#ffc98a", hemi: 0.7, keyI: 1.35, rimI: 0.3, spots: ["#ffd29a", "#ffe2b8"], spotI: 5, env: 0.5, beams: [] },
+  bar: { sky: "#ffc58a", key: "#ffbe7a", rim: "#ff9448", hemi: 0.5, keyI: 0.75, rimI: 0.25, spots: ["#ffb35c", "#ff9a3d"], spotI: 5, env: 0.28, beams: [] },
+  show: { sky: "#aab4d6", key: "#c7d2fe", rim: "#6366f1", hemi: 0.5, keyI: 0.75, rimI: 0.3, spots: ["#ffffff", "#e0e7ff"], spotI: 16, env: 0.3, beams: ["#ffffff", "#c7d2fe", "#fef3c7"] },
+  club: { sky: "#9a7ae0", key: "#a78bfa", rim: "#ec4899", hemi: 0.5, keyI: 0.6, rimI: 0.5, spots: ["#ec4899", "#22d3ee"], spotI: 12, env: 0.25, beams: ["#a855f7", "#22d3ee", "#f472b6", "#84cc16"] },
+  party: { sky: "#f5d0fe", key: "#fbcfe8", rim: "#38bdf8", hemi: 0.55, keyI: 1, rimI: 0.45, spots: ["#f472b6", "#38bdf8"], spotI: 9, env: 0.4, beams: ["#f472b6", "#38bdf8", "#facc15"] },
+};
+
+/** A see-through cone of coloured light, hanging from its tip. */
+function lightBeam(color: string, length: number, radius: number, keep: <T extends { dispose: () => void }>(item: T) => T) {
+  const geo = keep(new THREE.ConeGeometry(radius, length, 24, 1, true));
+  geo.translate(0, -length / 2, 0);
+  const beam = new THREE.Mesh(
+    geo,
+    keep(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
+  );
+  const head = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.09, 0.12, 0.22, 12)), keep(new THREE.MeshStandardMaterial({ color: "#111", emissive: color, emissiveIntensity: 1.5 })));
+  const pivot = new THREE.Group();
+  pivot.add(beam, head);
+  return pivot;
+}
+
+/** Truss with moving beams (show, club and party lighting). */
+function beamRig(lw: number, ld: number, height: number, colors: string[], keep: <T extends { dispose: () => void }>(item: T) => T, animators: Array<(now: number) => void>) {
+  const rig = new THREE.Group();
+  const truss = new THREE.Mesh(keep(new THREE.BoxGeometry(lw * 0.95, 0.18, 0.18)), keep(new THREE.MeshStandardMaterial({ color: "#2b2b30", metalness: 0.8, roughness: 0.35 })));
+  truss.position.set(0, height, ld * 0.2);
+  rig.add(truss);
+  const count = Math.max(4, Math.min(10, Math.round(lw / 2.2)));
+  const pivots: THREE.Group[] = [];
+  for (let i = 0; i < count; i++) {
+    const pivot = lightBeam(colors[i % colors.length], height + 0.4, 0.7, keep);
+    pivot.position.set(-lw * 0.45 + (i * lw * 0.9) / Math.max(1, count - 1), height - 0.12, ld * 0.2);
+    rig.add(pivot);
+    pivots.push(pivot);
+  }
+  animators.push((now) => {
+    pivots.forEach((pivot, i) => {
+      const t = now / 1400 + i * 0.9;
+      pivot.rotation.z = Math.sin(t) * 0.45;
+      pivot.rotation.x = 0.35 + Math.cos(t * 0.8) * 0.3;
+    });
+  });
+  return rig;
+}
+
+/**
+ * DJ booth: a raised stage with a glowing LED front, two decks and a mixer
+ * with lit jog wheels, a laptop, speaker stacks, a video wall and moving beams.
+ * The crowd's side is +z.
+ */
+function buildDj(lw: number, ld: number, text: string, keep: <T extends { dispose: () => void }>(item: T) => T, animators: Array<(now: number) => void>, colors: string[]) {
+  const dj = new THREE.Group();
+  const w = Math.max(2.4, lw);
+  const d = Math.max(1.6, ld);
+  const riser = 0.45;
+  const black = keep(new THREE.MeshStandardMaterial({ color: "#0c0c10", roughness: 0.35, metalness: 0.3 }));
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(keep(geo), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    dj.add(mesh);
+    return mesh;
+  };
+  // Raised platform with a glowing edge.
+  add(new THREE.BoxGeometry(w, riser, d), black, 0, riser / 2, 0);
+  const edge = keep(new THREE.MeshStandardMaterial({ color: colors[0], emissive: colors[0], emissiveIntensity: 2.2 }));
+  add(new THREE.BoxGeometry(w, 0.03, 0.03), edge, 0, riser, d / 2);
+  // Booth desk with an LED-dot front that cycles colours.
+  const deskW = Math.min(w * 0.7, 2.6);
+  const deskZ = d * 0.18;
+  const ledCanvas = document.createElement("canvas");
+  ledCanvas.width = 256;
+  ledCanvas.height = 96;
+  const led = keep(new THREE.CanvasTexture(ledCanvas));
+  led.colorSpace = THREE.SRGBColorSpace;
+  const drawLed = (phase: number) => {
+    const ctx = ledCanvas.getContext("2d")!;
+    ctx.fillStyle = "#050507";
+    ctx.fillRect(0, 0, 256, 96);
+    for (let y = 0; y < 12; y++)
+      for (let x = 0; x < 32; x++) {
+        const v = Math.sin(x * 0.35 + phase) + Math.cos(y * 0.6 - phase * 0.7);
+        const c = new THREE.Color(colors[Math.abs(Math.floor(v * 2 + x / 8)) % colors.length]);
+        ctx.fillStyle = c.getStyle();
+        ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(v + phase));
+        ctx.beginPath();
+        ctx.arc(4 + x * 8, 4 + y * 8, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    ctx.globalAlpha = 1;
+    led.needsUpdate = true;
+  };
+  drawLed(0);
+  const deskFront = new THREE.MeshStandardMaterial({ color: "#ffffff", map: led, emissive: "#ffffff", emissiveMap: led, emissiveIntensity: 1.4 });
+  keep(deskFront);
+  add(new THREE.BoxGeometry(deskW, 1.0, 0.7), [black, black, black, black, deskFront, black] as unknown as THREE.Material, 0, riser + 0.5, deskZ);
+  add(new THREE.BoxGeometry(deskW + 0.1, 0.05, 0.8), black, 0, riser + 1.02, deskZ);
+  // Two decks and a mixer with glowing jog wheels.
+  const deck = keep(new THREE.MeshStandardMaterial({ color: "#1d1d22", roughness: 0.4, metalness: 0.5 }));
+  const jog = keep(new THREE.MeshStandardMaterial({ color: "#111", emissive: colors[1 % colors.length], emissiveIntensity: 1.6 }));
+  const wheels: THREE.Mesh[] = [];
+  for (const side of [-1, 1]) {
+    add(new RoundedBoxGeometry(0.36, 0.08, 0.45, 2, 0.02), deck, side * 0.45, riser + 1.09, deskZ);
+    const ring = add(new THREE.TorusGeometry(0.12, 0.014, 8, 32), jog, side * 0.45, riser + 1.14, deskZ - 0.03);
+    ring.rotation.x = -Math.PI / 2;
+    wheels.push(add(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 24), deck, side * 0.45, riser + 1.14, deskZ - 0.03));
+  }
+  add(new RoundedBoxGeometry(0.34, 0.09, 0.42, 2, 0.02), deck, 0, riser + 1.09, deskZ);
+  for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.02, 0.012, 0.09), jog, -0.1 + i * 0.065, riser + 1.14, deskZ + 0.08);
+  // Laptop on a stand.
+  add(new THREE.BoxGeometry(0.3, 0.02, 0.22), deck, 0, riser + 1.22, deskZ - 0.3);
+  const screen = add(new THREE.PlaneGeometry(0.3, 0.2), keep(new THREE.MeshBasicMaterial({ color: "#8ec5ff" })), 0, riser + 1.33, deskZ - 0.42);
+  screen.rotation.x = -0.2;
+  screen.rotation.y = Math.PI;
+  // Speaker stacks on both sides.
+  const cone = keep(canvasTexture(64, 128, (ctx) => {
+    ctx.fillStyle = "#141417";
+    ctx.fillRect(0, 0, 64, 128);
+    for (const [cy, r] of [[34, 24], [94, 24]] as const) {
+      const g = ctx.createRadialGradient(32, cy, 2, 32, cy, r);
+      g.addColorStop(0, "#3a3a40");
+      g.addColorStop(0.7, "#0a0a0c");
+      g.addColorStop(1, "#2a2a30");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(32, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }));
+  const speakerFront = keep(new THREE.MeshStandardMaterial({ map: cone, roughness: 0.8 }));
+  for (const side of [-1, 1]) {
+    for (let level = 0; level < 2; level++) {
+      add(new THREE.BoxGeometry(0.7, 1.1, 0.6), [black, black, black, black, speakerFront, black] as unknown as THREE.Material, side * (w / 2 - 0.4), riser + 0.55 + level * 1.12, d * 0.05);
+    }
+  }
+  // Video wall behind the DJ.
+  const wallCanvas = document.createElement("canvas");
+  wallCanvas.width = 512;
+  wallCanvas.height = 192;
+  const wallTex = keep(new THREE.CanvasTexture(wallCanvas));
+  wallTex.colorSpace = THREE.SRGBColorSpace;
+  const drawWall = (phase: number) => {
+    const ctx = wallCanvas.getContext("2d")!;
+    const g = ctx.createLinearGradient(0, 0, 512, 192);
+    g.addColorStop(0, colors[0]);
+    g.addColorStop(0.5 + 0.4 * Math.sin(phase), colors[1 % colors.length]);
+    g.addColorStop(1, colors[2 % colors.length]);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 192);
+    ctx.fillStyle = "rgba(0,0,0,.35)";
+    for (let x = 0; x < 512; x += 8) ctx.fillRect(x, 0, 1, 192);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 96px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text.toUpperCase().slice(0, 12), 256, 100);
+    wallTex.needsUpdate = true;
+  };
+  drawWall(0);
+  const wallW = Math.min(w * 0.9, 6);
+  add(new THREE.PlaneGeometry(wallW, wallW * 0.375), keep(new THREE.MeshBasicMaterial({ map: wallTex, toneMapped: false })), 0, riser + 1.3 + wallW * 0.19, -d / 2 + 0.05);
+  // Truss with moving beams over the crowd.
+  const rigHeight = riser + 1.6 + wallW * 0.375;
+  const rig = beamRig(w, d, rigHeight, colors, keep, animators);
+  dj.add(rig);
+  const glow = new THREE.PointLight(colors[0], 5, 8, 1.6);
+  glow.position.set(0, riser + 2, d / 2 + 0.5);
+  dj.add(glow);
+  let last = 0;
+  animators.push((now) => {
+    for (const wheel of wheels) wheel.rotation.y = now / 400;
+    glow.color.set(colors[Math.floor(now / 900) % colors.length]);
+    if (now - last > 120) {
+      last = now;
+      drawLed(now / 500);
+      drawWall(now / 1200);
+    }
+  });
+  return dj;
 }
 
 /** Canvas texture helper. */
@@ -533,6 +857,7 @@ export default function HallView3D({
   compact = false,
   onUnsupported,
   rises = null,
+  seatStyles = null,
   look: lookInput = null,
 }: HallView3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -602,9 +927,10 @@ export default function HallView3D({
     controls.autoRotateSpeed = 0.6;
 
     // Light: a cool sky, a warm key light with shadows, and stage spots.
-    const tint = look.lights === "cool" ? { sky: "#dbe7ff", key: "#eef4ff", rim: "#9cc7ff" } : { sky: "#ffe9d2", key: "#fff1dc", rim: "#ffd6a5" };
-    scene.add(new THREE.HemisphereLight(tint.sky, "#2a1d22", 0.85));
-    const key = new THREE.DirectionalLight(tint.key, 1.9);
+    const mode = LIGHT_MODES[look.lights] ?? LIGHT_MODES.warm;
+    const tint = mode;
+    scene.add(new THREE.HemisphereLight(tint.sky, "#2a1d22", mode.hemi));
+    const key = new THREE.DirectionalLight(tint.key, mode.keyI);
     key.position.set(10, 26, 14);
     key.castShadow = true;
     key.shadow.mapSize.set(light ? 1024 : 2048, light ? 1024 : 2048);
@@ -616,7 +942,9 @@ export default function HallView3D({
     key.shadow.camera.far = 80;
     key.shadow.bias = -0.0004;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(tint.rim, 0.4);
+    const rim = new THREE.DirectionalLight(tint.rim, mode.rimI);
+    // Things that move every frame (DJ lights, beams).
+    const animators: Array<(now: number) => void> = [];
     rim.position.set(-14, 10, -16);
     scene.add(rim);
 
@@ -792,8 +1120,8 @@ export default function HallView3D({
         // Two coloured spotlights washing the stage.
         for (const side of [-1, 1]) {
           const spot = new THREE.SpotLight(
-            look.lights === "party" ? (side < 0 ? "#f472b6" : "#38bdf8") : look.lights === "cool" ? "#dbeafe" : side < 0 ? "#ffd9a8" : "#fff1d6",
-            look.lights === "party" ? 9 : 7,
+            side < 0 ? mode.spots[0] : mode.spots[1],
+            mode.spotI,
             0,
             Math.PI / 8,
             0.5,
@@ -804,28 +1132,15 @@ export default function HallView3D({
           spot.target.position.set(x, height, z);
           scene.add(spot, spot.target);
         }
+        // Show, club and party: light beams from a truss above the stage.
+        if (mode.beams.length) {
+          const truss = beamRig(lw, ld, height + curtainH + 0.2, mode.beams, keep, animators);
+          group.add(truss);
+        }
+      } else if (kind === "dj") {
+        group.add(buildDj(lw, ld, label.text || "DJ", keep, animators, mode.beams.length ? mode.beams : ["#a855f7", "#22d3ee", "#f472b6"]));
       } else if (kind === "bar") {
-        const height = 1.1;
-        const counter = new THREE.Mesh(
-          keep(new RoundedBoxGeometry(lw, height, ld, 2, 0.06)),
-          keep(new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.7), roughness: 0.45 })),
-        );
-        counter.position.y = height / 2;
-        counter.castShadow = true;
-        counter.receiveShadow = true;
-        group.add(counter);
-        const slab = new THREE.Mesh(
-          keep(new RoundedBoxGeometry(lw + 0.15, 0.08, ld + 0.15, 2, 0.03)),
-          keep(new THREE.MeshStandardMaterial({ color: "#e5e7eb", roughness: 0.2, metalness: 0.4 })),
-        );
-        slab.position.y = height + 0.04;
-        slab.castShadow = true;
-        group.add(slab);
-        const sign = textSprite(label.text || "BAR", 0.8, "#ffffff", "rgba(146,64,14,.85)");
-        sign.position.set(0, height + 1, 0);
-        keep(sign.material);
-        keep((sign.material as THREE.SpriteMaterial).map!);
-        group.add(sign);
+        group.add(buildBar(lw, ld, label.text || "BAR", keep));
       } else if (kind === "wall") {
         const wall = new THREE.Mesh(
           keep(new THREE.BoxGeometry(lw, 2.4, ld)),
@@ -898,6 +1213,8 @@ export default function HallView3D({
 
     // ---- Tables and seat blocks ----
     const chairs: ChairRecord[] = [];
+    // Rows of seats without their own style follow the room look.
+    const blockDefault: SeatStyle = look.chair === "banquet" ? "chair" : look.chair === "modern" ? "simple" : "theatre";
     const numberSprites: THREE.Sprite[] = [];
     const tableRecords: TableRecord[] = [];
     const clothMaterial = keep(new THREE.MeshStandardMaterial({ color: look.clothColor, roughness: 0.8 }));
@@ -1006,7 +1323,7 @@ export default function HallView3D({
             yaw,
             focus: focus.clone(),
             stool: Boolean(info.high),
-            kind: info.high ? "stool" : info.shape === "booth" ? "booth" : "chair",
+            kind: info.high ? "stool" : info.shape === "booth" ? "booth" : (seatStyles?.[section.name] ?? "chair"),
           });
         }
         tableRecords.push({
@@ -1077,7 +1394,7 @@ export default function HallView3D({
             scale: chairSize,
             yaw: -(rotation * Math.PI) / 180,
             focus,
-            kind: "theatre",
+            kind: seatStyles?.[section.name] ?? blockDefault,
           });
         }
       }
@@ -1085,11 +1402,27 @@ export default function HallView3D({
 
     const fabric = (color: string) => (look.chairColor === "price" ? color : look.chairColor);
     // All chairs in one instanced mesh, so big halls stay smooth.
-    const chairGeo = keep(chairFabricGeometry(look.chair));
-    const chairMaterial = keep(new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0 }));
+    const chairGeo = keep(chairFabricGeometry("theatre"));
+    // Woven upholstery: a fine bump texture so seats read as fabric, not plastic.
+    const weave = keep(
+      canvasTexture(64, 64, (ctx) => {
+        ctx.fillStyle = "#808080";
+        ctx.fillRect(0, 0, 64, 64);
+        for (let y = 0; y < 64; y += 2)
+          for (let x = 0; x < 64; x += 2) {
+            const v = 110 + Math.floor(Math.random() * 40) + ((x + y) % 4 === 0 ? 20 : 0);
+            ctx.fillStyle = `rgb(${v},${v},${v})`;
+            ctx.fillRect(x, y, 2, 2);
+          }
+      }, [6, 6]),
+    );
+    const chairMaterial = keep(new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, bumpMap: weave, bumpScale: 0.6 }));
+    // Simple plastic seats (their own meshes, same index as the chairs).
+    const simpleMesh = new THREE.InstancedMesh(keep(chairFabricGeometry("modern")), keep(new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0 })), Math.max(1, chairs.length));
+    const simpleFrame = new THREE.InstancedMesh(keep(chairFrameGeometry("modern")), keep(new THREE.MeshStandardMaterial({ color: "#9ca3af", roughness: 0.3, metalness: 0.85 })), Math.max(1, chairs.length));
     const frameMesh = new THREE.InstancedMesh(
-      keep(chairFrameGeometry(look.chair)),
-      keep(new THREE.MeshStandardMaterial({ color: look.chair === "banquet" ? "#b08d57" : "#26212a", roughness: 0.35, metalness: look.chair === "banquet" ? 0.8 : 0.55 })),
+      keep(chairFrameGeometry("theatre")),
+      keep(new THREE.MeshStandardMaterial({ color: "#2a2730", roughness: 0.45, metalness: 0.4 })),
       Math.max(1, chairs.length),
     );
     frameMesh.count = chairs.length;
@@ -1107,7 +1440,7 @@ export default function HallView3D({
       keep(new THREE.MeshStandardMaterial({ color: "#c0c4cc", roughness: 0.25, metalness: 0.85 })),
       Math.max(1, chairs.length),
     );
-    for (const mesh of [stoolSeatMesh, stoolFrameMesh]) {
+    for (const mesh of [stoolSeatMesh, stoolFrameMesh, simpleMesh, simpleFrame]) {
       mesh.count = chairs.length;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -1118,15 +1451,20 @@ export default function HallView3D({
       dummy.rotation.set(0, chair.yaw, 0);
       dummy.scale.setScalar(chair.scale);
       dummy.updateMatrix();
-      chairMesh.setMatrixAt(index, chair.stool ? hidden : dummy.matrix);
-      frameMesh.setMatrixAt(index, chair.stool ? hidden : dummy.matrix);
-      stoolSeatMesh.setMatrixAt(index, chair.stool ? dummy.matrix : hidden);
-      stoolFrameMesh.setMatrixAt(index, chair.stool ? dummy.matrix : hidden);
+      const stool = chair.kind === "stool";
+      const simple = chair.kind === "simple";
+      chairMesh.setMatrixAt(index, stool || simple ? hidden : dummy.matrix);
+      frameMesh.setMatrixAt(index, stool || simple ? hidden : dummy.matrix);
+      stoolSeatMesh.setMatrixAt(index, stool ? dummy.matrix : hidden);
+      stoolFrameMesh.setMatrixAt(index, stool ? dummy.matrix : hidden);
+      simpleMesh.setMatrixAt(index, simple ? dummy.matrix : hidden);
+      simpleFrame.setMatrixAt(index, simple ? dummy.matrix : hidden);
+      simpleMesh.setColorAt(index, new THREE.Color(fabric(chair.color)));
       chairMesh.setColorAt(index, new THREE.Color(fabric(chair.color)));
       stoolSeatMesh.setColorAt(index, new THREE.Color(fabric(chair.color)));
     });
-    for (const mesh of [chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh]) mesh.instanceMatrix.needsUpdate = true;
-    scene.add(chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh);
+    for (const mesh of [chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh, simpleMesh, simpleFrame]) mesh.instanceMatrix.needsUpdate = true;
+    scene.add(chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh, simpleMesh, simpleFrame);
     const chairIndex = new Map(chairs.map((chair, index) => [chair.seatId, index]));
 
     // Pulsing rings under picked chairs.
@@ -1160,6 +1498,7 @@ export default function HallView3D({
         else tmpColor.set(fabric(chair.color));
         chairMesh.setColorAt(index, tmpColor);
         stoolSeatMesh.setColorAt(index, tmpColor);
+        simpleMesh.setColorAt(index, tmpColor);
         // Real chairs keep their leather and wood; the price colour tints them.
         realColor.copy(white).lerp(tmpColor, 0.7);
         for (const mesh of realMeshes) mesh.setColorAt(index, realColor);
@@ -1176,6 +1515,7 @@ export default function HallView3D({
       halo.instanceMatrix.needsUpdate = true;
       if (chairMesh.instanceColor) chairMesh.instanceColor.needsUpdate = true;
       if (stoolSeatMesh.instanceColor) stoolSeatMesh.instanceColor.needsUpdate = true;
+      if (simpleMesh.instanceColor) simpleMesh.instanceColor.needsUpdate = true;
       for (const mesh of realMeshes) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       for (const table of tableRecords) {
         const material = table.skirt.material as THREE.MeshStandardMaterial;
@@ -1391,7 +1731,7 @@ export default function HallView3D({
       if (!alive) return;
       if (hall) {
         scene.environment = hall;
-        scene.environmentIntensity = 0.6;
+        scene.environmentIntensity = mode.env;
       }
       if (wood) {
         const repeat = (texture: THREE.Texture) => {
@@ -1409,9 +1749,10 @@ export default function HallView3D({
         floorMaterial.needsUpdate = true;
       }
       const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
-      for (const kind of ["chair", "theatre", "stool"] as const) {
-        const piece = pieces[kind];
-        const fit = REAL[kind];
+      // Seat style -> real model: dining chair, VIP armchair, bar stool.
+      for (const [kind, model] of [["chair", "chair"], ["vip", "theatre"], ["stool", "stool"]] as const) {
+        const piece = pieces[model];
+        const fit = REAL[model];
         if (!piece || !fit || !chairs.some((chair) => chair.kind === kind)) continue;
         const mesh = new THREE.InstancedMesh(piece.geometry, piece.material, chairs.length);
         mesh.castShadow = true;
@@ -1472,6 +1813,7 @@ export default function HallView3D({
         keepInRoom();
       }
       haloMaterial.opacity = 0.55 + 0.35 * Math.sin(now / 260);
+      for (const animate of animators) animate(now);
       renderer.render(scene, camera);
     };
     frame = requestAnimationFrame(loop);
@@ -1506,7 +1848,7 @@ export default function HallView3D({
     // Rebuild only when the room itself changes; picks are painted below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections, labels, tables, backgroundUrl, compact, JSON.stringify(rises ?? {}), JSON.stringify(lookInput ?? {})]);
+  }, [sections, labels, tables, backgroundUrl, compact, JSON.stringify(rises ?? {}), JSON.stringify(seatStyles ?? {}), JSON.stringify(lookInput ?? {})]);
 
   useEffect(() => {
     selectedRef.current = new Set(selectedSeatIds);

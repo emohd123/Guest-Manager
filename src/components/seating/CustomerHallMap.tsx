@@ -515,6 +515,7 @@ export function CustomerHallMap({
                   labels={fittedLayout.labels}
                   tables={tables}
                   rises={plan.metadata?.sectionRise ?? null}
+                  seatStyles={plan.metadata?.seatStyle ?? null}
                   look={plan.metadata?.builder?.look ?? null}
                   backgroundUrl={hasImageFloorPlan ? backgroundUrl : null}
                   selectedSeatIds={selectedSeatIds}

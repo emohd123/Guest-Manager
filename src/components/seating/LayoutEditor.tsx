@@ -44,6 +44,8 @@ import {
   tableSeats,
   tableSize,
   ZONE_COLORS,
+  SEAT_STYLES,
+  type SeatStyle,
   type CustomBuilderInput,
   type LabelKind,
   type LayoutBlock,
@@ -82,7 +84,7 @@ function HighTableIcon({ long = false }: { long?: boolean }) {
   );
 }
 
-const LABEL_KINDS: LabelKind[] = ["stage", "bar", "entrance", "wall", "area", "text"];
+const LABEL_KINDS: LabelKind[] = ["stage", "bar", "dj", "entrance", "wall", "area", "text"];
 
 function ShapeIcon({ shape }: { shape: TableShape }) {
   const common = "fill-current";
@@ -100,6 +102,66 @@ function ShapeIcon({ shape }: { shape: TableShape }) {
       ) : null}
       {[0, 1, 2, 3].map((i) => (shape === "round" ? <circle key={i} cx={12 + 9 * Math.cos((i * Math.PI) / 2)} cy={12 + 9 * Math.sin((i * Math.PI) / 2)} r="1.8" className={common} /> : null))}
     </svg>
+  );
+}
+
+/** Side view of each seat style, for the picker. */
+function SeatStyleIcon({ style }: { style: SeatStyle }) {
+  const c = "fill-current";
+  return (
+    <svg viewBox="0 0 32 32" className="h-7 w-7" aria-hidden>
+      {style === "theatre" ? (
+        <>
+          <rect x="17" y="3" width="7" height="19" rx="3" className={c} />
+          <rect x="7" y="15" width="15" height="6" rx="2.5" className={c} />
+          <rect x="5" y="12" width="4" height="17" rx="1" className={c} opacity=".55" />
+          <rect x="4" y="12" width="14" height="2.5" rx="1" className={c} opacity=".55" />
+        </>
+      ) : style === "vip" ? (
+        <>
+          <rect x="18" y="4" width="9" height="20" rx="4" className={c} />
+          <rect x="4" y="15" width="21" height="9" rx="3.5" className={c} />
+          <rect x="3" y="11" width="7" height="12" rx="3" className={c} opacity=".7" />
+          <rect x="5" y="24" width="2.5" height="5" className={c} opacity=".55" />
+          <rect x="22" y="24" width="2.5" height="5" className={c} opacity=".55" />
+        </>
+      ) : style === "chair" ? (
+        <>
+          <rect x="20" y="3" width="4.5" height="17" rx="1.5" className={c} />
+          <rect x="7" y="16" width="17" height="4" rx="1.5" className={c} />
+          <rect x="8" y="20" width="2" height="9" className={c} opacity=".6" />
+          <rect x="21" y="20" width="2" height="9" className={c} opacity=".6" />
+        </>
+      ) : (
+        <>
+          <path d="M21 4 q4 0 3 5 l-2 10 H8 q-1-3 2-3 h10 z" className={c} />
+          <rect x="9" y="19" width="1.5" height="10" className={c} opacity=".6" />
+          <rect x="20" y="19" width="1.5" height="10" className={c} opacity=".6" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function SeatStylePicker({ value, onChange, label }: { value: SeatStyle; onChange: (v: SeatStyle) => void; label: string }) {
+  return (
+    <div>
+      <span className={smallLabel}>{label}</span>
+      <div className="grid grid-cols-2 gap-1.5">
+        {SEAT_STYLES.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            title={option.hint}
+            onClick={() => onChange(option.value)}
+            className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs font-black transition ${value === option.value ? "border-cyan-500 bg-cyan-50 text-cyan-800 ring-2 ring-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-200 dark:ring-cyan-500/30" : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-white/80 dark:hover:bg-white/5"}`}
+          >
+            <SeatStyleIcon style={option.value} />
+            <span className="leading-tight">{option.name}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1099,6 +1161,13 @@ export function LayoutEditor({
                     <input type="checkbox" className="h-4 w-4 accent-cyan-600" checked={Boolean(single.high)} onChange={(e) => updateItems([single.id], (i) => { if (i.type === "table") { if (e.target.checked) i.high = true; else delete i.high; } })} />
                     High table with bar stools
                   </label>
+                  {single.high ? null : (
+                    <SeatStylePicker
+                      label="Chairs (3D)"
+                      value={single.chairStyle ?? "chair"}
+                      onChange={(v) => updateItems([single.id], (i) => { if (i.type === "table") i.chairStyle = v; })}
+                    />
+                  )}
                 </>
               ) : null}
 
@@ -1122,6 +1191,11 @@ export function LayoutEditor({
                     <span className={smallLabel}>Seats in each row</span>
                     <Stepper value={single.seatsPerRow} min={1} max={80} onChange={(v) => updateItems([single.id], (i) => { if (i.type === "block") i.seatsPerRow = v; })} />
                   </div>
+                  <SeatStylePicker
+                    label="Seats (3D)"
+                    value={single.seatStyle ?? (value.look?.chair === "banquet" ? "chair" : value.look?.chair === "modern" ? "simple" : "theatre")}
+                    onChange={(v) => updateItems([single.id], (i) => { if (i.type === "block") i.seatStyle = v; })}
+                  />
                   <label className="block">
                     <span className={smallLabel}>Curve rows towards the stage</span>
                     <input

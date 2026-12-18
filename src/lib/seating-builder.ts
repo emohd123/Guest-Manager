@@ -32,6 +32,16 @@ export type TheatreZone = {
   color: string;
 };
 
+/** Which seat stands at a table or in a block of rows (3D view). */
+export type SeatStyle = "theatre" | "vip" | "chair" | "simple";
+export const SEAT_STYLES: Array<{ value: SeatStyle; name: string; hint: string }> = [
+  { value: "theatre", name: "Theatre seat", hint: "Padded fold-up cinema seat" },
+  { value: "vip", name: "VIP armchair", hint: "Big soft armchair" },
+  { value: "chair", name: "Dining chair", hint: "Leather chair with legs" },
+  { value: "simple", name: "Simple seat", hint: "Light plastic seat" },
+];
+export const isSeatStyle = (v: unknown): v is SeatStyle => SEAT_STYLES.some((s) => s.value === v);
+
 /** How the room looks in 3D. Chosen by the organizer, saved with the map. */
 export type RoomLook = {
   chair: "theatre" | "banquet" | "modern";
@@ -42,7 +52,7 @@ export type RoomLook = {
   wallColor: string;
   clothColor: string;
   curtainColor: string;
-  lights: "warm" | "cool" | "party";
+  lights: "warm" | "cool" | "party" | "restaurant" | "bar" | "show" | "club";
   ceiling: boolean;
 };
 
@@ -72,7 +82,7 @@ export function lookOf(value: unknown): RoomLook {
     wallColor: hex(raw.wallColor, DEFAULT_LOOK.wallColor),
     clothColor: hex(raw.clothColor, DEFAULT_LOOK.clothColor),
     curtainColor: hex(raw.curtainColor, DEFAULT_LOOK.curtainColor),
-    lights: pick(raw.lights, ["warm", "cool", "party"] as const, DEFAULT_LOOK.lights),
+    lights: pick(raw.lights, ["warm", "cool", "party", "restaurant", "bar", "show", "club"] as const, DEFAULT_LOOK.lights),
     ceiling: typeof raw.ceiling === "boolean" ? raw.ceiling : DEFAULT_LOOK.ceiling,
   };
 }
@@ -105,7 +115,7 @@ export type TheatreBuilderInput = {
   zones: TheatreZone[];
 };
 
-export type LabelKind = "stage" | "bar" | "entrance" | "wall" | "area" | "text";
+export type LabelKind = "stage" | "bar" | "dj" | "entrance" | "wall" | "area" | "text";
 
 export type LayoutFloor = { id: string; name: string; background: string | null };
 
@@ -135,6 +145,8 @@ export type LayoutTable = {
   size?: number;
   /** Bar-height (cocktail) table with high stools instead of chairs. */
   high?: boolean;
+  /** Chairs around the table in 3D (default dining chair). */
+  chairStyle?: SeatStyle;
   /** Seat labels ("3") that can't be sold, and wheelchair spaces. */
   blocked?: string[];
   wheelchair?: string[];
@@ -162,6 +174,8 @@ export type LayoutBlock = {
   base?: number;
   /** Per-row override: cm this row is higher than the row in front (index = row). */
   rowSteps?: Array<number | null>;
+  /** Seats in this block in 3D (default theatre seat). */
+  seatStyle?: SeatStyle;
   /** Seat keys like "A-3". */
   blocked?: string[];
   wheelchair?: string[];
@@ -258,6 +272,8 @@ export type BuiltPlan = {
   layout?: PlanLayout;
   /** Rows that go up like stairs: section name -> cm per row and start height. */
   rises?: Record<string, SectionRise>;
+  /** Section name -> seat style chosen in the designer. */
+  seatStyles?: Record<string, SeatStyle>;
 };
 
 export type SectionRise = { rise: number; base: number; heights?: number[] };
@@ -359,7 +375,11 @@ function fitToBoard(boxes: Box[]) {
 }
 
 export function tableSize(shape: TableShape, seats: number) {
-  if (shape === "round") return { w: 10, h: 10 };
+  if (shape === "round") {
+    // Fewer chairs, smaller table: 4 seats ~7.5, 8 seats ~9.5, 12 seats 11.5.
+    const d = Math.min(12, Math.max(7.5, 5.5 + seats * 0.5));
+    return { w: d, h: d };
+  }
   if (shape === "booth") {
     const w = Math.max(11, Math.ceil(seats / 3) * 2.8 + 5);
     return { w, h: w * 0.85 };
@@ -653,7 +673,7 @@ export function toPreviewPlan(built: BuiltPlan, builder?: BuilderInput) {
     id: "preview",
     enabled: true,
     floor_plan_url: null,
-    metadata: { labels: built.labels, tables: built.tables, builder, ...(built.layout ?? {}), ...(built.rises ? { sectionRise: built.rises } : {}) },
+    metadata: { labels: built.labels, tables: built.tables, builder, ...(built.layout ?? {}), ...(built.rises ? { sectionRise: built.rises } : {}), ...(built.seatStyles ? { seatStyle: built.seatStyles } : {}) },
     sections: built.sections.map((section, si) => ({
       id: `s${si}`,
       name: section.name,
@@ -765,6 +785,7 @@ export const THEATRE_STARTERS: Array<{ id: string; title: string; detail: string
 export const LABEL_STYLES: Record<LabelKind, { name: string; color: string; w: number; h: number; text: string }> = {
   stage: { name: "Stage", color: "#334155", w: 30, h: 9, text: "Stage" },
   bar: { name: "Bar", color: "#92400e", w: 18, h: 7, text: "Bar" },
+  dj: { name: "DJ booth", color: "#7c3aed", w: 12, h: 7, text: "DJ" },
   entrance: { name: "Entrance", color: "#15803d", w: 12, h: 6, text: "Entrance" },
   wall: { name: "Wall", color: "#1e293b", w: 30, h: 1.5, text: "" },
   area: { name: "Area", color: "#94a3b8", w: 26, h: 22, text: "Dance floor" },
@@ -851,6 +872,7 @@ export function buildCustom(input: CustomBuilderInput): BuiltPlan {
   const tables: Record<string, TableInfo> = {};
   const sectionFloor: Record<string, string> = {};
   const rises: Record<string, SectionRise> = {};
+  const seatStyles: Record<string, SeatStyle> = {};
   const usedNames = new Set<string>();
   const uniqueName = (name: string) => {
     let candidate = name.trim().slice(0, 100) || "Seats";
@@ -898,6 +920,7 @@ export function buildCustom(input: CustomBuilderInput): BuiltPlan {
         zone: group.name,
         ...(item.high ? { high: true } : {}),
       };
+      if (isSeatStyle(item.chairStyle)) seatStyles[name] = item.chairStyle;
       sectionFloor[name] = floorOf(item.floor);
       sections.push({
         name,
@@ -932,6 +955,7 @@ export function buildCustom(input: CustomBuilderInput): BuiltPlan {
       const first = Math.max(0, rowIndex(item.firstRow));
       const step = riseOf(item.rise, item.base, item.rows, item.rowSteps);
       if (step) rises[name] = step;
+      if (isSeatStyle(item.seatStyle)) seatStyles[name] = item.seatStyle;
       seatTotal += blockSeatCount(item);
       maxRevenue += price * blockSeatCount(item);
       sectionFloor[name] = floorOf(item.floor);
@@ -989,6 +1013,7 @@ export function buildCustom(input: CustomBuilderInput): BuiltPlan {
       sectionFloor,
     },
     ...(Object.keys(rises).length ? { rises } : {}),
+    ...(Object.keys(seatStyles).length ? { seatStyles } : {}),
   };
 }
 

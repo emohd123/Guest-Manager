@@ -64,7 +64,7 @@ export const AiLayoutSchema = z.object({
   ),
   labels: z.array(
     z.object({
-      kind: z.enum(["stage", "bar", "entrance", "wall", "area", "text"]),
+      kind: z.enum(["stage", "bar", "dj", "entrance", "wall", "area", "text"]),
       text: z.string(),
       x: z.number(),
       y: z.number(),
