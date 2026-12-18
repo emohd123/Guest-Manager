@@ -4,7 +4,7 @@ import { usePublicCopy } from "@/lib/use-public-copy";
 import { FormEvent, use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, KeyRound, LogIn, Unlock, Plus, Settings2, Trash2, Users, X } from "lucide-react";
-import { CodeBadge, formatWhen, GenderPicker, overallLeft, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
+import { ByLine, CodeBadge, formatWhen, GenderPicker, overallLeft, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
 
 type Entry = { id: string; name: string; phone: string; gender: "male" | "female" | null; createdAt: string };
 type Payload = { guestList: PublicGuestList; wrongCode?: boolean; signedIn: boolean; isHost: boolean; hostListId: string | null; myEntries: Entry[] };
@@ -107,6 +107,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
           <div className="p-6 sm:p-8">
             <div className="flex flex-wrap items-center gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}<span className="text-xs font-black uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{tr("Guest list")}</span></div>
             <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{list.title}</h1>
+            {list.byName ? <ByLine name={list.byName} tr={tr} className="mt-2 text-sm" /> : null}
             {list.locked ? (
               <form onSubmit={unlock} className="mt-6 rounded-2xl border border-cyan-200 bg-cyan-50 p-5 dark:border-cyan-400/20 dark:bg-cyan-400/10">
                 <p className="flex items-center gap-2 text-lg font-black"><KeyRound className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />{tr("This guest list needs a code")}</p>

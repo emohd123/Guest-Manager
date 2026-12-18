@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, Clock3, Gift, Instagram, KeyRound, MapPin, Navigation, Users } from "lucide-react";
+import { CalendarDays, Clock3, Gift, Instagram, KeyRound, MapPin, Navigation, UserRound, Users } from "lucide-react";
 
 export type PublicGuestList = {
   /** "code" = guests need the host's access code */
@@ -15,6 +15,8 @@ export type PublicGuestList = {
   venue: string;
   venueInstagram: string;
   venueMapUrl: string;
+  /** optional "By ..." name (promoter or host), "" = not shown */
+  byName?: string;
   imageUrl: string | null;
   startsAt: string | null;
   closesAt: string;
@@ -122,6 +124,11 @@ export function VenueLinks({ list, tr, compact }: { list: Pick<PublicGuestList, 
   );
 }
 
+/** "By <name>" line for the optional promoter / host name. */
+export function ByLine({ name, tr, className = "" }: { name: string; tr: Translate; className?: string }) {
+  return <p className={`flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 ${className}`}><UserRound className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300" /><span className="truncate">{tr("By")} <span className="font-black text-slate-800 dark:text-slate-100">{name}</span></span></p>;
+}
+
 export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestList; href: string; tr: Translate; footer?: React.ReactNode }) {
   return (
     <article className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-200/60 transition hover:-translate-y-1 hover:shadow-xl dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/20">
@@ -143,6 +150,7 @@ export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestLis
             <span className="flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5" />{tr("Closes")} {formatWhen(list.closesAt, tr.locale)}</span>
             {list.state === "open" && !list.locked && spotsText(list, tr) ? <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{spotsText(list, tr)}</span> : null}
           </div>
+          {list.byName ? <ByLine name={list.byName} tr={tr} className="mt-2" /> : null}
         </div>
       </Link>
       {footer ? <div className="border-t border-slate-200 px-5 py-3 dark:border-white/10">{footer}</div> : null}

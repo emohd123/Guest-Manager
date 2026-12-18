@@ -115,6 +115,7 @@ export function GuestListForm({ tr, initial, submitLabel, onSaved }: { tr: Trans
       </div>
       <AccessField initial={initial} tr={tr} />
       <div><label className={label} htmlFor="gl-title">{tr("Event name")}</label><input id="gl-title" name="title" required maxLength={160} defaultValue={initial?.title} className={inputClass} /></div>
+      <div><label className={label} htmlFor="gl-by">{tr("By (optional)")}</label><input id="gl-by" name="byName" maxLength={80} defaultValue={initial?.byName} placeholder={tr("e.g. your name or the promoter's name")} className={inputClass} /><p className={hint}>{tr("Shown on the guest list card as \"By ...\". Leave empty to hide it.")}</p></div>
       <div><label className={label} htmlFor="gl-benefit">{tr("Guest list benefit")}</label><input id="gl-benefit" name="benefit" maxLength={240} defaultValue={initial?.benefit} placeholder={tr("e.g. Free entry before 11pm")} className={inputClass} /></div>
       <div><label className={label} htmlFor="gl-starts">{tr("Event date and time")}</label><input id="gl-starts" name="startsAt" type="datetime-local" defaultValue={toLocalInput(initial?.startsAt)} className={inputClass} /></div>
       <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-white/10">

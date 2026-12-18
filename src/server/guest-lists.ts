@@ -13,6 +13,7 @@ export type GuestListRow = {
   venue: string;
   venue_instagram: string;
   venue_map_url: string;
+  by_name: string;
   image_url: string | null;
   starts_at: string | null;
   closes_at: string;
@@ -28,11 +29,11 @@ export type GuestListRow = {
   updated_at: string;
 };
 
-export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,venue_instagram,venue_map_url,image_url,starts_at,closes_at,max_guests,max_female,max_male,max_per_person,audience,status,access_mode,access_code,created_at,updated_at";
+export const GUEST_LIST_COLUMNS = "id,host_id,share_code,title,description,benefit,venue,venue_instagram,venue_map_url,by_name,image_url,starts_at,closes_at,max_guests,max_female,max_male,max_per_person,audience,status,access_mode,access_code,created_at,updated_at";
 
 export type GuestListViewer = { userId: string; email: string; name: string; isAdmin: boolean; canHost: boolean };
 
-export const GUEST_LIST_FIELD_KEYS = ["title", "description", "benefit", "venue", "venueInstagram", "venueMapUrl", "startsAt", "closesAt", "maxGuests", "maxFemale", "maxMale", "maxPerPerson", "audience", "accessMode", "accessCode"] as const;
+export const GUEST_LIST_FIELD_KEYS = ["title", "description", "benefit", "venue", "venueInstagram", "venueMapUrl", "byName", "startsAt", "closesAt", "maxGuests", "maxFemale", "maxMale", "maxPerPerson", "audience", "accessMode", "accessCode"] as const;
 
 /** Signed-in user from the website cookie or the app's Bearer token, plus their guest list rights. */
 export async function getGuestListViewer(request: NextRequest): Promise<GuestListViewer | null> {
@@ -147,6 +148,7 @@ export function publicGuestList(row: GuestListRow, counts: GuestCounts) {
     venue: row.venue,
     venueInstagram: row.venue_instagram ?? "",
     venueMapUrl: row.venue_map_url ?? "",
+    byName: row.by_name ?? "",
     imageUrl: row.image_url,
     startsAt: row.starts_at,
     closesAt: row.closes_at,
@@ -181,6 +183,8 @@ export function lockedGuestList(row: GuestListRow, counts: GuestCounts) {
     venue: "",
     venueInstagram: "",
     venueMapUrl: "",
+    // Shown on the card even when locked, like the name and dates.
+    byName: row.by_name ?? "",
     imageUrl: row.image_url,
     startsAt: row.starts_at,
     closesAt: row.closes_at,
@@ -219,7 +223,7 @@ export async function uploadGuestListImage(listId: string, file: File) {
   return admin.storage.from("events").getPublicUrl(path).data.publicUrl;
 }
 
-type FieldInput = { title?: unknown; description?: unknown; benefit?: unknown; venue?: unknown; venueInstagram?: unknown; venueMapUrl?: unknown; startsAt?: unknown; closesAt?: unknown; maxGuests?: unknown; maxFemale?: unknown; maxMale?: unknown; maxPerPerson?: unknown; audience?: unknown; accessMode?: unknown; accessCode?: unknown };
+type FieldInput = { title?: unknown; description?: unknown; benefit?: unknown; venue?: unknown; venueInstagram?: unknown; venueMapUrl?: unknown; byName?: unknown; startsAt?: unknown; closesAt?: unknown; maxGuests?: unknown; maxFemale?: unknown; maxMale?: unknown; maxPerPerson?: unknown; audience?: unknown; accessMode?: unknown; accessCode?: unknown };
 
 /** "@club", "club" or an instagram.com link -> https://www.instagram.com/club/ ("" clears it). */
 export function normalizeInstagram(value: string) {
@@ -272,6 +276,7 @@ export function readGuestListFields(input: FieldInput, partial = false) {
   const venue = text(input.venue, 160); if (venue !== undefined) out.venue = venue;
   const instagram = text(input.venueInstagram, 300); if (instagram !== undefined) out.venue_instagram = normalizeInstagram(instagram);
   const mapUrl = text(input.venueMapUrl, 600); if (mapUrl !== undefined) out.venue_map_url = normalizeMapUrl(mapUrl);
+  const byName = text(input.byName, 80); if (byName !== undefined) out.by_name = byName;
   if (input.startsAt !== undefined) {
     const value = text(input.startsAt, 40);
     if (value) { const date = new Date(value); if (Number.isNaN(date.getTime())) throw new Error("The event date is not valid."); out.starts_at = date.toISOString(); }
