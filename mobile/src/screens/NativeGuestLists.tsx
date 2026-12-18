@@ -36,6 +36,19 @@ function LadiesBadge({ tr }: { tr: Tr }) {
   return <View style={{ alignSelf: "flex-start", backgroundColor: "#FCE7F3", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}><Text style={{ color: "#9D174D", fontSize: 12, fontWeight: "900" }}>{tr("Ladies only", "للسيدات فقط")}</Text></View>;
 }
 
+function CodeBadge({ tr }: { tr: Tr }) {
+  return <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(15,23,42,0.82)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}><Feather name="key" size={11} color="#FFFFFF" /><Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "900" }}>{tr("Code required", "تحتاج رمز")}</Text></View>;
+}
+
+/** Access codes this person already entered, so they don't type them again while the app is open. */
+const enteredCodes = new Map<string, string>();
+
+function randomAccessCode() {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: 6 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
+}
+const cleanCode = (value: string) => value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
+
 /** The whole picture, never cropped: its own shape, on a blurred copy of itself. */
 function FullImage({ uri, height, radius = 24 }: { uri: string; height?: number; radius?: number }) {
   const [ratio, setRatio] = useState<number | null>(null);
@@ -114,14 +127,14 @@ function ListCard({ list, locale, tr, onPress, footer }: { list: PublicGuestList
   return <Pressable accessibilityRole="button" onPress={onPress} style={[s.card, { padding: 0, overflow: "hidden", borderRadius: 24 }]}>
     <View style={{ height: list.imageUrl ? 200 : 170, backgroundColor: "#13263B" }}>
       {list.imageUrl ? <FullImage uri={list.imageUrl} height={200} radius={0} /> : null}
-      <View style={{ position: "absolute", top: 12, left: 12, flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</View>
+      <View style={{ position: "absolute", top: 12, left: 12, flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}</View>
       {list.benefit ? <View style={{ position: "absolute", bottom: 12, left: 12, right: 12, flexDirection: "row" }}><View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, maxWidth: "100%" }}><Feather name="gift" size={13} color="#A5F3FC" /><Text numberOfLines={1} style={{ color: "white", fontSize: 12, fontWeight: "800" }}>{list.benefit}</Text></View></View> : null}
     </View>
     <View style={{ padding: 18, gap: 6 }}>
       {list.startsAt ? <Text style={[{ color: "#0891B2", fontSize: 12, fontWeight: "800" }, direction(locale)]}>{when(list.startsAt, locale)}</Text> : null}
       <Text style={[s.heading, direction(locale)]}>{list.title}</Text>
       {list.venue ? <View style={s.row}><Feather name="map-pin" size={14} color="#0891B2" /><Text style={s.muted}>{list.venue}</Text></View> : null}
-      <Text style={[s.muted, direction(locale)]}>{tr("Closes", "تُغلق")} {when(list.closesAt, locale)}{list.state === "open" && spotsText(list, tr) ? ` · ${spotsText(list, tr)}` : ""}</Text>
+      <Text style={[s.muted, direction(locale)]}>{tr("Closes", "تُغلق")} {when(list.closesAt, locale)}{list.state === "open" && !list.locked && spotsText(list, tr) ? ` · ${spotsText(list, tr)}` : ""}</Text>
       {footer ? <Text style={[{ fontWeight: "900", color: "#0891B2" }, direction(locale)]}>{footer}</Text> : null}
     </View>
   </Pressable>;
@@ -209,13 +222,29 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [accessCode, setAccessCode] = useState(enteredCodes.get(code) ?? "");
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [checking, setChecking] = useState(false);
   const load = useCallback(async () => {
     try {
       const token = customer.session ? await customer.token().catch(() => undefined) : undefined;
-      setData(await guestListDetail(code, token));
+      setData(await guestListDetail(code, token, accessCode || undefined));
     } catch (cause) { setError(cause instanceof Error ? cause.message : tr("Please try again.", "يرجى المحاولة مرة أخرى.")); }
-  }, [code, customer, tr]);
+  }, [code, customer, tr, accessCode]);
   useEffect(() => { void load(); }, [load]);
+  async function unlock() {
+    const value = cleanCode(codeInput);
+    if (!value) { setCodeError(tr("Please enter the access code.", "يرجى إدخال رمز الدخول.")); return; }
+    setChecking(true); setCodeError("");
+    try {
+      const token = customer.session ? await customer.token().catch(() => undefined) : undefined;
+      const result = await guestListDetail(code, token, value);
+      if (result.guestList.locked) { setCodeError(tr("That code isn't right. Please check it with the host.", "الرمز غير صحيح. يرجى التأكد منه مع المنظم.")); return; }
+      enteredCodes.set(code, value); setAccessCode(value); setData(result);
+    } catch (cause) { setCodeError(cause instanceof Error ? cause.message : tr("Please try again.", "يرجى المحاولة مرة أخرى.")); }
+    finally { setChecking(false); }
+  }
   if (!data) return error ? <Text style={[s.error, { margin: 16 }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} />;
   const list = data.guestList;
   const canAdd = Math.min(list.maxPerPerson - data.myEntries.length, overallLeft(list) ?? Infinity);
@@ -224,7 +253,7 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
     try {
       const people = rows.filter((row) => row.name.trim() || row.phone.trim()).map((row) => ({ name: row.name, phone: row.phone, gender: (list.audience === "female" ? "female" : row.gender) as Gender | "" }));
       if (people.some((row) => !row.gender)) { setError(tr("Please choose male or female for every person.", "يرجى اختيار ذكر أو أنثى لكل شخص.")); return; }
-      await joinGuestList(code, await customer.token(), people as Array<{ name: string; phone: string; gender: Gender }>);
+      await joinGuestList(code, await customer.token(), people as Array<{ name: string; phone: string; gender: Gender }>, accessCode || undefined);
       setRows([{ name: "", phone: "", gender: "" }]);
       setMessage(people.length === 1 ? tr("You're on the guest list!", "أنت الآن في قائمة الضيوف!") : `${people.length} ${tr("names added to the guest list!", "أسماء أُضيفت إلى قائمة الضيوف!")}`);
       await load();
@@ -256,12 +285,23 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
         <Text style={{ color: list.state === "open" ? L.accent : L.muted, fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }}>{stateLabel}</Text>
       </View>
       {list.audience === "female" ? <View style={{ borderWidth: 1, borderColor: L.pinkBorder, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: L.pink, fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }}>{tr("LADIES ONLY", "للسيدات فقط")}</Text></View> : null}
+      {list.accessMode === "code" ? <View style={{ flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: L.goldSoft, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}><Feather name="key" size={11} color={L.accent} /><Text style={{ color: L.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }}>{tr("CODE REQUIRED", "تحتاج رمز")}</Text></View> : null}
     </View>
     <View style={{ gap: 10 }}>
       <Text style={[{ color: L.label, fontSize: 11, fontWeight: "900", letterSpacing: 3 }, direction(locale)]}>{tr("EXCLUSIVE GUEST LIST", "قائمة ضيوف حصرية")}</Text>
       <Text style={[{ color: L.text, fontSize: 34, lineHeight: 42, fontWeight: "900", letterSpacing: -0.5 }, direction(locale)]}>{list.title}</Text>
       <LinearGradient colors={[L.gold, "rgba(8,145,178,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 2, width: 90, borderRadius: 2 }} />
     </View>
+    {list.locked ? <View style={{ backgroundColor: L.card, borderRadius: 26, borderWidth: 1, borderColor: L.goldSoft, padding: 20, gap: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <LinearGradient colors={[L.gold, L.goldDeep]} style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}><Feather name="key" size={19} color="#FFFFFF" /></LinearGradient>
+        <Text style={[{ flex: 1, color: L.text, fontSize: 20, fontWeight: "900" }, direction(locale)]}>{tr("This guest list needs a code", "قائمة الضيوف هذه تحتاج رمزاً")}</Text>
+      </View>
+      <Text style={[{ color: L.muted, fontSize: 14, lineHeight: 22 }, direction(locale)]}>{tr("Enter the access code you got from the host to see the details and join.", "أدخل رمز الدخول الذي حصلت عليه من المنظم لرؤية التفاصيل والانضمام.")}</Text>
+      <LuxInput locale="en" accessibilityLabel={tr("Access code", "رمز الدخول")} placeholder={tr("Access code", "رمز الدخول")} value={codeInput} onChangeText={(value) => setCodeInput(cleanCode(value))} autoCapitalize="characters" autoCorrect={false} maxLength={20} onSubmitEditing={() => void unlock()} style={{ color: L.text, fontSize: 20, fontWeight: "900", letterSpacing: 5, minHeight: 54, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: L.inputBorder, backgroundColor: L.inputBg, textAlign: "center" }} />
+      {codeError || data.wrongCode ? <Text style={{ backgroundColor: L.errBg, borderWidth: 1, borderColor: L.errBorder, color: L.errText, padding: 12, borderRadius: 14, lineHeight: 21 }}>{codeError || tr("That code isn't right. Please check it with the host.", "الرمز غير صحيح. يرجى التأكد منه مع المنظم.")}</Text> : null}
+      <LuxButton title={checking ? tr("Checking...", "جارٍ التحقق...") : tr("Unlock", "فتح")} busy={checking} onPress={() => void unlock()} />
+    </View> : <>
     {list.benefit ? <View style={{ borderRadius: 24, padding: 1.5, overflow: "hidden" }}>
       <LinearGradient colors={[L.goldLight, L.goldDeep, L.gold]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <LinearGradient colors={L.benefitBg} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 23, padding: 20, flexDirection: "row", gap: 14, alignItems: "center" }}>
@@ -329,6 +369,7 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
           <LuxButton title={rows.length > 1 ? `${tr("Add", "أضف")} ${rows.length} ${tr("names", "أسماء")}` : tr("Add me to the guest list", "أضفني إلى قائمة الضيوف")} busy={busy} onPress={() => void submit()} />
         </>}
     </View>
+    </>}
   </ScrollView>;
 }
 
@@ -378,7 +419,7 @@ function ManageView({ id, locale, tr, onEdit, onDeleted }: { id: string; locale:
   ];
   return <ScrollView style={s.root} contentContainerStyle={s.content}>
     {list.imageUrl ? <FullImage uri={list.imageUrl} /> : null}
-    <View style={{ flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}</View>
+    <View style={{ flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}</View>
     <Text style={[s.title, direction(locale)]}>{list.title}</Text>
     {list.benefit ? <Text style={{ color: "#0891B2", fontWeight: "900" }}>{list.benefit}</Text> : null}
     <VenueLinks list={list} locale={locale} tr={tr} />
@@ -390,7 +431,12 @@ function ManageView({ id, locale, tr, onEdit, onDeleted }: { id: string; locale:
         {bar.max ? <View style={{ height: 8, borderRadius: 999, backgroundColor: "#E2E8F0", overflow: "hidden" }}><View style={{ width: `${Math.min(100, Math.round((bar.count / bar.max) * 100))}%`, height: 8, backgroundColor: bar.color }} /></View> : null}
       </View>)}
     </View>
-    <NativeButton title={tr("Share link", "مشاركة الرابط")} onPress={() => void Share.share({ message: `${list.title}${list.benefit ? ` (${list.benefit})` : ""}\n${shareUrl}` })} />
+    {list.accessMode === "code" && list.accessCode ? <View style={[s.card, { borderColor: "#22D3EE", gap: 4 }]}>
+      <View style={s.row}><Feather name="key" size={15} color="#0891B2" /><Text style={{ fontWeight: "900", color: "#0891B2" }}>{tr("Access code", "رمز الدخول")}</Text></View>
+      <Text selectable style={{ fontSize: 30, fontWeight: "900", letterSpacing: 6, color: s.heading.color }}>{list.accessCode}</Text>
+      <Text style={[s.muted, direction(locale)]}>{tr("Give this code to your customers. They need it to see and join the list.", "أعطِ هذا الرمز لعملائك. يحتاجونه لرؤية القائمة والانضمام إليها.")}</Text>
+    </View> : null}
+    <NativeButton title={tr("Share link", "مشاركة الرابط")} onPress={() => void Share.share({ message: `${list.title}${list.benefit ? ` (${list.benefit})` : ""}\n${shareUrl}${list.accessMode === "code" && list.accessCode ? `\n${tr("Access code", "رمز الدخول")}: ${list.accessCode}` : ""}` })} />
     <NativeButton secondary title={tr("Download list (Excel)", "تنزيل القائمة (Excel)")} busy={action === "download"} onPress={() => void run("download", async (token) => { const { url } = await guestListDownloadLink(token, list.id); await Linking.openURL(url); })} />
     <View style={{ flexDirection: "row", gap: 8 }}>
       <View style={{ flex: 1 }}>{list.status === "open" ? <NativeButton secondary title={tr("Close list now", "إغلاق القائمة الآن")} busy={action === "status"} onPress={() => void run("status", (token) => setGuestListStatus(token, list.id, "closed"))} /> : <NativeButton secondary title={tr("Open list again", "فتح القائمة مجدداً")} busy={action === "status"} onPress={() => void run("status", (token) => setGuestListStatus(token, list.id, "open"))} />}</View>
@@ -457,6 +503,8 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
   const [maleUnlimited, setMaleUnlimited] = useState(initial ? initial.maxMale === null || initial.maxMale === undefined : false);
   const [maxPerPerson, setMaxPerPerson] = useState(String(initial?.maxPerPerson ?? 5));
   const [audience, setAudience] = useState<"mixed" | "female">(initial?.audience ?? "mixed");
+  const [accessMode, setAccessMode] = useState<"open" | "code">(initial?.accessMode ?? "open");
+  const [accessCode, setAccessCode] = useState(initial?.accessCode ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function pick() {
@@ -476,6 +524,7 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
       form.append("maxFemale", femaleUnlimited ? "unlimited" : maxFemale.trim());
       if (audience === "mixed") form.append("maxMale", maleUnlimited ? "unlimited" : maxMale.trim());
       form.append("maxPerPerson", maxPerPerson.trim()); form.append("audience", audience);
+      form.append("accessMode", accessMode); form.append("accessCode", accessMode === "code" ? accessCode.trim() : "");
       if (image) {
         if (Platform.OS === "web" && image.file) form.append("image", image.file);
         else form.append("image", { uri: image.uri, name: image.name, type: image.type } as unknown as Blob);
@@ -495,6 +544,16 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
     <Choice<"mixed" | "female"> value={audience} onChange={setAudience} options={[{ value: "mixed", label: tr("Mixed", "مختلط"), hint: tr("Men and women can join", "يمكن للرجال والنساء الانضمام") }, { value: "female", label: tr("Ladies only", "للسيدات فقط"), hint: tr("Only women can join", "يمكن للنساء فقط الانضمام"), pink: true }]} />
     <LimitField label={tr("How many ladies", "عدد السيدات")} value={maxFemale} onChange={setMaxFemale} unlimited={femaleUnlimited} onUnlimited={setFemaleUnlimited} locale={locale} tr={tr} pink />
     {audience === "mixed" ? <LimitField label={tr("How many men", "عدد الرجال")} value={maxMale} onChange={setMaxMale} unlimited={maleUnlimited} onUnlimited={setMaleUnlimited} locale={locale} tr={tr} /> : null}
+    <Text style={[s.body, direction(locale)]}>{tr("Who can see the guest list", "من يمكنه رؤية قائمة الضيوف")}</Text>
+    <Choice<"open" | "code"> value={accessMode} onChange={(mode) => { setAccessMode(mode); if (mode === "code" && !accessCode) setAccessCode(randomAccessCode()); }} options={[{ value: "open", label: tr("Open to everyone", "مفتوحة للجميع"), hint: tr("Anyone can register", "يمكن لأي شخص التسجيل") }, { value: "code", label: tr("Code required", "تحتاج رمز"), hint: tr("Only people with your code can join", "فقط من لديه الرمز يمكنه الانضمام") }]} />
+    {accessMode === "code" ? <View style={{ gap: 7 }}>
+      <Text style={[s.body, direction(locale)]}>{tr("Access code", "رمز الدخول")}</Text>
+      <View style={{ gap: 8 }}>
+        <TextInput accessibilityLabel={tr("Access code", "رمز الدخول")} value={accessCode} onChangeText={(value) => setAccessCode(cleanCode(value))} autoCapitalize="characters" autoCorrect={false} maxLength={20} style={[s.input, { fontSize: 18, fontWeight: "900", letterSpacing: 4, textAlign: "center" }]} />
+        <Pressable accessibilityRole="button" onPress={() => setAccessCode(randomAccessCode())} style={{ alignSelf: "flex-start", minHeight: 44, borderRadius: 999, borderWidth: 1, borderColor: "#22D3EE", paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 6 }}><Feather name="shuffle" size={15} color="#0891B2" /><Text style={{ color: "#0891B2", fontWeight: "900" }}>{tr("Create code", "إنشاء رمز")}</Text></Pressable>
+      </View>
+      <Text style={[s.muted, direction(locale)]}>{tr("Type your own code or tap Create code. Give it to your customers. They enter it to see and join the list.", "اكتب رمزك أو اضغط إنشاء رمز. أعطه لعملائك ليدخلوه ويروا القائمة وينضموا إليها.")}</Text>
+    </View> : null}
     <NativeField label={tr("Event name", "اسم الفعالية")} locale={locale} value={title} onChangeText={setTitle} maxLength={160} />
     <NativeField label={tr("Guest list benefit", "ميزة قائمة الضيوف")} locale={locale} value={benefit} onChangeText={setBenefit} placeholder={tr("e.g. Free entry before 11pm", "مثال: دخول مجاني قبل الساعة 11 مساءً")} maxLength={240} />
     <Text style={[s.body, direction(locale)]}>{tr("Event date and time", "تاريخ ووقت الفعالية")}</Text>
