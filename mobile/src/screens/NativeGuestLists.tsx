@@ -298,9 +298,16 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
         <Text style={[{ flex: 1, color: L.text, fontSize: 20, fontWeight: "900" }, direction(locale)]}>{tr("This guest list needs a code", "قائمة الضيوف هذه تحتاج رمزاً")}</Text>
       </View>
       <Text style={[{ color: L.muted, fontSize: 14, lineHeight: 22 }, direction(locale)]}>{tr("Enter the access code you got from the host to see the details and join.", "أدخل رمز الدخول الذي حصلت عليه من المنظم لرؤية التفاصيل والانضمام.")}</Text>
-      <LuxInput locale="en" accessibilityLabel={tr("Access code", "رمز الدخول")} placeholder={tr("Access code", "رمز الدخول")} value={codeInput} onChangeText={(value) => setCodeInput(cleanCode(value))} autoCapitalize="characters" autoCorrect={false} maxLength={20} onSubmitEditing={() => void unlock()} style={{ color: L.text, fontSize: 20, fontWeight: "900", letterSpacing: 5, minHeight: 54, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: L.inputBorder, backgroundColor: L.inputBg, textAlign: "center" }} />
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+        <LuxInput locale="en" accessibilityLabel={tr("Access code", "رمز الدخول")} placeholder={tr("Access code", "رمز الدخول")} value={codeInput} onChangeText={(value) => setCodeInput(cleanCode(value))} autoCapitalize="characters" autoCorrect={false} maxLength={20} onSubmitEditing={() => void unlock()} style={{ flex: 1, minWidth: 0, color: L.text, fontSize: codeInput ? 18 : 15, fontWeight: codeInput ? "900" : "600", letterSpacing: codeInput ? 4 : 0, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: L.inputBorder, backgroundColor: L.inputBg, textAlign: "center" }} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Unlock", "فتح")} disabled={checking} onPress={() => void unlock()} style={{ borderRadius: 14, overflow: "hidden", opacity: checking ? 0.7 : 1 }}>
+          <LinearGradient colors={[L.gold, L.goldDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 48, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {checking ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Feather name="unlock" size={15} color="#FFFFFF" />}
+            <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 14 }}>{tr("Unlock", "فتح")}</Text>
+          </LinearGradient>
+        </Pressable>
+      </View>
       {codeError || data.wrongCode ? <Text style={{ backgroundColor: L.errBg, borderWidth: 1, borderColor: L.errBorder, color: L.errText, padding: 12, borderRadius: 14, lineHeight: 21 }}>{codeError || tr("That code isn't right. Please check it with the host.", "الرمز غير صحيح. يرجى التأكد منه مع المنظم.")}</Text> : null}
-      <LuxButton title={checking ? tr("Checking...", "جارٍ التحقق...") : tr("Unlock", "فتح")} busy={checking} onPress={() => void unlock()} />
     </View> : <>
     {list.benefit ? <View style={{ borderRadius: 24, padding: 1.5, overflow: "hidden" }}>
       <LinearGradient colors={[L.goldLight, L.goldDeep, L.gold]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
@@ -550,7 +557,7 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
       <Text style={[s.body, direction(locale)]}>{tr("Access code", "رمز الدخول")}</Text>
       <View style={{ gap: 8 }}>
         <TextInput accessibilityLabel={tr("Access code", "رمز الدخول")} value={accessCode} onChangeText={(value) => setAccessCode(cleanCode(value))} autoCapitalize="characters" autoCorrect={false} maxLength={20} style={[s.input, { fontSize: 18, fontWeight: "900", letterSpacing: 4, textAlign: "center" }]} />
-        <Pressable accessibilityRole="button" onPress={() => setAccessCode(randomAccessCode())} style={{ alignSelf: "flex-start", minHeight: 44, borderRadius: 999, borderWidth: 1, borderColor: "#22D3EE", paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 6 }}><Feather name="shuffle" size={15} color="#0891B2" /><Text style={{ color: "#0891B2", fontWeight: "900" }}>{tr("Create code", "إنشاء رمز")}</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => setAccessCode(randomAccessCode())} hitSlop={8} style={({ pressed }) => ({ alignSelf: "flex-start", height: 34, borderRadius: 999, backgroundColor: pressed ? "#CFFAFE" : "#ECFEFF", borderWidth: 1, borderColor: "#A5F3FC", paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 5 })}><Feather name="refresh-cw" size={13} color="#0E7490" /><Text style={{ color: "#0E7490", fontWeight: "800", fontSize: 13 }}>{tr("Create code", "إنشاء رمز")}</Text></Pressable>
       </View>
       <Text style={[s.muted, direction(locale)]}>{tr("Type your own code or tap Create code. Give it to your customers. They enter it to see and join the list.", "اكتب رمزك أو اضغط إنشاء رمز. أعطه لعملائك ليدخلوه ويروا القائمة وينضموا إليها.")}</Text>
     </View> : null}
