@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Globe, ImagePlus, Infinity as InfinityIcon, Instagram, KeyRound, MapPin, Navigation, Shuffle } from "lucide-react";
+import { Globe, ImagePlus, Infinity as InfinityIcon, Instagram, KeyRound, MapPin, Navigation, RefreshCw } from "lucide-react";
 import { inputClass, primaryButton, toLocalInput, type HostGuestList, type Translate } from "./shared";
 
 /** A number of guests, or Unlimited. Sends "unlimited" when switched on. */
@@ -52,7 +52,7 @@ function AccessField({ initial, tr }: { initial?: HostGuestList; tr: Translate }
           <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300" htmlFor="gl-code">{tr("Access code")}</label>
           <div className="flex gap-2">
             <input id="gl-code" name="accessCode" required minLength={3} maxLength={20} pattern="[A-Za-z0-9-]{3,20}" dir="ltr" value={code} onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))} className={`${inputClass} min-w-0 flex-1 font-mono text-lg font-black tracking-[0.2em] placeholder:font-sans placeholder:text-sm placeholder:font-semibold placeholder:tracking-normal`} />
-            <button type="button" onClick={() => setCode(randomCode())} className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-black text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/[0.06]"><Shuffle className="h-4 w-4" />{tr("Create code")}</button>
+            <button type="button" onClick={() => setCode(randomCode())} className="inline-flex h-9 shrink-0 items-center gap-1.5 self-center rounded-full border border-cyan-200 bg-cyan-50 px-3 text-xs font-bold text-cyan-800 transition hover:bg-cyan-100 dark:border-cyan-400/30 dark:bg-cyan-400/10 dark:text-cyan-100"><RefreshCw className="h-3.5 w-3.5" />{tr("Create code")}</button>
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{tr("Type your own code or tap Create code. Give it to your customers. They enter it to see and join the list.")}</p>
         </div>

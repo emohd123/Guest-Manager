@@ -3,7 +3,7 @@
 import { usePublicCopy } from "@/lib/use-public-copy";
 import { FormEvent, use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, KeyRound, LogIn, Plus, Settings2, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Gift, KeyRound, LogIn, Unlock, Plus, Settings2, Trash2, Users, X } from "lucide-react";
 import { CodeBadge, formatWhen, GenderPicker, overallLeft, inputClass, LadiesBadge, loginHref, primaryButton, secondaryButton, spotsText, StateBadge, VenueLinks, type PublicGuestList } from "@/components/guest-lists/shared";
 
 type Entry = { id: string; name: string; phone: string; gender: "male" | "female" | null; createdAt: string };
@@ -113,7 +113,7 @@ export default function GuestListPage({ params }: { params: Promise<{ code: stri
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{tr("Enter the access code you got from the host to see the details and join.")}</p>
                 <div className="mt-4 flex gap-2">
                   <input value={codeInput} onChange={(event) => setCodeInput(event.target.value.toUpperCase())} placeholder={tr("Access code")} aria-label={tr("Access code")} autoCapitalize="characters" autoComplete="off" dir="ltr" maxLength={20} className={`${inputClass} min-w-0 flex-1 font-mono text-lg font-black tracking-[0.2em] placeholder:font-sans placeholder:text-sm placeholder:font-semibold placeholder:tracking-normal`} />
-                  <button type="submit" disabled={checking} className={primaryButton}>{checking ? tr("Checking...") : tr("Unlock")}</button>
+                  <button type="submit" disabled={checking} className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-br from-cyan-500 to-cyan-700 px-4 text-sm font-black text-white shadow-md shadow-cyan-500/20 transition hover:brightness-110 disabled:opacity-60"><Unlock className="h-4 w-4" />{checking ? tr("Checking...") : tr("Unlock")}</button>
                 </div>
                 {codeError || data.wrongCode ? <p className="mt-3 text-sm font-bold text-red-700 dark:text-red-300">{codeError || tr("That code isn't right. Please check it with the host.")}</p> : null}
               </form>
