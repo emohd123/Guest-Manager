@@ -4,7 +4,7 @@ export type GuestListState = "open" | "full" | "closed";
 export type PublicGuestList = {
   /** "code" = guests need the host's access code; locked = not entered yet, details hidden */
   accessMode?: "open" | "code"; locked?: boolean;
-  code: string; title: string; description: string; benefit: string; venue: string; venueInstagram?: string; venueMapUrl?: string; /** optional "By ..." name */ byName?: string; imageUrl: string | null;
+  code: string; title: string; description: string; benefit: string; venue: string; venueInstagram?: string; venueMapUrl?: string; /** optional "By ..." name */ byName?: string; imageUrl: string | null; /** optional video (null while locked) */ videoUrl?: string | null;
   startsAt: string | null; closesAt: string; maxPerPerson: number; state: GuestListState; audience: "mixed" | "female";
   /** null = unlimited */
   maxGuests: number | null; maxFemale?: number | null; maxMale?: number | null; spotsLeft: number | null; spotsUnlimited?: boolean; femaleLeft?: number | null; maleLeft?: number | null;
@@ -27,6 +27,12 @@ export const removeMyName = (code: string, token: string, entryId: string) =>
 export const myGuestLists = (token: string) => nativeRequest<{ canHost: boolean; guestLists: HostGuestList[] }>("/api/guest-lists/mine", token);
 export const createGuestList = (token: string, form: FormData) => nativeRequest<{ guestList: HostGuestList }>("/api/guest-lists/mine", token, { method: "POST", body: form });
 export const hostGuestList = (token: string, id: string) => nativeRequest<{ guestList: HostGuestList; entries: HostEntry[] }>(`/api/guest-lists/mine/${enc(id)}`, token);
+export const startVideoUpload = (token: string, id: string, type: string, size: number) =>
+  nativeRequest<{ path: string; uploadUrl: string }>(`/api/guest-lists/mine/${enc(id)}/video`, token, { method: "POST", body: JSON.stringify({ action: "start", type, size }) });
+export const finishVideoUpload = (token: string, id: string, path: string) =>
+  nativeRequest<{ guestList: HostGuestList }>(`/api/guest-lists/mine/${enc(id)}/video`, token, { method: "POST", body: JSON.stringify({ action: "finish", path }) });
+export const removeGuestListVideo = (token: string, id: string) =>
+  nativeRequest<{ guestList: HostGuestList }>(`/api/guest-lists/mine/${enc(id)}/video`, token, { method: "DELETE" });
 export const editGuestList = (token: string, id: string, form: FormData) => nativeRequest<{ guestList: HostGuestList }>(`/api/guest-lists/mine/${enc(id)}`, token, { method: "PATCH", body: form });
 export const setGuestListStatus = (token: string, id: string, status: "open" | "closed") =>
   nativeRequest<{ guestList: HostGuestList }>(`/api/guest-lists/mine/${enc(id)}`, token, { method: "PATCH", body: JSON.stringify({ status }) });
