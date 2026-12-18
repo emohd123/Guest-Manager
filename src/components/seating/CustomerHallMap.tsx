@@ -49,6 +49,8 @@ type CustomerHallMapProps = {
   launcher?: boolean;
   /** Buyers: the full map opens straight in 3D with no flat-map switch. */
   only3d?: boolean;
+  /** Organizer dashboard: the picked seats are the blocked ones (no prices or checkout). */
+  blockMode?: boolean;
 };
 
 type TableInfo = {
@@ -76,6 +78,7 @@ export function CustomerHallMap({
   continueDisabled = false,
   launcher = false,
   only3d = false,
+  blockMode = false,
 }: CustomerHallMapProps) {
   const mapAreaRef = useRef<HTMLDivElement>(null);
   const [portalReady, setPortalReady] = useState(false);
@@ -401,7 +404,7 @@ export function CustomerHallMap({
           </button>
           <div className="min-w-0">
             <p className="truncate font-black">{eventContext.title}</p>
-            <div className={`mt-1 flex gap-3 text-[11px] text-slate-500 ${fullScreen ? "flex-nowrap overflow-hidden" : "flex-wrap"}`}>
+            <div className={`mt-1 flex gap-3 text-[11px] text-slate-500 ${blockMode ? "hidden" : ""} ${fullScreen ? "flex-nowrap overflow-hidden" : "flex-wrap"}`}>
               <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
                 <Calendar className="h-3 w-3" />
                 {eventContext.date} · {eventContext.time}
@@ -414,7 +417,7 @@ export function CustomerHallMap({
           </div>
         </div>
         <div className="relative z-50 flex shrink-0 items-center gap-2">
-          <span className={`${fullScreen ? "hidden sm:inline-block" : ""} whitespace-nowrap rounded-full bg-cyan-50 px-3 py-2 text-xs font-black text-cyan-800`}>{selectedSeatIds.length} selected</span>
+          <span className={`${fullScreen ? "hidden sm:inline-block" : ""} whitespace-nowrap rounded-full bg-cyan-50 px-3 py-2 text-xs font-black text-cyan-800`}>{selectedSeatIds.length} {blockMode ? "blocked" : "selected"}</span>
           <button
             type="button"
             onClick={() => setFullScreen((value) => !value)}
@@ -820,14 +823,14 @@ export function CustomerHallMap({
             </div>
             <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
               <span className="h-3 w-3 rounded-full bg-white dark:bg-slate-900 ring-2 ring-cyan-500" />
-              Selected
+              {blockMode ? "Blocked" : "Selected"}
             </div>
           </div>
         </div>
         <aside className={fullScreen ? "hidden" : "border-t border-slate-200 dark:border-white/10 bg-slate-50 p-4 @3xl:border-l @3xl:border-t-0"}>
           <div className="flex items-center gap-2">
             <ShoppingCart className="h-4 w-4 text-cyan-300" />
-            <h5 className="font-black">{hasTables ? "Your table" : "Your seats"}</h5>
+            <h5 className="font-black">{blockMode ? "Blocked" : hasTables ? "Your table" : "Your seats"}</h5>
           </div>
           {selected.length ? (
             <div className="mt-4 space-y-2">
@@ -857,12 +860,14 @@ export function CustomerHallMap({
             </div>
           ) : (
             <p className="mt-5 text-xs leading-5 text-slate-500">
-              {locale === "ar"
+              {blockMode
+                ? `Nothing is blocked. Tap a ${hasTables ? "table or seat" : "seat"} on the map to block it.`
+                : locale === "ar"
                 ? "اختر من الخريطة. نحجز اختيارك لك لمدة 5 دقائق."
                 : `${hasTables ? "Tap a table on the map. " : "Select seats directly from the map. "}Your choices are held for you for 5 minutes.`}
             </p>
           )}
-          <div className="mt-5 flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-4">
+          <div className={blockMode ? "hidden" : "mt-5 flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-4"}>
             <span className="text-xs text-slate-500">Seat total</span>
             <strong className="text-cyan-700">
               {money(
@@ -878,14 +883,14 @@ export function CustomerHallMap({
       {fullScreen ? (
         <div className="fixed inset-x-0 bottom-0 z-[80] flex h-[calc(4rem+env(safe-area-inset-bottom))] items-center justify-between gap-3 border-t border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_rgba(15,23,42,.12)] sm:h-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6">
           <div className="text-xs font-black text-slate-800 dark:text-slate-100 sm:text-sm">
-            <span>{selectedSeatIds.length} selected</span>
-            <span className="ml-3 text-slate-500">{money(selected.reduce((sum: number, item: any) => sum + item.price, 0))}</span>
+            <span>{selectedSeatIds.length} {blockMode ? "blocked" : "selected"}</span>
+            <span className={blockMode ? "hidden" : "ml-3 text-slate-500"}>{money(selected.reduce((sum: number, item: any) => sum + item.price, 0))}</span>
           </div>
           <button
             type="button"
             disabled={continueDisabled || !selectedSeatIds.length || !onContinue}
             onClick={continueWithSeats}
-            className="rounded-full bg-blue-600 px-6 py-2.5 text-sm font-black text-white shadow-lg transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:px-9 sm:py-3"
+            className={blockMode ? "hidden" : "rounded-full bg-blue-600 px-6 py-2.5 text-sm font-black text-white shadow-lg transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:px-9 sm:py-3"}
           >
             Continue
           </button>

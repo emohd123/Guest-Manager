@@ -76,6 +76,7 @@ export const ORGANIZER_PROCEDURES: Record<string, OrganizerRule> = {
   "seating.get": "event",
   "seating.save": "event",
   "seating.setEnabled": "event",
+  "seating.setBlocked": "event",
   "seating.aiLayout": "event",
   "seating.venues": "event",
   "seating.saveVenue": "event",
