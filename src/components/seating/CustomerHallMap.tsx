@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { getSeatDensity } from "@/components/seating/layout-density";
 import { fitMapLayout } from "@/components/seating/fit-map-layout";
-import { TableGlyph, type GlyphShape } from "@/components/seating/TableGlyph";
+import { ChairTop, TableGlyph, type GlyphShape } from "@/components/seating/TableGlyph";
 
 // three.js is only loaded when someone opens the 3D view.
 /** Phones need to zoom in further to tap single seats in big halls. */
@@ -544,7 +544,7 @@ export function CustomerHallMap({
                 }}
               >
                 <div
-                  className={`pointer-events-none absolute inset-0 bg-center bg-no-repeat ${fullScreen && !hasImageFloorPlan ? "" : "bg-white dark:bg-slate-900"}`}
+                  className={`pointer-events-none absolute inset-0 bg-center bg-no-repeat ${hasImageFloorPlan ? (fullScreen ? "" : "bg-white dark:bg-slate-900") : "seatmap-floor"}`}
                   style={
                     hasImageFloorPlan
                       ? {
@@ -727,22 +727,15 @@ export function CustomerHallMap({
                               });
                               toggle(seat.id);
                             }}
-                            className={`pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[28%] border transition hover:z-20 hover:scale-[1.6] ${sold ? "cursor-not-allowed border-slate-300 dark:border-white/15 opacity-55" : held ? "cursor-not-allowed border-slate-300 dark:border-white/15 opacity-70" : active ? "z-10 border-slate-900 ring-2 ring-cyan-400" : "border-black/10"}`}
+                            className={`pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[28%] transition hover:z-20 hover:scale-[1.6] ${sold ? "cursor-not-allowed opacity-60" : held ? "cursor-not-allowed opacity-80" : active ? "z-10 ring-2 ring-cyan-400" : ""}`}
                             style={{
                               width: density.dotSize,
                               height: density.dotSize,
                               left: `${seat.x ?? ((seatIndex + 1) / (row.seats.length + 1)) * 100}%`,
                               top: `${seat.y ?? ((rowIndex + 1) / (section.rows.length + 1)) * 100}%`,
-                              backgroundColor:
-                                sold || blocked
-                                  ? "#e2e8f0"
-                                  : held
-                                    ? "#cbd5e1"
-                                    : active
-                                      ? "#ffffff"
-                                      : color,
                             }}
                           >
+                            <ChairTop color={color} state={sold || blocked ? "off" : held ? "held" : active ? "active" : "free"} />
                             <span className="sr-only">Seat {seat.label}</span>
                           </button>
                         );

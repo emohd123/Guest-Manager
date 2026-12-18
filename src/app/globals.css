@@ -535,3 +535,19 @@ html:not(.dark) .dashboard-theme-scope .text-white:not([class*="bg-primary"]):no
 html[data-app-embed="1"] [data-app-chrome] {
   display: none !important;
 }
+
+/* Seat map floor: warm wooden boards, like the 3D room (dark mode: dark boards). */
+.seatmap-floor {
+  background-color: #eadfcd;
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 149px, rgba(110, 72, 34, 0.06) 149px 150px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.22) 0 7px, rgba(255, 255, 255, 0) 7px 15px, rgba(110, 72, 34, 0.09) 15px 16px),
+    radial-gradient(120% 90% at 50% 40%, rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0.05));
+}
+.dark .seatmap-floor {
+  background-color: #231d18;
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 149px, rgba(255, 220, 180, 0.04) 149px 150px),
+    repeating-linear-gradient(0deg, rgba(255, 220, 180, 0.03) 0 7px, transparent 7px 15px, rgba(0, 0, 0, 0.35) 15px 16px),
+    radial-gradient(120% 90% at 50% 40%, rgba(255, 200, 140, 0.06), rgba(0, 0, 0, 0.25));
+}

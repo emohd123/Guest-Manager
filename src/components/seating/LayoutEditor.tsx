@@ -27,7 +27,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { TableGlyph } from "@/components/seating/TableGlyph";
+import { ChairTop, TableGlyph } from "@/components/seating/TableGlyph";
 import { MapLabel } from "@/components/seating/CustomerHallMap";
 import {
   blockSeatCount,
@@ -755,12 +755,12 @@ export function LayoutEditor({
                     top: `${pos.y}%`,
                     width: dot,
                     height: dot,
-                    backgroundColor: blocked ? "#cbd5e1" : group?.color ?? "#0ea5e9",
                     color: "#fff",
                     fontSize: `calc(${dot} * 0.6)`,
                   }}
                 >
-                  {wheelchair ? "♿" : blocked ? "×" : null}
+                  <ChairTop color={group?.color ?? "#0ea5e9"} state={blocked ? "off" : "free"} />
+                  {wheelchair ? <span className="relative">♿</span> : blocked ? <span className="relative text-slate-600">×</span> : null}
                 </button>
               );
             }),
