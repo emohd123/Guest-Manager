@@ -2,9 +2,13 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
-import { countEntries, getGuestListViewer, NO_GUESTS, GUEST_LIST_COLUMNS, publicGuestList, type GuestListRow } from "@/server/guest-lists";
+import { accessCodeMatches, countEntries, getGuestListViewer, NO_GUESTS, GUEST_LIST_COLUMNS, visitorGuestList, type GuestListRow } from "@/server/guest-lists";
 
-/** One guest list's public details, plus the names the signed-in visitor already added. */
+/**
+ * One guest list's public details, plus the names the signed-in visitor already added.
+ * Lists that need an access code only show their full details with ?accessCode=CODE
+ * (or to the host, or to someone who already added names).
+ */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const admin = createSupabaseAdminClient();
@@ -17,11 +21,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const { data: mine } = await admin.from("guest_list_entries").select("id,name,phone,gender,created_at").eq("guest_list_id", row.id).eq("added_by", viewer.userId).order("created_at", { ascending: true });
     myEntries = (mine ?? []).map((entry) => ({ id: entry.id, name: entry.name, phone: entry.phone, gender: entry.gender, createdAt: entry.created_at }));
   }
+  const isHost = Boolean(viewer && (viewer.userId === row.host_id || viewer.isAdmin));
+  const given = request.nextUrl.searchParams.get("accessCode") ?? request.headers.get("x-guest-list-code") ?? "";
+  const codeOk = row.access_mode === "code" && given ? accessCodeMatches(row, given) : false;
+  const unlocked = row.access_mode !== "code" || isHost || myEntries.length > 0 || codeOk;
   return NextResponse.json({
-    guestList: publicGuestList(row, counts.get(row.id) ?? NO_GUESTS),
+    guestList: visitorGuestList(row, counts.get(row.id) ?? NO_GUESTS, unlocked),
+    wrongCode: Boolean(given) && !unlocked,
     signedIn: Boolean(viewer),
-    isHost: Boolean(viewer && (viewer.userId === row.host_id || viewer.isAdmin)),
-    hostListId: viewer && (viewer.userId === row.host_id || viewer.isAdmin) ? row.id : null,
+    isHost,
+    hostListId: isHost ? row.id : null,
     myEntries,
   });
 }

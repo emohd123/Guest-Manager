@@ -4,7 +4,7 @@ import { usePublicCopy } from "@/lib/use-public-copy";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Check, Copy, Download, ExternalLink, Lock, Pencil, Search, Share2, Trash2, Unlock, Users } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, ExternalLink, KeyRound, Lock, Pencil, Search, Share2, Trash2, Unlock, Users } from "lucide-react";
 import { GuestListForm } from "@/components/guest-lists/guest-list-form";
 import { formatWhen, FullPicture, inputClass, LadiesBadge, primaryButton, secondaryButton, StateBadge, VenueLinks, type HostGuestList } from "@/components/guest-lists/shared";
 
@@ -98,12 +98,22 @@ export default function ManageGuestListPage({ params }: { params: Promise<{ id: 
           </div>
         </section>
 
+        {list.accessMode === "code" && list.accessCode ? (
+          <section className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-cyan-200 bg-cyan-50 p-5 dark:border-cyan-400/20 dark:bg-cyan-400/10">
+            <div>
+              <p className="flex items-center gap-1.5 text-sm font-black text-cyan-900 dark:text-cyan-100"><KeyRound className="h-4 w-4" />{tr("Access code")}</p>
+              <p className="mt-1 text-xs text-cyan-900/70 dark:text-cyan-100/70">{tr("Give this code to your customers. They need it to see and join the list.")}</p>
+            </div>
+            <p dir="ltr" className="font-mono text-3xl font-black tracking-[0.25em] text-cyan-950 dark:text-white">{list.accessCode}</p>
+          </section>
+        ) : null}
+
         <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5 dark:border-white/10 dark:bg-[#11131a]">
           <p className="text-sm font-black">{tr("Share link")}</p>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
             <input readOnly value={shareUrl} dir="ltr" className={`${inputClass} flex-1`} onFocus={(event) => event.target.select()} />
             <button type="button" onClick={() => void copyLink()} className={secondaryButton}>{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copied ? tr("Copied") : tr("Copy")}</button>
-            <a href={`https://wa.me/?text=${encodeURIComponent(`${list.title}${list.benefit ? ` (${list.benefit})` : ""}\n${shareUrl}`)}`} target="_blank" rel="noreferrer" className={secondaryButton}><Share2 className="h-4 w-4" />WhatsApp</a>
+            <a href={`https://wa.me/?text=${encodeURIComponent(`${list.title}${list.benefit ? ` (${list.benefit})` : ""}\n${shareUrl}${list.accessMode === "code" && list.accessCode ? `\n${tr("Access code")}: ${list.accessCode}` : ""}`)}`} target="_blank" rel="noreferrer" className={secondaryButton}><Share2 className="h-4 w-4" />WhatsApp</a>
             <a href={tr.href(`/guest-list/${list.code}`)} className={secondaryButton}><ExternalLink className="h-4 w-4" />{tr("View")}</a>
           </div>
         </section>
