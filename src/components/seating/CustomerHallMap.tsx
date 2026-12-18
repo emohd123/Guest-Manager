@@ -1,7 +1,7 @@
 "use client";
 import { createPortal } from "react-dom";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Box,
@@ -90,9 +90,31 @@ export function CustomerHallMap({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const aspect = 16 / 9;
   const [hoveredSeat, setHoveredSeat] = useState<any>(null);
+  // In 3D the info card sits next to the pointer (or the tapped table), kept inside the map.
+  const cardRef = useRef<HTMLDivElement>(null);
   const [fullScreen, setFullScreen] = useState(startFullScreen);
   const [compactViewport, setCompactViewport] = useState(false);
   const [view3d, setView3d] = useState(only3d);
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const at = hoveredSeat?.at3d;
+    const box = card?.offsetParent?.getBoundingClientRect();
+    if (!card) return;
+    if (!at || !box || !view3d) {
+      card.style.left = "";
+      card.style.top = "";
+      return;
+    }
+    const gap = 16;
+    const w = card.offsetWidth;
+    const h = card.offsetHeight;
+    let left = at.x - box.left + gap;
+    if (left + w > box.width - 8) left = at.x - box.left - gap - w;
+    let top = at.y - box.top - h - gap;
+    if (top < 8) top = at.y - box.top + gap;
+    card.style.left = `${Math.max(8, Math.min(box.width - w - 8, left))}px`;
+    card.style.top = `${Math.max(8, Math.min(box.height - h - 8, top))}px`;
+  }, [hoveredSeat, view3d]);
   // 3D only, unless this device cannot draw it.
   const [no3d, setNo3d] = useState(false);
   const lock3d = only3d && !no3d;
@@ -213,16 +235,16 @@ export function CustomerHallMap({
     );
   };
   // Taps and hovers coming from the 3D view.
-  const pickFrom3d = (sectionId: string, seatId: string | null) => {
+  const pickFrom3d = (sectionId: string, seatId: string | null, at?: { x: number; y: number }) => {
     const section = plan.sections.find((item: any) => item.id === sectionId);
     if (!section) return;
     const info = tables[section.name];
     if (info?.whole) toggleTable(section);
     else if (seatId) toggle(seatId);
     // Phones have no hover: show what was just picked.
-    hoverFrom3d(sectionId, seatId);
+    hoverFrom3d(sectionId, seatId, at);
   };
-  const hoverFrom3d = (sectionId: string | null, seatId: string | null) => {
+  const hoverFrom3d = (sectionId: string | null, seatId: string | null, at?: { x: number; y: number }) => {
     const section = sectionId ? plan.sections.find((item: any) => item.id === sectionId) : null;
     if (!section) return setHoveredSeat(null);
     const info = tables[section.name];
@@ -240,6 +262,7 @@ export function CustomerHallMap({
         wheelchair: Boolean(item?.seat.accessible),
         price: info.whole ? tableTotal(section) : item?.price ?? items[0]?.price ?? 0,
         state: (info.whole && anyOff) || item?.seat.unavailable ? "Sold" : "Available",
+        at3d: at ?? null,
       });
       return;
     }
@@ -251,6 +274,7 @@ export function CustomerHallMap({
       seat: item.seat.label,
       price: item.price,
       state: item.seat.unavailable ? "Sold" : "Available",
+      at3d: at ?? null,
     });
   };
   const selectedGroups = (() => {
@@ -749,7 +773,8 @@ export function CustomerHallMap({
             </div>
             {hoveredSeat ? (
               <div
-                className={`pointer-events-none absolute z-40 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 py-3 text-xs shadow-xl ${hoveredSeat.pos && !view3d ? "" : `${view3d ? (fullScreen ? (lock3d && floors.length <= 1 ? "top-[6.25rem] sm:top-[7.5rem]" : "top-[9.25rem] sm:top-[10.5rem]") : "top-14") : "bottom-4"} left-1/2 -translate-x-1/2`}`}
+                ref={cardRef}
+                className={`pointer-events-none absolute z-40 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 py-3 text-xs shadow-xl ${(hoveredSeat.pos && !view3d) || (view3d && hoveredSeat.at3d) ? "" : `${view3d ? (fullScreen ? (lock3d && floors.length <= 1 ? "top-[6.25rem] sm:top-[7.5rem]" : "top-[9.25rem] sm:top-[10.5rem]") : "top-14") : "bottom-4"} left-1/2 -translate-x-1/2`}`}
                 style={hoveredSeat.pos && !view3d ? { left: hoveredSeat.pos.x, top: hoveredSeat.pos.y, transform: "translate(-50%, calc(-100% - 10px))" } : undefined}
               >
                 <p className="font-black">

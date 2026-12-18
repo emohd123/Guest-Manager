@@ -28,8 +28,9 @@ export type HallView3DProps = {
   backgroundUrl: string | null;
   selectedSeatIds: string[];
   /** A chair (seatId) or a table top (seatId null) was tapped. */
-  onPick?: (sectionId: string, seatId: string | null) => void;
-  onHover?: (sectionId: string | null, seatId: string | null) => void;
+  /** `at` is the pointer position on screen (client pixels), to show the info card there. */
+  onPick?: (sectionId: string, seatId: string | null, at?: { x: number; y: number }) => void;
+  onHover?: (sectionId: string | null, seatId: string | null, at?: { x: number; y: number }) => void;
   /** Compact controls for small previews. */
   compact?: boolean;
   /** Called when this device cannot draw 3D, so the page can show the flat map. */
@@ -1682,7 +1683,7 @@ export default function HallView3D({
       if (moved > 6) return;
       const hit = pick(event.clientX, event.clientY);
       if (!hit || hit.off) return;
-      callbacks.current.onPick?.(hit.sectionId, hit.seatId);
+      callbacks.current.onPick?.(hit.sectionId, hit.seatId, { x: event.clientX, y: event.clientY });
     };
     let hoverFrame = 0;
     const onPointerMove = (event: PointerEvent) => {
@@ -1695,7 +1696,7 @@ export default function HallView3D({
         hovered = next;
         renderer.domElement.style.cursor = hit && !hit.off ? "pointer" : "grab";
         paint();
-        callbacks.current.onHover?.(next?.sectionId ?? null, next?.seatId ?? null);
+        callbacks.current.onHover?.(next?.sectionId ?? null, next?.seatId ?? null, { x: event.clientX, y: event.clientY });
       });
     };
     const onPointerLeave = () => {
