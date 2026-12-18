@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, Linking, Modal, Platform, Pressable, ScrollView, Share, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import * as DocumentPicker from "expo-document-picker";
@@ -226,6 +226,9 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
   const [codeInput, setCodeInput] = useState("");
   const [codeError, setCodeError] = useState("");
   const [checking, setChecking] = useState(false);
+  // Keeps the code box above the keyboard when it opens.
+  const scrollRef = useRef<ScrollView>(null);
+  const showCodeBox = () => { setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 250); };
   const load = useCallback(async () => {
     try {
       const token = customer.session ? await customer.token().catch(() => undefined) : undefined;
@@ -274,7 +277,7 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
       <View style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: L.goldSoft, alignItems: "center", justifyContent: "center", backgroundColor: L.iconBg }}><Feather name={icon} size={16} color={L.gold} /></View>
       <View style={{ flex: 1 }}><Text style={[{ color: L.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.4 }, direction(locale)]}>{label}</Text><Text style={[{ color: L.text, fontSize: 16, fontWeight: "700", marginTop: 2 }, direction(locale)]}>{value}</Text></View>
     </View>;
-  return <ScrollView style={{ flex: 1, backgroundColor: L.bg }} contentContainerStyle={{ padding: 18, paddingBottom: 110, gap: 18 }} keyboardShouldPersistTaps="handled">
+  return <ScrollView ref={scrollRef} automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" style={{ flex: 1, backgroundColor: L.bg }} contentContainerStyle={{ padding: 18, paddingBottom: 110, gap: 18 }} keyboardShouldPersistTaps="handled">
     {list.imageUrl ? <View style={{ borderRadius: 28, padding: 1.5, overflow: "hidden" }}>
       <LinearGradient colors={[L.goldLight, L.gold, L.goldDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <View style={{ borderRadius: 27, overflow: "hidden" }}><FullImage uri={list.imageUrl} radius={27} /></View>
@@ -299,7 +302,7 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
       </View>
       <Text style={[{ color: L.muted, fontSize: 14, lineHeight: 22 }, direction(locale)]}>{tr("Enter the access code you got from the host to see the details and join.", "أدخل رمز الدخول الذي حصلت عليه من المنظم لرؤية التفاصيل والانضمام.")}</Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-        <LuxInput locale="en" accessibilityLabel={tr("Access code", "رمز الدخول")} placeholder={tr("Access code", "رمز الدخول")} value={codeInput} onChangeText={(value) => setCodeInput(cleanCode(value))} autoCapitalize="characters" autoCorrect={false} maxLength={20} onSubmitEditing={() => void unlock()} style={{ flex: 1, minWidth: 0, color: L.text, fontSize: codeInput ? 18 : 15, fontWeight: codeInput ? "900" : "600", letterSpacing: codeInput ? 4 : 0, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: L.inputBorder, backgroundColor: L.inputBg, textAlign: "center" }} />
+        <LuxInput locale="en" accessibilityLabel={tr("Access code", "رمز الدخول")} placeholder={tr("Access code", "رمز الدخول")} value={codeInput} onChangeText={(value) => setCodeInput(cleanCode(value))} autoCapitalize="characters" autoCorrect={false} maxLength={20} onFocus={showCodeBox} onSubmitEditing={() => void unlock()} style={{ flex: 1, minWidth: 0, color: L.text, fontSize: codeInput ? 18 : 15, fontWeight: codeInput ? "900" : "600", letterSpacing: codeInput ? 4 : 0, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: L.inputBorder, backgroundColor: L.inputBg, textAlign: "center" }} />
         <Pressable accessibilityRole="button" accessibilityLabel={tr("Unlock", "فتح")} disabled={checking} onPress={() => void unlock()} style={{ borderRadius: 14, overflow: "hidden", opacity: checking ? 0.7 : 1 }}>
           <LinearGradient colors={[L.gold, L.goldDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 48, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 6 }}>
             {checking ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Feather name="unlock" size={15} color="#FFFFFF" />}
@@ -543,7 +546,7 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
     finally { setBusy(false); }
   }
   const preview = image?.uri ?? initial?.imageUrl ?? null;
-  return <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+  return <ScrollView automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     <Pressable accessibilityRole="button" onPress={() => void pick().catch((cause) => setError(cause.message))} style={{ aspectRatio: 16 / 9, borderRadius: 20, borderWidth: 2, borderStyle: "dashed", borderColor: "#CBD5E1", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
       {preview ? <View style={{ position: "absolute", width: "100%", height: "100%", backgroundColor: "#0B0D14" }}><Image source={{ uri: preview }} blurRadius={24} resizeMode="cover" style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.6 }} /><Image source={{ uri: preview }} resizeMode="contain" style={{ width: "100%", height: "100%" }} /></View> : <><Feather name="image" size={30} color="#94A3B8" /><Text style={s.muted}>{tr("Tap to add a picture", "اضغط لإضافة صورة")}</Text></>}
     </Pressable>
