@@ -9,9 +9,10 @@ import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/nat
 import { useCustomer } from "../features/customerContext";
 import { useAppAppearance } from "../features/appAppearance";
 import { getApiBaseUrl } from "../config";
+import { GuestListVideo } from "../ui/GuestListVideo";
 import type { AppLocale } from "../features/nativeMarketplace";
 import {
-  createGuestList, deleteGuestList, editGuestList, guestListDetail, guestListDownloadLink, hostGuestList, joinGuestList, myGuestLists,
+  createGuestList, deleteGuestList, editGuestList, finishVideoUpload, removeGuestListVideo, startVideoUpload, guestListDetail, guestListDownloadLink, hostGuestList, joinGuestList, myGuestLists,
   openGuestLists, removeGuest, removeMyName, setGuestListStatus,
   type Gender, type GuestListDetail, type GuestListState, type HostEntry, type HostGuestList, type PublicGuestList,
 } from "../api/guestLists";
@@ -133,7 +134,7 @@ function ListCard({ list, locale, tr, onPress, footer }: { list: PublicGuestList
   return <Pressable accessibilityRole="button" onPress={onPress} style={[s.card, { padding: 0, overflow: "hidden", borderRadius: 24 }]}>
     <View style={{ height: list.imageUrl ? 200 : 170, backgroundColor: "#13263B" }}>
       {list.imageUrl ? <FullImage uri={list.imageUrl} height={200} radius={0} /> : null}
-      <View style={{ position: "absolute", top: 12, left: 12, flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}</View>
+      <View style={{ position: "absolute", top: 12, left: 12, flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}{list.videoUrl ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}><Feather name="play" size={11} color="#FFFFFF" /><Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>{tr("Video", "فيديو")}</Text></View> : null}</View>
       {list.benefit ? <View style={{ position: "absolute", bottom: 12, left: 12, right: 12, flexDirection: "row" }}><View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, maxWidth: "100%" }}><Feather name="gift" size={13} color="#A5F3FC" /><Text numberOfLines={1} style={{ color: "white", fontSize: 12, fontWeight: "800" }}>{list.benefit}</Text></View></View> : null}
     </View>
     <View style={{ padding: 18, gap: 6 }}>
@@ -330,6 +331,7 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
         </View>
       </LinearGradient>
     </View> : null}
+    {list.videoUrl ? <GuestListVideo src={list.videoUrl} poster={list.imageUrl} radius={24} /> : null}
     <View style={{ backgroundColor: L.card, borderRadius: 24, borderWidth: 1, borderColor: L.hairline, paddingHorizontal: 18, paddingVertical: 4 }}>
       {list.startsAt ? infoRow("calendar", tr("EVENT", "الفعالية"), when(list.startsAt, locale)) : null}
       {infoRow("clock", tr("LIST CLOSES", "تُغلق القائمة"), when(list.closesAt, locale))}
@@ -526,6 +528,34 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
   const [accessCode, setAccessCode] = useState(initial?.accessCode ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [video, setVideo] = useState<{ uri: string; name: string; type: string; size: number; file?: File } | null>(null);
+  const [removeVideo, setRemoveVideo] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  async function pickVideo() {
+    const result = await DocumentPicker.getDocumentAsync({ type: ["video/mp4", "video/quicktime", "video/webm", "video/x-m4v", "video/*"], copyToCacheDirectory: true, multiple: false });
+    if (result.canceled) return;
+    const file = result.assets[0];
+    if (file.size && file.size > 50 * 1024 * 1024) { setError(tr("The video must be 50 MB or smaller. Try a shorter clip.", "يجب أن يكون الفيديو 50 ميغابايت أو أقل. جرّب مقطعاً أقصر.")); return; }
+    const type = file.mimeType && file.mimeType.startsWith("video/") ? file.mimeType : /\.mov$/i.test(file.name) ? "video/quicktime" : /\.webm$/i.test(file.name) ? "video/webm" : "video/mp4";
+    setError(""); setRemoveVideo(false);
+    setVideo({ uri: file.uri, name: file.name, type, size: file.size ?? 0, file: file.file });
+  }
+  /** Sends the video straight to storage with a one-time link (too big for the website's server). */
+  async function uploadVideo(token: string, listId: string, chosen: NonNullable<typeof video>) {
+    const link = await startVideoUpload(token, listId, chosen.type, chosen.size || 1);
+    await new Promise<void>((resolve, reject) => {
+      const body = new FormData();
+      if (Platform.OS === "web" && chosen.file) body.append("file", chosen.file);
+      else body.append("file", { uri: chosen.uri, name: chosen.name, type: chosen.type } as unknown as Blob);
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", link.uploadUrl);
+      xhr.upload.onprogress = (event) => { if (event.lengthComputable) setProgress(Math.round((event.loaded / event.total) * 100)); };
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(tr("The video upload failed. Please try again.", "فشل رفع الفيديو. يرجى المحاولة مرة أخرى."))));
+      xhr.onerror = () => reject(new Error(tr("The video upload failed. Please check your internet and try again.", "فشل رفع الفيديو. تحقق من الإنترنت وحاول مرة أخرى.")));
+      xhr.send(body);
+    });
+    return (await finishVideoUpload(token, listId, link.path)).guestList;
+  }
   async function pick() {
     const result = await DocumentPicker.getDocumentAsync({ type: ["image/jpeg", "image/png", "image/webp"], copyToCacheDirectory: true, multiple: false });
     if (result.canceled) return;
@@ -550,7 +580,18 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
       }
       const token = await customer.token();
       const result = initial ? await editGuestList(token, initial.id, form) : await createGuestList(token, form);
-      onSaved(result.guestList);
+      let saved = result.guestList;
+      try {
+        if (video) { setProgress(0); saved = await uploadVideo(token, saved.id, video); }
+        else if (removeVideo && initial?.videoUrl) saved = (await removeGuestListVideo(token, saved.id)).guestList;
+      } catch (cause) {
+        // The details are saved; only the video failed, so stay here to try again.
+        setProgress(null);
+        setError(cause instanceof Error ? cause.message : tr("Could not upload the video.", "تعذّر رفع الفيديو."));
+        return;
+      }
+      setProgress(null);
+      onSaved(saved);
     } catch (cause) { setError(cause instanceof Error ? cause.message : tr("Please try again.", "يرجى المحاولة مرة أخرى.")); }
     finally { setBusy(false); }
   }
@@ -559,6 +600,17 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
     <Pressable accessibilityRole="button" onPress={() => void pick().catch((cause) => setError(cause.message))} style={{ aspectRatio: 16 / 9, borderRadius: 20, borderWidth: 2, borderStyle: "dashed", borderColor: "#CBD5E1", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
       {preview ? <View style={{ position: "absolute", width: "100%", height: "100%", backgroundColor: "#0B0D14" }}><Image source={{ uri: preview }} blurRadius={24} resizeMode="cover" style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.6 }} /><Image source={{ uri: preview }} resizeMode="contain" style={{ width: "100%", height: "100%" }} /></View> : <><Feather name="image" size={30} color="#94A3B8" /><Text style={s.muted}>{tr("Tap to add a picture", "اضغط لإضافة صورة")}</Text></>}
     </Pressable>
+    <Text style={[s.body, direction(locale)]}>{tr("Video (optional)", "فيديو (اختياري)")}</Text>
+    {video || (initial?.videoUrl && !removeVideo) ? <View style={[s.card, { gap: 10 }]}>
+      {video ? <View style={[s.row, { gap: 10 }]}><Feather name="film" size={20} color="#0891B2" /><Text numberOfLines={1} style={[s.body, { flex: 1 }]}>{video.name}</Text></View> : <GuestListVideo src={initial!.videoUrl!} poster={initial?.imageUrl} radius={16} />}
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Pressable accessibilityRole="button" onPress={() => void pickVideo().catch((cause) => setError(cause.message))} style={{ height: 34, borderRadius: 999, backgroundColor: "#ECFEFF", borderWidth: 1, borderColor: "#A5F3FC", paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 5 }}><Feather name="film" size={13} color="#0E7490" /><Text style={{ color: "#0E7490", fontWeight: "800", fontSize: 13 }}>{tr("Change video", "تغيير الفيديو")}</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => { setVideo(null); setRemoveVideo(true); }} style={{ height: 34, borderRadius: 999, borderWidth: 1, borderColor: "#CBD5E1", paddingHorizontal: 12, flexDirection: "row", alignItems: "center" }}><Text style={{ color: "#64748B", fontWeight: "800", fontSize: 13 }}>{tr("Remove video", "حذف الفيديو")}</Text></Pressable>
+      </View>
+    </View> : <Pressable accessibilityRole="button" onPress={() => void pickVideo().catch((cause) => setError(cause.message))} style={{ height: 84, borderRadius: 20, borderWidth: 2, borderStyle: "dashed", borderColor: "#CBD5E1", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+      <Feather name="film" size={24} color="#94A3B8" /><Text style={s.muted}>{tr("Tap to add a video", "اضغط لإضافة فيديو")}</Text>
+    </Pressable>}
+    <Text style={[s.muted, direction(locale), { marginTop: -4 }]}>{tr("A short clip, up to 50 MB (about 30 to 60 seconds). Guests see it on the guest list page.", "مقطع قصير حتى 50 ميغابايت (حوالي 30 إلى 60 ثانية). يظهر للضيوف في صفحة قائمة الضيوف.")}</Text>
     <Text style={[s.body, direction(locale)]}>{tr("Who can join", "من يمكنه الانضمام")}</Text>
     <Choice<"mixed" | "female"> value={audience} onChange={setAudience} options={[{ value: "mixed", label: tr("Mixed", "مختلط"), hint: tr("Men and women can join", "يمكن للرجال والنساء الانضمام") }, { value: "female", label: tr("Ladies only", "للسيدات فقط"), hint: tr("Only women can join", "يمكن للنساء فقط الانضمام"), pink: true }]} />
     <LimitField label={tr("How many ladies", "عدد السيدات")} value={maxFemale} onChange={setMaxFemale} unlimited={femaleUnlimited} onUnlimited={setFemaleUnlimited} locale={locale} tr={tr} pink />
@@ -593,6 +645,7 @@ function HostForm({ locale, tr, initial, onSaved }: { locale: AppLocale; tr: Tr;
       <View style={{ flex: 1 }}><NativeField label={tr("Names per person", "أسماء لكل شخص")} locale={locale} value={maxPerPerson} onChangeText={setMaxPerPerson} keyboardType="number-pad" /></View>
     </View>
     {error ? <Text style={s.error}>{error}</Text> : null}
+    {progress !== null ? <View style={{ gap: 6 }}><Text style={[s.muted, direction(locale)]}>{tr("Uploading video...", "جارٍ رفع الفيديو...")} {progress}%</Text><View style={{ height: 6, borderRadius: 3, backgroundColor: "#E2E8F0", overflow: "hidden" }}><View style={{ width: `${progress}%`, height: 6, backgroundColor: "#0891B2" }} /></View></View> : null}
     <NativeButton title={initial ? tr("Save changes", "حفظ التغييرات") : tr("Create guest list", "إنشاء قائمة ضيوف")} busy={busy} disabled={!title.trim()} onPress={() => void save()} />
   </ScrollView>;
 }
