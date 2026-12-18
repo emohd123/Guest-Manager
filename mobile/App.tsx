@@ -6,6 +6,7 @@ import { NativeMarketplaceScreen } from "./src/screens/NativeMarketplaceScreen";
 import { AppErrorBoundary } from "./src/ui/app-error-boundary";
 import { CustomerProvider } from "./src/features/customerContext";
 import { AppAppearanceProvider, useAppAppearance } from "./src/features/appAppearance";
+import { KeyboardLift } from "./src/ui/KeyboardLift";
 
 /** Native discovery shell; transactional flows retain the production website. */
 export default function App() {
@@ -32,6 +33,6 @@ function NativeApplication() {
   const { dark } = useAppAppearance();
   return <SafeAreaView style={{ flex: 1, backgroundColor: dark ? "#000000" : "#FFFFFF" }} edges={["top", "bottom"]}>
     <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
-    <NativeMarketplaceScreen />
+    <KeyboardLift><NativeMarketplaceScreen /></KeyboardLift>
   </SafeAreaView>;
 }
