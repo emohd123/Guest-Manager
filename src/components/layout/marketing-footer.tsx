@@ -6,19 +6,20 @@ import { BrandWordmark } from "@/components/brand/brand-wordmark";
 
 const footerLinks = {
   Marketplace: [
-    { name: "Browse Events", href: "/" },
-    { name: "My Tickets", href: "/account" },
+    { name: "Browse Events", href: "/search" },
+    { name: "Private Events", href: "/private-event" },
+    { name: "My Tickets", href: "/account/tickets" },
     { name: "Buyer Login", href: "/account/login" },
-    { name: "Our Services", href: "/events" },
   ],
   Services: [
-    { name: "Corporate Events", href: "/contact?service=corporate" },
-    { name: "Exhibitions", href: "/contact?service=exhibitions" },
-    { name: "Ticketing Services", href: "/contact?service=ticketing-services" },
-    { name: "Staffing", href: "/contact?service=staffing" },
+    { name: "Corporate Events", href: "/services/corporate-events" },
+    { name: "Exhibitions", href: "/services/exhibitions" },
+    { name: "Ticketing Services", href: "/services/ticketing" },
+    { name: "Staffing", href: "/services/staffing" },
   ],
   Company: [
-    { name: "About iTicket", href: "/" },
+    { name: "About iTicket", href: "/about" },
+    { name: "Our Services", href: "/services" },
     { name: "OneStone Network", href: "https://onestoneads.com/" },
     { name: "Contact Us", href: "/contact" },
   ],
@@ -26,7 +27,7 @@ const footerLinks = {
     { name: "Privacy Policy", href: "/privacy-policy" },
     { name: "Terms of Service", href: "/terms-of-service" },
     { name: "Refund Policy", href: "/refund-policy" },
-    { name: "Cookie Policy", href: "/privacy-policy#cookies" },
+    { name: "Cookie Policy", href: "/cookie-policy" },
     { name: "Delete Account", href: "/delete-account" },
   ],
 };
@@ -35,7 +36,7 @@ export function MarketingFooter() {
   const ar = useSearchParams().get("locale") === "ar";
   const translations: Record<string, string> = {
     Marketplace: "الفعاليات والتذاكر", Services: "الخدمات", Company: "الشركة", Legal: "المعلومات القانونية",
-    "Browse Events": "تصفح الفعاليات", "My Tickets": "تذاكري", "Buyer Login": "تسجيل دخول العملاء", "Our Services": "خدماتنا",
+    "Browse Events": "تصفح الفعاليات", "Private Events": "الفعاليات الخاصة", "My Tickets": "تذاكري", "Buyer Login": "تسجيل دخول العملاء", "Our Services": "خدماتنا",
     "Corporate Events": "فعاليات الشركات", Exhibitions: "المعارض", "Ticketing Services": "خدمات التذاكر", Staffing: "توفير طواقم العمل",
     "About iTicket": "عن iTicket", "OneStone Network": "شبكة ون ستون", "Contact Us": "تواصل معنا",
     "Privacy Policy": "سياسة الخصوصية", "Terms of Service": "الشروط والأحكام", "Refund Policy": "سياسة الاسترداد", "Cookie Policy": "سياسة ملفات تعريف الارتباط", "Delete Account": "حذف الحساب",
@@ -73,6 +74,8 @@ export function MarketingFooter() {
                   <li key={link.name}>
                     <Link
                       href={href(link.href)}
+                      target={link.href.startsWith("http") ? "_blank" : undefined}
+                      rel={link.href.startsWith("http") ? "noopener noreferrer" : undefined}
                       className="text-sm text-slate-600 transition-colors hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-300"
                     >
                       {ar ? translations[link.name] : link.name}

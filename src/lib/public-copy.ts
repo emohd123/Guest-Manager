@@ -640,6 +640,18 @@ export const publicArabicCopy: Record<string, string> = {
   "We sent a 6-digit code to": "أرسلنا رمزًا من 6 أرقام إلى",
   "Confirm": "تأكيد",
   "Send a new code": "إرسال رمز جديد",
+  "Contact us": "تواصل معنا",
+  "Message sent": "تم إرسال الرسالة",
+  "Thank you. We'll reply to your email within 24 hours.": "شكرًا لك. سنرد على بريدك الإلكتروني خلال 24 ساعة.",
+  "Send another message": "إرسال رسالة أخرى",
+  "Mobile number (optional)": "رقم الجوال (اختياري)",
+  "Company (optional)": "الشركة (اختياري)",
+  "How can we help?": "كيف يمكننا مساعدتك؟",
+  "Other ways to reach us": "طرق أخرى للتواصل معنا",
+  "WhatsApp": "واتساب",
+  "Please fill in your name, a valid email and your message.": "يرجى كتابة اسمك وبريد إلكتروني صحيح ورسالتك.",
+  "You've sent several messages already. Please try again in a few minutes.": "لقد أرسلت عدة رسائل. يرجى المحاولة بعد بضع دقائق.",
+  "We couldn't send your message right now. Please email or call us instead.": "تعذر إرسال رسالتك الآن. يرجى مراسلتنا بالبريد أو الاتصال بنا.",
 };
 
 export function translatePublicText(text: string, locale: string): string {

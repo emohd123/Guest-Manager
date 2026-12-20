@@ -1,11 +1,11 @@
 import { Resend } from "resend";
 import { getAppUrl } from "@/lib/app-urls";
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
 }
 
-function client() {
+export function client() {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.RESEND_FROM_EMAIL?.trim();
   if (!apiKey || !from) throw new Error("Resend is not configured");
@@ -17,7 +17,7 @@ function client() {
 const LOGO_URL = "https://www.iticket.info/iticket-mark.png";
 
 /** One simple branded email: logo, heading, a few lines, one button. */
-function layout({ heading, lines, button }: { heading: string; lines: string[]; button?: { label: string; href: string } }) {
+export function layout({ heading, lines, button }: { heading: string; lines: string[]; button?: { label: string; href: string } }) {
   const appUrl = getAppUrl();
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
