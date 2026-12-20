@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
-export const CONTACT_EMAIL = "info@onestoneads.com";
+export const CONTACT_EMAIL = "info@onestonead.com";
 const CONTACT_PHONE = "+973 3338 2466";
 const CONTACT_PHONE_LINK = "+97333382466";
 

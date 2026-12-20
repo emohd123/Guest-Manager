@@ -2,7 +2,7 @@ import { client, escapeHtml, layout } from "@/lib/transfer-emails";
 
 /** Where contact form messages go. Set CONTACT_INBOX_EMAIL in Vercel to change it (comma-separate for several). */
 export function contactInbox() {
-  const raw = process.env.CONTACT_INBOX_EMAIL?.trim() || "info@onestoneads.com";
+  const raw = process.env.CONTACT_INBOX_EMAIL?.trim() || "kelany@iticket.info";
   return raw.split(",").map((value) => value.trim()).filter(Boolean);
 }
 
