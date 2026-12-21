@@ -429,9 +429,9 @@ export async function POST(request: NextRequest) {
 
     if (subtotal > 0 && seatHoldToken) {
       // Paying on the bank's page can take longer than the 5-minute seat
-      // hold, so keep this buyer's seats for 20 minutes while they pay.
+      // hold, so keep this buyer's seats for 10 minutes while they pay.
       await db.execute(sql`update seat_holds
-        set expires_at = greatest(expires_at, now() + interval '20 minutes')
+        set expires_at = greatest(expires_at, now() + interval '10 minutes')
         where hold_token = ${seatHoldToken}::uuid and status = 'pending' and expires_at > now()`);
     }
 
