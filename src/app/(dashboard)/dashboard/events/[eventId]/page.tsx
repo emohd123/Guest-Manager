@@ -1,11 +1,12 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import Link from "next/link";
 import { trpc } from "@/lib/trpc/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ExternalLink, ExternalLinkIcon, FileSpreadsheet, Plus, Zap, Users, Ticket, Activity, TrendingUp } from "lucide-react";
+import { ExternalLink, ExternalLinkIcon, FileSpreadsheet, Plus, QrCode, Zap, Users, Ticket, Activity, TrendingUp } from "lucide-react";
+import { WalkInQrDialog } from "@/components/events/walk-in-qr-dialog";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ export default function EventOverviewPage({
   const { data: ticketTypeStats } = trpc.ticketTypes.stats.useQuery({ eventId });
   const { data: orderStats } = trpc.orders.stats.useQuery({ eventId });
   const { data: experience } = trpc.eventExperience.get.useQuery({ eventId });
+  const [walkInOpen, setWalkInOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -81,6 +83,15 @@ export default function EventOverviewPage({
 
   return (
     <div className="space-y-12 pb-20 px-2">
+      {canOpenPublicEventPage && (
+        <WalkInQrDialog
+          open={walkInOpen}
+          onOpenChange={setWalkInOpen}
+          companySlug={event.companySlug!}
+          eventSlug={event.slug}
+          eventTitle={event.title}
+        />
+      )}
       {/* Header */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <motion.div
@@ -93,7 +104,7 @@ export default function EventOverviewPage({
             Live Event Overview
           </p>
         </motion.div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           {canOpenPublicEventPage ? (
             <Button
               asChild
@@ -115,6 +126,16 @@ export default function EventOverviewPage({
                 : publicPageEnabled
                   ? "Public Page Unavailable"
                   : "Public Page Disabled"} <ExternalLink className="h-4 w-4" />
+            </Button>
+          )}
+          {canOpenPublicEventPage && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setWalkInOpen(true)}
+              className="theme-ghost-surface h-14 px-6 rounded-2xl font-black uppercase tracking-widest text-[10px] transition-all flex gap-3"
+            >
+              <QrCode className="h-4 w-4" /> Walk-in QR
             </Button>
           )}
           <Button
