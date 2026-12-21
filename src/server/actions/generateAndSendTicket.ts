@@ -6,6 +6,7 @@
 // 4. Sends the ticket email with the PDF attached via Resend
 
 import { renderToBuffer } from "@react-pdf/renderer";
+import { supportReplyTo } from "@/lib/support-email";
 import type { DocumentProps } from "@react-pdf/renderer";
 import React, { type ReactElement } from "react";
 import { createClient } from "@supabase/supabase-js";
@@ -256,9 +257,8 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
     ],
   };
 
-  if (ticketSentEmail.replyTo) {
-    sendOptions.replyTo = ticketSentEmail.replyTo;
-  }
+  // Organizer's own reply-to if they set one, otherwise iTicket support.
+  sendOptions.replyTo = ticketSentEmail.replyTo || supportReplyTo();
 
   try {
     const data = await resend.emails.send(sendOptions);

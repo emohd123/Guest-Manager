@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { getAppUrl } from "@/lib/app-urls";
+import { SUPPORT_EMAIL, supportReplyTo } from "@/lib/support-email";
 
 export function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
@@ -33,6 +34,7 @@ export function layout({ heading, lines, button }: { heading: string; lines: str
         ${button ? `<p style="margin:24px 0 0;text-align:center;"><a href="${button.href}" style="display:inline-block;background:#0891b2;color:#fff;text-decoration:none;font-weight:800;padding:12px 28px;border-radius:999px;">${button.label}</a></p>` : ""}
       </td></tr>
       <tr><td style="padding:20px 40px;border-top:1px solid #f0f0f0;text-align:center;font-size:13px;color:#9ca3af;">
+        Need help? Email <a href="mailto:${SUPPORT_EMAIL}" style="color:#377DFF;text-decoration:none;">${SUPPORT_EMAIL}</a> or just reply to this email.<br />
         Powered by <a href="${appUrl}" style="color:#377DFF;text-decoration:none;">iTicket</a>
       </td></tr>
     </table>
@@ -56,6 +58,7 @@ export async function sendTransferRequestEmail(data: { to: string; fromName: str
   });
   return resend.emails.send({
     from,
+    replyTo: supportReplyTo(),
     to: data.to,
     subject: `${data.fromName} sent you a ticket for ${data.eventTitle}`,
     html,
@@ -75,6 +78,7 @@ export async function sendTransferAcceptedEmail(data: { to: string; toName: stri
   });
   return resend.emails.send({
     from,
+    replyTo: supportReplyTo(),
     to: data.to,
     subject: `Ticket transferred: ${data.eventTitle}`,
     html,
@@ -94,6 +98,7 @@ export async function sendTransferDeclinedEmail(data: { to: string; toEmail: str
   });
   return resend.emails.send({
     from,
+    replyTo: supportReplyTo(),
     to: data.to,
     subject: `Ticket transfer declined: ${data.eventTitle}`,
     html,
@@ -114,6 +119,7 @@ export async function sendReceiveEmailCode(data: { to: string; code: string }) {
   });
   const result = await resend.emails.send({
     from,
+    replyTo: supportReplyTo(),
     to: data.to,
     subject: `Your iTicket code: ${data.code}`,
     html,
