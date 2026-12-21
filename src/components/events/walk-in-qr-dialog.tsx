@@ -19,10 +19,21 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
 }
 
+const LIVE_SITE = "https://www.iticket.info";
+
+/** The site guests should open: the live domain, or this test link's own address. */
+function walkInBaseUrl() {
+  if (typeof window === "undefined") return LIVE_SITE;
+  const host = window.location.hostname.toLowerCase();
+  // The old Vercel address and the bare domain both belong to the live site.
+  if (host === "iticket.info" || host.endsWith(".iticket.info") || host === "events-hub-vert.vercel.app") return LIVE_SITE;
+  return window.location.origin.replace(/\/$/, "");
+}
+
 /** Walk-in QR: guests at the door scan it and buy tickets with just their email. */
 export function WalkInQrDialog({ open, onOpenChange, companySlug, eventSlug, eventTitle }: WalkInQrDialogProps) {
   const [qr, setQr] = useState("");
-  const base = (process.env.NEXT_PUBLIC_APP_URL || (typeof window !== "undefined" ? window.location.origin : "https://www.iticket.info")).replace(/\/$/, "");
+  const base = walkInBaseUrl();
   const link = `${base}/w/${companySlug}/${eventSlug}`;
 
   useEffect(() => {
@@ -83,27 +94,27 @@ export function WalkInQrDialog({ open, onOpenChange, companySlug, eventSlug, eve
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] overflow-hidden sm:max-w-md">
+        <DialogHeader className="min-w-0">
           <DialogTitle className="flex items-center gap-2"><QrCode className="h-5 w-5 text-primary" /> Walk-in QR</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="break-words">
             Print this at the door. Guests scan it, choose tickets, type their email and pay. No account needed. Tickets arrive by email.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex justify-center rounded-2xl bg-white p-4">
+        <div className="flex min-w-0 justify-center rounded-2xl bg-white p-4">
           {qr ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={qr} alt="Walk-in QR code" className="h-64 w-64" />
+            <img src={qr} alt="Walk-in QR code" className="h-auto w-full max-w-64" />
           ) : (
             <div className="h-64 w-64 animate-pulse rounded-xl bg-zinc-100" />
           )}
         </div>
-        <div className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs">
+        <div className="flex min-w-0 items-center gap-2 overflow-hidden rounded-xl border border-border px-3 py-2 text-xs">
           <span className="min-w-0 flex-1 truncate font-mono">{link}</span>
-          <Button type="button" size="sm" variant="ghost" onClick={copyLink}><Copy className="h-4 w-4" /></Button>
-          <Button type="button" size="sm" variant="ghost" asChild><a href={link} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a></Button>
+          <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={copyLink}><Copy className="h-4 w-4" /></Button>
+          <Button type="button" size="sm" variant="ghost" className="shrink-0" asChild><a href={link} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a></Button>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid min-w-0 grid-cols-2 gap-2">
           <Button type="button" variant="outline" onClick={download} disabled={!qr}><Download className="mr-2 h-4 w-4" /> Download QR</Button>
           <Button type="button" onClick={printPoster} disabled={!qr}><Printer className="mr-2 h-4 w-4" /> Print poster</Button>
         </div>
