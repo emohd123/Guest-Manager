@@ -427,6 +427,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (subtotal > 0 && seatHoldToken) {
+      // Paying on the bank's page can take longer than the 5-minute seat
+      // hold, so keep this buyer's seats for 10 minutes while they pay.
+      await db.execute(sql`update seat_holds
+        set expires_at = greatest(expires_at, now() + interval '10 minutes')
+        where hold_token = ${seatHoldToken}::uuid and status = 'pending' and expires_at > now()`);
+    }
+
     if (subtotal > 0 && paymentMethod === "benefit") {
       if (!isBenefitConfigured()) {
         throw new CheckoutValidationError("BENEFIT payments are not available right now. Please pay by card.");
@@ -738,7 +746,9 @@ export async function POST(request: NextRequest) {
       throw error;
     }
 
-    for (const task of ticketTasks) {
+    // Wait for the ticket emails: on Vercel, work left running after the
+    // response can be stopped before the email is sent.
+    await Promise.allSettled(ticketTasks.map((task) =>
       generateAndSendTicket({
         ticketId: task.ticketId,
         toEmail: resolvedAttendeeEmail,
@@ -750,8 +760,8 @@ export async function POST(request: NextRequest) {
         eventStartsAt: event[0].startsAt,
         appBaseUrl: origin,
         eventSettings: event[0].settings,
-      }).catch((error) => console.error("[orders] ticket send failed:", error));
-    }
+      }).catch((error) => console.error("[orders] ticket send failed:", error)),
+    ));
 
     const ticketExpiresAt = event[0].endsAt ?? event[0].startsAt ?? null;
     return NextResponse.json({
