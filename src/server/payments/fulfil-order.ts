@@ -139,11 +139,13 @@ export async function fulfilPaidOrder({
     const ticketTypeNameById = new Map(ticketTypeRows.map((row) => [row.id, row.name ?? "Ticket"]));
 
     await db.transaction(async (tx) => {
-      // Only one caller can move the order out of "pending".
+      // Only one caller can complete the order. The bank has confirmed the
+      // money, so a "cancelled" order (an earlier cancel/failed try on the
+      // same payment page) is completed too: a paid order always gets tickets.
       const claimed = await tx
         .update(orders)
         .set({ status: "completed", completedAt: new Date(), metadata, updatedAt: new Date() })
-        .where(and(eq(orders.id, order.id), eq(orders.status, "pending")))
+        .where(and(eq(orders.id, order.id), inArray(orders.status, ["pending", "cancelled"])))
         .returning({ id: orders.id });
       if (!claimed[0]) return;
       fulfilled = true;
@@ -214,6 +216,12 @@ export async function fulfilPaidOrder({
       }
 
       if (seatHoldToken) {
+        // Seat holds last 5 minutes, but the bank page can take longer. The
+        // buyer has paid, so renew their own unbought hold before turning it
+        // into sold seats. A seat someone else already bought still fails.
+        await tx.execute(sql`update seat_holds
+          set expires_at = greatest(expires_at, now() + interval '5 minutes')
+          where hold_token = ${seatHoldToken}::uuid and status = 'pending'`);
         await tx.execute(sql`select finalize_seat_hold(
           ${seatHoldToken}::uuid,
           ${order.id}::uuid,
@@ -224,12 +232,22 @@ export async function fulfilPaidOrder({
   } catch (error) {
     // The customer has paid, so never cancel here: flag the order for staff.
     console.error(`[${logTag}] Paid order could not be fulfilled:`, order.orderNumber, error);
-    markNeedsReview(error instanceof FulfillmentError ? error.message : "Tickets could not be issued automatically.");
+    markNeedsReview(error instanceof FulfillmentError
+      ? error.message
+      : `Tickets could not be issued automatically: ${error instanceof Error ? error.message.slice(0, 300) : "unknown error"}`);
     await db.update(orders).set({ metadata, updatedAt: new Date() }).where(eq(orders.id, order.id));
     return outcomeFor(order, "review", "Your payment was received, but we could not issue the tickets automatically. Our team will contact you.");
   }
 
-  if (!fulfilled) return outcomeFor(order, "paid", "Payment received.");
+  if (!fulfilled) {
+    // Someone else completed it (the other bank callback); only say "paid" if it really is.
+    const [current] = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, order.id)).limit(1);
+    if (current?.status === "completed") return outcomeFor(order, "paid", "Payment received.");
+    console.error(`[${logTag}] Paid order was not completed:`, order.orderNumber, current?.status);
+    markNeedsReview(`Payment captured but order status is ${current?.status ?? "unknown"}.`);
+    await db.update(orders).set({ metadata, updatedAt: new Date() }).where(eq(orders.id, order.id));
+    return outcomeFor(order, "review", "Your payment was received, but we could not issue the tickets automatically. Our team will contact you.");
+  }
 
   const [eventRow] = await db
     .select({ title: events.title, startsAt: events.startsAt, settings: events.settings })
@@ -237,7 +255,9 @@ export async function fulfilPaidOrder({
     .where(eq(events.id, eventId))
     .limit(1);
 
-  for (const task of ticketTasks) {
+  // Wait for the ticket emails: on Vercel, work left running after the
+  // response can be stopped before the email is sent.
+  await Promise.allSettled(ticketTasks.map((task) =>
     generateAndSendTicket({
       ticketId: task.ticketId,
       toEmail: attendeeEmail,
@@ -249,8 +269,8 @@ export async function fulfilPaidOrder({
       eventStartsAt: eventRow?.startsAt ?? new Date(),
       appBaseUrl,
       eventSettings: eventRow?.settings,
-    }).catch((emailErr) => console.error(`[${logTag}] Failed to send ticket email:`, emailErr));
-  }
+    }).catch((emailErr) => console.error(`[${logTag}] Failed to send ticket email:`, emailErr)),
+  ));
 
   try {
     await sendRegistrationConfirmation({
