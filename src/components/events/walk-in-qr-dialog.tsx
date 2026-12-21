@@ -13,6 +13,7 @@ type WalkInQrDialogProps = {
   companySlug: string;
   eventSlug: string;
   eventTitle: string;
+  coverImageUrl?: string | null;
 };
 
 function escapeHtml(value: string) {
@@ -31,7 +32,7 @@ function walkInBaseUrl() {
 }
 
 /** Walk-in QR: guests at the door scan it and buy tickets with just their email. */
-export function WalkInQrDialog({ open, onOpenChange, companySlug, eventSlug, eventTitle }: WalkInQrDialogProps) {
+export function WalkInQrDialog({ open, onOpenChange, companySlug, eventSlug, eventTitle, coverImageUrl }: WalkInQrDialogProps) {
   const [qr, setQr] = useState("");
   const base = walkInBaseUrl();
   const link = `${base}/w/${companySlug}/${eventSlug}`;
@@ -62,35 +63,55 @@ export function WalkInQrDialog({ open, onOpenChange, companySlug, eventSlug, eve
 
   const printPoster = useCallback(() => {
     if (!qr) return;
-    const win = window.open("", "_blank", "width=800,height=1000");
-    if (!win) {
-      toast.error("Allow pop-ups to print the poster");
-      return;
-    }
     const title = escapeHtml(eventTitle);
-    win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title} – Walk-in tickets</title>
+    const cover = coverImageUrl && /^https?:\/\//i.test(coverImageUrl) ? escapeHtml(coverImageUrl) : "";
+    // A4 poster: the event picture and the QR, in the iTicket colours.
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title} - Walk-in QR</title>
 <style>
-  @page { size: A4; margin: 16mm; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; text-align: center; color: #09090b; margin: 0; }
-  .wrap { padding: 24px 16px; }
-  img.logo { height: 44px; }
-  h1 { font-size: 34px; margin: 22px 0 6px; }
-  h2 { font-size: 26px; margin: 0; color: #0e7490; }
-  p.ar { font-size: 24px; margin: 6px 0 0; color: #0e7490; direction: rtl; }
-  img.qr { width: 360px; height: 360px; margin: 22px auto 10px; display: block; }
-  ol { display: inline-block; text-align: left; font-size: 18px; line-height: 1.7; margin: 8px 0; }
-  .link { font-size: 14px; color: #52525b; word-break: break-all; margin-top: 12px; }
-</style></head><body><div class="wrap">
-  <img class="logo" src="${base}/iticket-logo.png" alt="iTicket" />
-  <h1>${title}</h1>
-  <h2>Scan to buy your ticket</h2>
-  <p class="ar">امسح الرمز لشراء تذكرتك</p>
-  <img class="qr" src="${qr}" alt="QR code" />
-  <ol><li>Scan with your phone camera</li><li>Choose tickets and type your email</li><li>Pay and get your ticket by email</li></ol>
-  <div class="link">${escapeHtml(link)}</div>
-</div><script>window.onload = function () { setTimeout(function () { window.print(); }, 300); };</script></body></html>`);
-    win.document.close();
-  }, [qr, eventTitle, base, link]);
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: #fff; }
+  .page { width: 210mm; height: 297mm; margin: 0 auto; overflow: hidden; position: relative;
+    background: radial-gradient(circle at 15% 10%, rgba(219,39,119,.45), transparent 45%), radial-gradient(circle at 90% 85%, rgba(37,99,235,.55), transparent 50%), linear-gradient(160deg, #1e1b4b, #4c1d95 55%, #111827);
+    display: flex; flex-direction: column; align-items: center; padding: 14mm 14mm 12mm; }
+  .cover { width: 100%; height: 125mm; border-radius: 9mm; overflow: hidden; box-shadow: 0 6mm 14mm rgba(0,0,0,.45); border: 1mm solid rgba(255,255,255,.18); }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .page.nopic { justify-content: center; }
+  .card { margin-top: -14mm; position: relative; background: #fff; border-radius: 9mm; padding: 7mm; box-shadow: 0 8mm 18mm rgba(0,0,0,.5); }
+  .card img { width: 100mm; height: 100mm; display: block; }
+  .page.nopic .card { margin-top: 0; }
+  .page.nopic .card img { width: 125mm; height: 125mm; }
+  .scan { margin-top: 9mm; font-size: 30px; font-weight: 900; letter-spacing: .02em; text-align: center; }
+  .scan-ar { margin-top: 2mm; font-size: 26px; font-weight: 700; direction: rtl; opacity: .9; }
+  .bar { margin-top: 6mm; width: 60mm; height: 1.6mm; border-radius: 1mm; background: linear-gradient(90deg, #2563eb, #7c3aed 50%, #db2777); }
+  .brand { position: absolute; bottom: 9mm; font-size: 15px; font-weight: 800; letter-spacing: .25em; opacity: .75; }
+  @media screen { body { background: #e4e4e7; } .page { margin: 16px auto; box-shadow: 0 10px 40px rgba(0,0,0,.3); } }
+</style></head><body><div class="page${cover ? "" : " nopic"}">
+  ${cover ? `<div class="cover"><img src="${cover}" alt="" /></div>` : ""}
+  <div class="card"><img src="${qr}" alt="QR code" /></div>
+  <div class="scan">Scan to buy your ticket</div>
+  <div class="scan-ar">امسح الرمز لشراء تذكرتك</div>
+  <div class="bar"></div>
+  <div class="brand">iTICKET</div>
+</div><script>
+  // Print once the pictures have loaded (or after a few seconds anyway).
+  var done = false;
+  function go() { if (done) return; done = true; setTimeout(function () { window.print(); }, 200); }
+  window.onload = function () {
+    var imgs = Array.prototype.slice.call(document.images);
+    var left = imgs.filter(function (img) { return !img.complete; }).length;
+    if (!left) return go();
+    imgs.forEach(function (img) { if (!img.complete) { img.onload = img.onerror = function () { if (--left <= 0) go(); }; } });
+    setTimeout(go, 4000);
+  };
+</script></body></html>`;
+    // Open the poster from a blob page so the event picture loads normally.
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    const win = window.open(url, "_blank", "width=820,height=1100");
+    if (!win) toast.error("Allow pop-ups to print the poster");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }, [qr, eventTitle, coverImageUrl]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
