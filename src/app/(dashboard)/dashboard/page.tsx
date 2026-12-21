@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { AiToolsCard } from "@/components/dashboard/ai-tools-card";
 import { CountUp } from "@/components/visual/reactbits";
+import { PaidNoTicketBanner } from "@/components/orders/paid-no-ticket";
 
 
 export default function DashboardPage() {
@@ -50,6 +51,7 @@ export default function DashboardPage() {
     },
     { enabled: adminQueriesEnabled }
   );
+  const { data: attention } = trpc.orders.attention.useQuery(undefined, { enabled: adminQueriesEnabled });
   useEffect(() => {
     if (access?.readOnly || access?.scoped) router.replace("/dashboard/events");
   }, [access?.readOnly, access?.scoped, router]);
@@ -159,6 +161,12 @@ export default function DashboardPage() {
           </Button>
         </Link>
       </div>
+
+      <PaidNoTicketBanner
+        count={attention?.count ?? 0}
+        actionLabel="Fix now"
+        onShow={() => router.push("/dashboard/orders?show=attention")}
+      />
 
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((stat) => {

@@ -11,6 +11,7 @@ import { use, useState } from "react";
 import { format } from "date-fns";
 import { trpc } from "@/lib/trpc/client";
 import { formatAmount } from "@/lib/marketplace";
+import { OrderFixActions, PaidNoTicketBadge, PaidNoTicketBanner } from "@/components/orders/paid-no-ticket";
 
 const PAYMENT_LABELS: Record<string, string> = {
   benefit: "BENEFIT debit",
@@ -22,12 +23,17 @@ const PAYMENT_LABELS: Record<string, string> = {
 export default function OrdersPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params);
 
+  const { data: access } = trpc.settings.getAccess.useQuery();
+  const readOnly = access === undefined || access.readOnly === true;
+  const [onlyAttention, setOnlyAttention] = useState(false);
   const { data, isLoading } = trpc.orders.list.useQuery({
     eventId,
     limit: 200,
   });
 
-  const orders = data?.orders ?? [];
+  const allOrders = data?.orders ?? [];
+  const attentionCount = allOrders.filter((order) => order.attentionReason).length;
+  const orders = onlyAttention ? allOrders.filter((order) => order.attentionReason) : allOrders;
   const utils = trpc.useUtils();
   const [downloading, setDownloading] = useState(false);
 
@@ -96,11 +102,25 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
     {
       accessorKey: "status",
       header: "Status",
-      cell: ({ row }: any) => <span className="capitalize">{row.original.status}</span>
+      cell: ({ row }: any) => (
+        <div className="space-y-1">
+          <span className="capitalize">{row.original.status}</span>
+          <PaidNoTicketBadge order={row.original} />
+        </div>
+      ),
     },
+    ...(readOnly
+      ? []
+      : [
+          {
+            id: "fix",
+            header: "",
+            cell: ({ row }: any) => <OrderFixActions order={row.original} compact />,
+          },
+        ]),
   ];
 
-  if (!isLoading && orders.length === 0) {
+  if (!isLoading && allOrders.length === 0) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
@@ -135,6 +155,15 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
         </div>
         {downloadButton}
       </div>
+
+      {onlyAttention ? (
+        <div className="flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm">
+          <span className="font-semibold">Showing paid orders with no ticket</span>
+          <Button variant="outline" size="sm" onClick={() => setOnlyAttention(false)}>Show all orders</Button>
+        </div>
+      ) : (
+        <PaidNoTicketBanner count={attentionCount} onShow={() => setOnlyAttention(true)} />
+      )}
 
       <DataTable
         columns={columns}
