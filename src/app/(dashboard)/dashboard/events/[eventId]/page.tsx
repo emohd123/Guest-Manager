@@ -90,6 +90,7 @@ export default function EventOverviewPage({
           companySlug={event.companySlug!}
           eventSlug={event.slug}
           eventTitle={event.title}
+          coverImageUrl={event.coverImageUrl}
         />
       )}
       {/* Header */}
