@@ -18,6 +18,8 @@ import {
   promotions,
 } from "@/server/db/schema";
 import { generateAndSendTicket } from "@/server/actions/generateAndSendTicket";
+import { hashWalkInKey, readWalkInKey } from "@/server/payments/walk-in-key";
+import { createTicketQrPayload } from "@/lib/ticket-qr";
 import { createBenefitCheckout } from "@/server/payments/benefit-orders";
 import { isBenefitConfigured } from "@/lib/benefit";
 import { createMpgsCheckout } from "@/server/payments/mpgs-orders";
@@ -117,6 +119,10 @@ export async function POST(request: NextRequest) {
     if (!resolvedAttendeeEmail) {
       return NextResponse.json({ error: "Please enter your email to receive the tickets." }, { status: 400 });
     }
+    // Walk-in quick buy: the browser sends a random key so the page can show
+    // the ticket QR codes right after paying (only its hash is stored).
+    const walkInKey = body?.walkIn === true ? readWalkInKey(body?.walkInKey) : null;
+    const walkInKeyHash = walkInKey ? hashWalkInKey(walkInKey) : undefined;
     if (walkInGuest) {
       // Walk-in guests buy general tickets only (no seat map), a few at a time.
       if (selectedSeatIds?.length || seatHoldToken || seatsIo) {
@@ -446,6 +452,7 @@ export async function POST(request: NextRequest) {
           currency: currencies[0],
           promoCode: appliedPromo?.code ?? "",
           discountPercentage,
+          walkInKeyHash,
         });
         return NextResponse.json({ checkoutUrl });
       } catch (benefitError) {
@@ -482,6 +489,7 @@ export async function POST(request: NextRequest) {
           currency: currencies[0],
           promoCode: appliedPromo?.code ?? "",
           discountPercentage,
+          walkInKeyHash,
         });
         return NextResponse.json({ checkoutUrl });
       } catch (mpgsError) {
@@ -607,6 +615,7 @@ export async function POST(request: NextRequest) {
           total: subtotal,
           currency: normalizedCartItems[0]?.currency ?? "BHD",
           completedAt: new Date(),
+          ...(walkInKeyHash ? { metadata: { walkInKeyHash } } : {}),
         })
         .returning();
       orderId = order.id;
@@ -744,10 +753,20 @@ export async function POST(request: NextRequest) {
       }).catch((error) => console.error("[orders] ticket send failed:", error));
     }
 
+    const ticketExpiresAt = event[0].endsAt ?? event[0].startsAt ?? null;
     return NextResponse.json({
       success: true,
       orderNumber,
       orderId,
+      // Walk-in quick buy shows the entry QR codes on screen straight away.
+      ...(body?.walkIn === true
+        ? {
+            tickets: ticketTasks.map((task) => ({
+              ticketTypeName: task.ticketTypeName,
+              qrValue: createTicketQrPayload(task.barcode, ticketExpiresAt ? new Date(ticketExpiresAt).toISOString() : null),
+            })),
+          }
+        : {}),
     });
   } catch (error) {
     if (error instanceof CheckoutValidationError) {

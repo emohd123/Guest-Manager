@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/marketplace";
 import { parseDbTimestamp } from "@/lib/timezones";
 import { readSeatsIoChartKey } from "@/lib/seatsio";
+import { newWalkInKey, WalkInTicketQrs, type WalkInTicket } from "@/components/public/walk-in-ticket-qrs";
 
 type PaymentMethod = "benefit" | "mpgs" | "card";
 
@@ -120,6 +121,7 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneEmail, setDoneEmail] = useState<string | null>(null);
+  const [doneTickets, setDoneTickets] = useState<WalkInTicket[]>([]);
 
   useEffect(() => {
     // A signed-in visitor gets their email filled in; guests just type one.
@@ -206,6 +208,7 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
         headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           walkIn: true,
+          walkInKey: newWalkInKey(),
           companySlug,
           eventSlug,
           attendeeEmail: cleanEmail,
@@ -228,6 +231,7 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
       }
       if (result.success) {
         setDoneEmail(cleanEmail);
+        setDoneTickets(Array.isArray(result.tickets) ? result.tickets : []);
         setQuantities({});
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
@@ -308,8 +312,9 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><CheckCircle2 className="h-7 w-7" /></div>
           <h2 className="mt-4 text-2xl font-black text-zinc-950">{t.doneTitle}</h2>
           <p className="mt-2 text-sm text-zinc-600">{t.doneBody} <strong className="text-zinc-950">{doneEmail}</strong></p>
-          <p className="mt-1 text-sm text-zinc-600">{t.doneHint}</p>
-          <button type="button" onClick={() => setDoneEmail(null)} className="mt-6 h-12 w-full rounded-xl border border-zinc-200 font-black text-zinc-800">{t.buyMore}</button>
+          {doneTickets.length === 0 && <p className="mt-1 text-sm text-zinc-600">{t.doneHint}</p>}
+          <WalkInTicketQrs tickets={doneTickets} locale={locale} />
+          <button type="button" onClick={() => { setDoneEmail(null); setDoneTickets([]); }} className="mt-6 h-12 w-full rounded-xl border border-zinc-200 font-black text-zinc-800">{t.buyMore}</button>
         </section>
       </>,
     );

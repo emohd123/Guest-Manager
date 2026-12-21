@@ -30,6 +30,8 @@ export type CheckoutSnapshot = {
   eventTitle: string;
   promoCode: string;
   discountPercentage: number;
+  /** Walk-in quick buy: hash of the buyer's browser key, so the payment result page can show the ticket QR codes. */
+  walkInKeyHash?: string;
 };
 
 export type CreateHostedCheckoutInput = {
@@ -50,6 +52,7 @@ export type CreateHostedCheckoutInput = {
   currency: string;
   promoCode: string;
   discountPercentage: number;
+  walkInKeyHash?: string;
 };
 
 export function checkoutSnapshot(input: CreateHostedCheckoutInput): CheckoutSnapshot {
@@ -63,6 +66,7 @@ export function checkoutSnapshot(input: CreateHostedCheckoutInput): CheckoutSnap
     eventTitle: input.eventTitle,
     promoCode: input.promoCode,
     discountPercentage: input.discountPercentage,
+    ...(input.walkInKeyHash ? { walkInKeyHash: input.walkInKeyHash } : {}),
   };
 }
 
