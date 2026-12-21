@@ -4,6 +4,15 @@ import { orders, orderItems, ticketTypes, guests, tickets, events } from "@/serv
 import { and, eq, sql } from "drizzle-orm";
 import { sendTicketEmail } from "@/server/actions/email";
 import crypto from "crypto";
+import {
+  attentionCandidateSql,
+  bankReference,
+  issueTicketsForPaidOrder,
+  paidNoTicketReason,
+  resendOrderTickets,
+  staffAppBaseUrl,
+} from "@/server/payments/paid-order-repair";
+import { getDb } from "@/server/db";
 
 type OrderRow = {
   id: string;
@@ -68,6 +77,8 @@ export const ordersRouter = router({
         eventId: z.string().uuid().optional(),
         status: z.enum(["cart", "pending", "completed", "cancelled", "refunded"]).optional(),
         search: z.string().optional(),
+        /** Only orders the bank took money for but that have no tickets. */
+        needsAttention: z.boolean().optional(),
         limit: z.number().min(1).max(200).default(50),
         offset: z.number().min(0).default(0),
       })
@@ -82,6 +93,11 @@ export const ordersRouter = router({
 
       if (input.eventId) query = query.eq("event_id", input.eventId);
       if (input.status) query = query.eq("status", input.status);
+      if (input.needsAttention) {
+        query = query
+          .not("status", "in", "(completed,refunded)")
+          .or("metadata->mpgs->>status.eq.CAPTURED,metadata->benefit->>result.eq.CAPTURED,metadata->mpgs->>needsReview.not.is.null,metadata->benefit->>needsReview.not.is.null");
+      }
       if (input.search) {
         query = query.or(
           `order_number.ilike.%${input.search}%,email.ilike.%${input.search}%,name.ilike.%${input.search}%`
@@ -110,7 +126,12 @@ export const ordersRouter = router({
       }
 
       return {
-        orders: ((data ?? []) as OrderRow[]).map((row) => ({ ...mapOrder(row), transfers: transfersByOrder.get(row.id) ?? [] })),
+        orders: ((data ?? []) as OrderRow[]).map((row) => ({
+          ...mapOrder(row),
+          transfers: transfersByOrder.get(row.id) ?? [],
+          attentionReason: paidNoTicketReason(row),
+          bankReference: bankReference(row.metadata),
+        })),
         total: count ?? 0,
       };
     }),
@@ -355,4 +376,33 @@ export const ordersRouter = router({
         ticketsSold,
       };
     }),
+
+  /** How many orders were paid at the bank but have no tickets yet. */
+  attention: protectedProcedure
+    .input(z.object({ eventId: z.string().uuid().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+      const conditions = [eq(orders.companyId, ctx.companyId), attentionCandidateSql];
+      if (input?.eventId) conditions.push(eq(orders.eventId, input.eventId));
+      const rows = await db
+        .select({ id: orders.id, status: orders.status, metadata: orders.metadata, eventId: orders.eventId })
+        .from(orders)
+        .where(and(...conditions))
+        .limit(200);
+      const flagged = rows.filter((row) => paidNoTicketReason(row));
+      return { count: flagged.length, eventIds: [...new Set(flagged.map((row) => row.eventId))] };
+    }),
+
+  /** Issues the tickets of an order the bank took money for, and emails them. */
+  issueTickets: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const result = await issueTicketsForPaidOrder(input.id, ctx.companyId, staffAppBaseUrl());
+      return { status: result.status, message: result.message, seatDropped: result.seatDropped };
+    }),
+
+  /** Emails the tickets of a completed order again. */
+  resendTickets: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => resendOrderTickets(input.id, ctx.companyId, staffAppBaseUrl())),
 });

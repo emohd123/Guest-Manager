@@ -24,18 +24,29 @@ import {
 import { cn } from "@/lib/utils";
 import { formatAmount, formatMoney } from "@/lib/marketplace";
 import { trpc } from "@/lib/trpc/client";
+import { OrderFixActions, PaidNoTicketBadge, PaidNoTicketBanner } from "@/components/orders/paid-no-ticket";
 import { format } from "date-fns";
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function OrdersPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("all");
 
+  // The dashboard home alert links here with ?show=attention.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("show") === "attention") setStatus("attention");
+  }, []);
+
+  const { data: access } = trpc.settings.getAccess.useQuery();
+  const readOnly = access?.readOnly === true;
   const { data: statsData } = trpc.orders.stats.useQuery({});
+  const { data: attention } = trpc.orders.attention.useQuery(undefined, { enabled: access !== undefined && !readOnly && access.scoped !== true });
+  const needsAttention = status === "attention";
   const { data, isLoading } = trpc.orders.list.useQuery({
     search: search || undefined,
-    status: status !== "all" ? (status as "cart" | "pending" | "completed" | "cancelled" | "refunded") : undefined,
+    needsAttention: needsAttention || undefined,
+    status: status !== "all" && !needsAttention ? (status as "cart" | "pending" | "completed" | "cancelled" | "refunded") : undefined,
     limit: 50,
     offset: 0,
   });
@@ -148,6 +159,11 @@ export default function OrdersPage() {
 
       {/* History Section */}
       <div className="space-y-6">
+        {!needsAttention ? (
+          <div className="px-2">
+            <PaidNoTicketBanner count={attention?.count ?? 0} onShow={() => setStatus("attention")} />
+          </div>
+        ) : null}
         <div className="flex items-center gap-4 px-2">
           <h2 className="text-xl font-black text-foreground dark:text-white italic">Transaction History</h2>
           <div className="h-px flex-1 bg-border dark:bg-white/5" />
@@ -164,11 +180,12 @@ export default function OrdersPage() {
             />
           </div>
           <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger className="theme-input h-14 w-[200px] rounded-2xl font-bold focus:ring-primary">
+            <SelectTrigger className="theme-input h-14 w-[220px] rounded-2xl font-bold focus:ring-primary">
               <SelectValue placeholder="All Statuses" />
             </SelectTrigger>
             <SelectContent className="rounded-2xl border border-border bg-popover text-popover-foreground dark:border-white/10 dark:bg-[#1A1C30] dark:text-white">
               <SelectItem value="all" className="rounded-xl">All Statuses</SelectItem>
+              <SelectItem value="attention" className="rounded-xl text-red-500">Paid – no ticket</SelectItem>
               <SelectItem value="completed" className="rounded-xl">Completed</SelectItem>
               <SelectItem value="pending" className="rounded-xl">Pending</SelectItem>
               <SelectItem value="refunded" className="rounded-xl">Refunded</SelectItem>
@@ -189,7 +206,9 @@ export default function OrdersPage() {
             </div>
             <h3 className="mb-2 text-xl font-black text-foreground dark:text-white">No Transactions</h3>
             <p className="mx-auto max-w-xs text-sm text-muted-foreground dark:text-white/30">
-              We couldn&apos;t find any orders matching your current filters.
+              {needsAttention
+                ? "Every paid order has its tickets."
+                : "We couldn\u2019t find any orders matching your current filters."}
             </p>
           </div>
         ) : (
@@ -203,6 +222,7 @@ export default function OrdersPage() {
                     <th className="py-6 px-8 font-black uppercase tracking-widest text-[10px]">Amount</th>
                     <th className="py-6 px-8 font-black uppercase tracking-widest text-[10px]">Status</th>
                     <th className="py-6 px-8 font-black uppercase tracking-widest text-[10px]">Timestamp</th>
+                    {!readOnly ? <th className="py-6 px-8 font-black uppercase tracking-widest text-[10px]">Fix</th> : null}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border dark:divide-white/5">
@@ -233,10 +253,16 @@ export default function OrdersPage() {
                         >
                           {order.status}
                         </Badge>
+                        <PaidNoTicketBadge order={order} className="mt-2" />
                       </td>
                       <td className="py-3 px-8 text-muted-foreground dark:text-white/40 font-bold uppercase tracking-tighter text-[10px]">
                         {format(parseDbTimestamp(order.createdAt), "MMM d, HH:mm")}
                       </td>
+                      {!readOnly ? (
+                        <td className="py-3 px-8">
+                          <OrderFixActions order={order} compact />
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
