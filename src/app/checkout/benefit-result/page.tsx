@@ -1,9 +1,11 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { readStoredWalkInKey, WalkInTicketQrs, type WalkInTicket } from "@/components/public/walk-in-ticket-qrs";
 
 function BenefitResult() {
   const searchParams = useSearchParams();
@@ -13,7 +15,28 @@ function BenefitResult() {
   const company = searchParams.get("company");
   const event = searchParams.get("event");
   const via = searchParams.get("via");
-  const eventHref = company && event ? `/e/${company}/${event}#tickets` : "/";
+  // Walk-in guests (bought from the event's walk-in QR) have no account:
+  // send them back to the quick-buy page instead of My Tickets / sign-in.
+  const [guest, setGuest] = useState(false);
+  useEffect(() => {
+    createClient().auth.getUser().then(({ data }) => setGuest(!data.user)).catch(() => undefined);
+  }, []);
+  // Walk-in quick buy: show the entry QR codes here, right after paying.
+  const [walkInTickets, setWalkInTickets] = useState<WalkInTicket[]>([]);
+  useEffect(() => {
+    const key = readStoredWalkInKey();
+    if (status !== "paid" || !orderNumber || !key) return;
+    fetch("/api/orders/walk-in-tickets", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ order: orderNumber, key }),
+    })
+      .then((response) => (response.ok ? response.json() : { tickets: [] }))
+      .then((result: { tickets?: WalkInTicket[] }) => setWalkInTickets(Array.isArray(result.tickets) ? result.tickets : []))
+      .catch(() => undefined);
+  }, [status, orderNumber]);
+  const walkInBuy = walkInTickets.length > 0;
+  const eventHref = company && event ? (guest || walkInBuy ? `/w/${company}/${event}` : `/e/${company}/${event}#tickets`) : "/";
 
   const paid = status === "paid";
   const review = status === "review";
@@ -26,7 +49,7 @@ function BenefitResult() {
       : "bg-rose-50 text-rose-700";
 
   return (
-    <main className="min-h-screen bg-zinc-50 px-4 py-16">
+    <main dir="ltr" className="min-h-screen bg-zinc-50 px-4 py-16">
       <section className="mx-auto max-w-xl rounded-3xl border border-zinc-200 bg-white p-7 text-center shadow-sm sm:p-9">
         <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${tone}`}>
           <Icon className="h-7 w-7" />
@@ -34,11 +57,12 @@ function BenefitResult() {
         <p className="mt-5 text-xs font-black uppercase tracking-[.18em] text-cyan-700">{via === "card" ? "Card payment" : "BENEFIT payment"}</p>
         <h1 className="mt-1 text-3xl font-black tracking-tight text-zinc-950">{title}</h1>
         <p className="mt-3 text-sm text-zinc-600">
-          {paid ? "Your tickets are ready and have been emailed to you." : message}
+          {paid ? (walkInBuy ? "Your tickets have been emailed to you too." : guest ? "Your tickets have been emailed to you. Show the QR code in the email at the door." : "Your tickets are ready and have been emailed to you.") : message}
         </p>
         {orderNumber && <p className="mt-2 text-xs font-bold text-zinc-500">Order {orderNumber}</p>}
+        {paid && <div className="mx-auto max-w-sm text-left"><WalkInTicketQrs tickets={walkInTickets} /></div>}
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
-          {paid || review ? (
+          {(paid || review) && (guest || walkInBuy) ? null : paid || review ? (
             <Link href="/account/tickets" className="rounded-xl bg-cyan-600 px-5 py-3 font-black text-white hover:bg-cyan-700">
               View my tickets
             </Link>
@@ -48,7 +72,7 @@ function BenefitResult() {
             </Link>
           )}
           <Link href={paid || review ? eventHref : "/contact"} className="rounded-xl border border-zinc-200 px-5 py-3 font-black text-zinc-800 hover:bg-zinc-50">
-            {paid || review ? "Back to event" : "Contact support"}
+            {paid || review ? (guest || walkInBuy ? "Buy more tickets" : "Back to event") : "Contact support"}
           </Link>
         </div>
       </section>

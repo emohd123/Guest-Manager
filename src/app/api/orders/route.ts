@@ -18,6 +18,8 @@ import {
   promotions,
 } from "@/server/db/schema";
 import { generateAndSendTicket } from "@/server/actions/generateAndSendTicket";
+import { hashWalkInKey, readWalkInKey } from "@/server/payments/walk-in-key";
+import { createTicketQrPayload } from "@/lib/ticket-qr";
 import { createBenefitCheckout } from "@/server/payments/benefit-orders";
 import { isBenefitConfigured } from "@/lib/benefit";
 import { createMpgsCheckout } from "@/server/payments/mpgs-orders";
@@ -42,6 +44,17 @@ function normalizeQuantity(value: unknown) {
 
 class CheckoutValidationError extends Error {}
 
+const WALK_IN_MAX_TICKETS = 10;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function isWalkInGuestRequest(body: unknown) {
+  if (!body || typeof body !== "object") return false;
+  const { walkIn, attendeeEmail } = body as { walkIn?: unknown; attendeeEmail?: unknown };
+  if (walkIn !== true || typeof attendeeEmail !== "string") return false;
+  const email = attendeeEmail.trim();
+  return email.length <= 254 && EMAIL_PATTERN.test(email);
+}
+
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createSupabaseServerClient();
@@ -51,13 +64,16 @@ export async function POST(request: NextRequest) {
       ? await supabase.auth.getUser(bearerToken)
       : await supabase.auth.getUser();
     const buyer = authData.user;
-    if (!buyer) {
+    const body = await request.json();
+    // Walk-in quick buy (the event's walk-in QR page): a guest may buy without
+    // an account. Tickets go to the email they type, like any other order.
+    const walkInGuest = !buyer && isWalkInGuestRequest(body);
+    if (!buyer && !walkInGuest) {
       return NextResponse.json(
         { error: "Please sign in before purchasing tickets.", code: "AUTH_REQUIRED" },
         { status: 401 },
       );
     }
-    const body = await request.json();
     const {
       companySlug,
       eventSlug,
@@ -91,13 +107,32 @@ export async function POST(request: NextRequest) {
     };
 
     const buyerName =
-      typeof buyer.user_metadata?.full_name === "string"
+      typeof buyer?.user_metadata?.full_name === "string"
         ? buyer.user_metadata.full_name
-        : typeof buyer.user_metadata?.name === "string"
+        : typeof buyer?.user_metadata?.name === "string"
           ? buyer.user_metadata.name
           : "Guest";
-    const resolvedAttendeeName = attendeeName?.trim() || buyerName;
-    const resolvedAttendeeEmail = attendeeEmail?.trim() || buyer.email || "";
+    const resolvedAttendeeName = (typeof attendeeName === "string" && attendeeName.trim().slice(0, 120)) || buyerName;
+    const resolvedAttendeeEmail = walkInGuest
+      ? String(attendeeEmail).trim().toLowerCase()
+      : attendeeEmail?.trim() || buyer?.email || "";
+    if (!resolvedAttendeeEmail) {
+      return NextResponse.json({ error: "Please enter your email to receive the tickets." }, { status: 400 });
+    }
+    // Walk-in quick buy: the browser sends a random key so the page can show
+    // the ticket QR codes right after paying (only its hash is stored).
+    const walkInKey = body?.walkIn === true ? readWalkInKey(body?.walkInKey) : null;
+    const walkInKeyHash = walkInKey ? hashWalkInKey(walkInKey) : undefined;
+    if (walkInGuest) {
+      // Walk-in guests buy general tickets only (no seat map), a few at a time.
+      if (selectedSeatIds?.length || seatHoldToken || seatsIo) {
+        return NextResponse.json({ error: "Please choose seats on the full event page." }, { status: 400 });
+      }
+      const walkInCount = (requestedCartItems ?? []).reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0);
+      if (walkInCount > WALK_IN_MAX_TICKETS) {
+        return NextResponse.json({ error: `Walk-in orders are limited to ${WALK_IN_MAX_TICKETS} tickets.` }, { status: 400 });
+      }
+    }
 
     // Seats.io selections are external object IDs and must use the event's
     // active ticket type. The browser price/ID is only a display hint; resolve
@@ -417,6 +452,7 @@ export async function POST(request: NextRequest) {
           currency: currencies[0],
           promoCode: appliedPromo?.code ?? "",
           discountPercentage,
+          walkInKeyHash,
         });
         return NextResponse.json({ checkoutUrl });
       } catch (benefitError) {
@@ -453,6 +489,7 @@ export async function POST(request: NextRequest) {
           currency: currencies[0],
           promoCode: appliedPromo?.code ?? "",
           discountPercentage,
+          walkInKeyHash,
         });
         return NextResponse.json({ checkoutUrl });
       } catch (mpgsError) {
@@ -578,6 +615,7 @@ export async function POST(request: NextRequest) {
           total: subtotal,
           currency: normalizedCartItems[0]?.currency ?? "BHD",
           completedAt: new Date(),
+          ...(walkInKeyHash ? { metadata: { walkInKeyHash } } : {}),
         })
         .returning();
       orderId = order.id;
@@ -715,10 +753,20 @@ export async function POST(request: NextRequest) {
       }).catch((error) => console.error("[orders] ticket send failed:", error));
     }
 
+    const ticketExpiresAt = event[0].endsAt ?? event[0].startsAt ?? null;
     return NextResponse.json({
       success: true,
       orderNumber,
       orderId,
+      // Walk-in quick buy shows the entry QR codes on screen straight away.
+      ...(body?.walkIn === true
+        ? {
+            tickets: ticketTasks.map((task) => ({
+              ticketTypeName: task.ticketTypeName,
+              qrValue: createTicketQrPayload(task.barcode, ticketExpiresAt ? new Date(ticketExpiresAt).toISOString() : null),
+            })),
+          }
+        : {}),
     });
   } catch (error) {
     if (error instanceof CheckoutValidationError) {
