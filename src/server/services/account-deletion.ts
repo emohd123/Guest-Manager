@@ -23,7 +23,7 @@ export async function deleteBuyerAccount(user: { id: string; email?: string | nu
       ok: false,
       status: 409,
       code: "organizer_account",
-      error: "This is an organizer account. Please contact info@onestonead.com to close it.",
+      error: "This is an organizer account. Please contact support@iticket.info to close it.",
     };
   }
 
@@ -39,6 +39,6 @@ export async function deleteBuyerAccount(user: { id: string; email?: string | nu
     return { ok: true };
   } catch (error) {
     console.error("[account-deletion] failed", error);
-    return { ok: false, status: 503, code: "delete_failed", error: "Could not delete the account right now. Please try again or email info@onestonead.com." };
+    return { ok: false, status: 503, code: "delete_failed", error: "Could not delete the account right now. Please try again or email support@iticket.info." };
   }
 }

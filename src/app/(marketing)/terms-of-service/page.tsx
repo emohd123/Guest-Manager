@@ -81,8 +81,8 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
             <h2 className="text-xl font-bold text-slate-900">{ar ? "تواصل معنا" : "Contact"}</h2>
             <p className="text-sm leading-7 text-slate-600">
               {ar ? "للإشعارات القانونية أو أسئلة الدعم أو المساعدة بشأن الحساب، تواصل عبر " : "For legal notices, support questions, or account assistance, contact "}
-              <Link href="mailto:info@onestonead.com" className="font-semibold text-blue-400 hover:text-blue-300 transition-colors">
-                info@onestonead.com
+              <Link href="mailto:support@iticket.info" className="font-semibold text-blue-400 hover:text-blue-300 transition-colors">
+                support@iticket.info
               </Link>
               {ar ? " أو استخدم " : " or use the "}
               <Link href={`/contact?locale=${ar ? "ar" : "en"}`} className="font-semibold text-blue-400 hover:text-blue-300 transition-colors">

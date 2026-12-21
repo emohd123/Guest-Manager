@@ -78,8 +78,8 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
             <h2 className="text-xl font-bold text-slate-900">{ar ? "تواصل معنا" : "Contact"}</h2>
             <p className="text-sm leading-7 text-slate-600">
               {ar ? "للاستفسار عن الخصوصية أو حماية البيانات، تواصل مع فريقنا عبر " : "For privacy or data protection questions, contact our team at "}
-              <Link href="mailto:info@onestonead.com" className="font-semibold text-purple-400 hover:text-purple-300 transition-colors">
-                info@onestonead.com
+              <Link href="mailto:support@iticket.info" className="font-semibold text-purple-400 hover:text-purple-300 transition-colors">
+                support@iticket.info
               </Link>
               {ar ? " أو زر " : " or visit the "}
               <Link href={`/contact?locale=${ar ? "ar" : "en"}`} className="font-semibold text-purple-400 hover:text-purple-300 transition-colors">
