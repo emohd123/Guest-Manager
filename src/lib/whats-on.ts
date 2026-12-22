@@ -29,14 +29,19 @@ export type WhatsOnItem = {
   officialImage: boolean;
   /** Day the details were last checked on the official page. */
   checked: string;
+  /** A second category that also lists the event, such as a Christmas brunch under Brunches. */
+  alsoCategory?: string;
+  /** Shown in place of the dates for weekly events, such as "Every Friday". */
+  repeats?: string;
+  repeatsAr?: string;
 };
 
 export type WhatsOnSettings = { enabled: boolean; items: WhatsOnItem[] };
 
-/** Categories for a holiday season. Each one shows only while it has events. */
+/** Categories only this guide has. Each one gets its own row, and shows only while it has events. */
 export const seasonalCategories = [
-  { slug: "christmas", label: "Christmas", labelAr: "الكريسماس", imageUrl: "/whats-on/cat-christmas.jpg" },
-  { slug: "new-years-eve", label: "New Year's Eve", labelAr: "ليلة رأس السنة", imageUrl: "/whats-on/cat-new-years-eve.jpg" },
+  { slug: "festive", label: "Christmas & New Year's Eve", labelAr: "الكريسماس ورأس السنة", imageUrl: "/whats-on/cat-festive.jpg" },
+  { slug: "brunches", label: "Brunches", labelAr: "البرانش", imageUrl: "/whats-on/cat-brunches.jpg" },
 ];
 export type SeasonalCategory = (typeof seasonalCategories)[number];
 
@@ -45,9 +50,13 @@ export const whatsOnCategories: { slug: string; label: string; labelAr: string }
   ...eventCategories.filter((category) => category.kind !== "service"),
 ];
 
-/** The seasonal categories that have events right now. */
+export function isInCategory(item: Pick<WhatsOnItem, "category" | "alsoCategory">, slug: string) {
+  return item.category === slug || item.alsoCategory === slug;
+}
+
+/** The guide's own categories that have events right now. */
 export function currentSeasons(items: WhatsOnItem[]) {
-  return seasonalCategories.filter((season) => items.some((item) => item.category === season.slug));
+  return seasonalCategories.filter((season) => items.some((item) => isInCategory(item, season.slug)));
 }
 
 const CHECKED = "2026-12-22";
@@ -55,8 +64,10 @@ const base = { hours: "", hoursAr: "", free: false, officialImage: true, checked
 const alDana = { ...base, category: "concerts", venue: "Beyon Al Dana Amphitheatre", venueAr: "مدرج بيون الدانة" };
 const ewb = { ...base, venue: "Exhibition World Bahrain", venueAr: "مركز البحرين العالمي للمعارض" };
 const circuit = { ...base, category: "sports", venue: "Bahrain International Circuit", venueAr: "حلبة البحرين الدولية" };
-const christmas = { ...base, category: "christmas", from: "2026-12-25", to: "2026-12-25" };
-const nye = { ...base, category: "new-years-eve", from: "2026-12-31", to: "2026-12-31" };
+const christmas = { ...base, category: "festive", from: "2026-12-25", to: "2026-12-25" };
+/** Weekly brunches, listed until the last Friday before Ramadan 2027. */
+const brunch = { ...base, category: "brunches", from: "2026-12-25", to: "2027-02-05", repeats: "Every Friday", repeatsAr: "كل جمعة", url: "https://fact-magazine.com/the-best-brunches-in-bahrain-2026-17-to-try/" };
+const nye = { ...base, category: "festive", from: "2026-12-31", to: "2026-12-31" };
 
 /** Starting list, used until the first change is saved from the dashboard. */
 export const defaultWhatsOnItems: WhatsOnItem[] = [
@@ -66,15 +77,19 @@ export const defaultWhatsOnItems: WhatsOnItem[] = [
   { ...base, id: "heritage-village-2026", title: "Heritage Village Festival", titleAr: "مهرجان القرية التراثية", category: "attractions", from: "2026-12-03", to: "2026-12-26", hours: "From 4:00 PM", hoursAr: "من 4:00 مساءً", venue: "Heritage Village, Askar", venueAr: "القرية التراثية، عسكر", url: "https://www.bahrain.com/en/heritage-village-festival", imageUrl: "/whats-on/heritage.jpg", imageCredit: "Bahrain Tourism and Exhibitions Authority" },
   { ...base, id: "muharraq-nights-2026", title: "Muharraq Nights", titleAr: "ليالي المحرق", category: "attractions", from: "2026-12-01", to: "2026-12-30", hours: "Thursday to Saturday, from 5:00 PM", hoursAr: "من الخميس إلى السبت، من 5:00 مساءً", venue: "Pearling Path, Muharraq", venueAr: "مسار اللؤلؤ، المحرق", url: "https://www.bahrain.com/en/muharraq-nights-2026", imageUrl: "/whats-on/muharraq.jpg", imageCredit: "Bahrain Tourism and Exhibitions Authority" },
   { ...base, id: "farmers-market-2026", title: "Farmers' Market", titleAr: "سوق المزارعين", category: "family", from: "2026-12-05", to: "2027-02-13", hours: "Every Saturday, 8:00 AM to 2:00 PM", hoursAr: "كل سبت، 8:00 صباحًا إلى 2:00 ظهرًا", venue: "Budaiya Botanical Gardens", venueAr: "حديقة البديع النباتية", free: true, url: "https://www.bahrain.com/en/farmer-market", imageUrl: "/whats-on/farmers.jpg", imageCredit: "Bahrain Tourism and Exhibitions Authority" },
+  { ...base, id: "mouj-w-majlis-2026", title: "Mouj w Majlis", titleAr: "موج ومجلس", category: "family", from: "2026-12-14", to: "2026-12-31", hours: "4:00 PM to midnight. Live music 8:00 PM to 10:00 PM on some nights", hoursAr: "من 4:00 مساءً حتى منتصف الليل. موسيقى حية من 8:00 إلى 10:00 مساءً في بعض الليالي", venue: "Marassi Galleria", venueAr: "مراسي جاليريا", free: true, url: "https://www.bahrain.com/en/mouj-w-majlis", imageUrl: "/whats-on/mouj.jpg", imageCredit: "Bahrain Tourism and Exhibitions Authority" },
+  { ...base, id: "aali-mall-2026", title: "National Day Celebrations at Al Aali Mall", titleAr: "احتفالات العيد الوطني في مجمع العالي", category: "family", from: "2026-12-15", to: "2027-01-01", hours: "6:00 PM to midnight", hoursAr: "من 6:00 مساءً حتى منتصف الليل", venue: "Al Aali Mall, Seef", venueAr: "مجمع العالي، السيف", free: true, url: "https://www.bahrain.com/en/national-day-celebrations-at-al-aali-mall", imageUrl: "/whats-on/aali-mall.jpg", imageCredit: "Bahrain Tourism and Exhibitions Authority" },
+  { ...base, id: "awali-exhibition-2026", title: "Awali Exhibition", titleAr: "معرض العوالي", category: "exhibitions", from: "2026-10-10", to: "2026-12-31", hours: "9:00 AM to 6:00 PM, closed on Tuesdays", hoursAr: "من 9:00 صباحًا إلى 6:00 مساءً، مغلق يوم الثلاثاء", venue: "Bahrain National Museum", venueAr: "متحف البحرين الوطني", free: true, url: "https://www.bahrain.com/en/awali-exhibition", imageUrl: "/whats-on/awali.jpg", imageCredit: "Bahrain Tourism and Exhibitions Authority" },
+  { ...base, id: "cielo-oriental-2026", title: "Oriental Night at Cielo", titleAr: "ليلة شرقية في سييلو", category: "nightlife", from: "2026-12-25", to: "2026-12-25", hours: "8:00 PM to 2:30 AM. Ages 21 and over", hoursAr: "من 8:00 مساءً إلى 2:30 صباحًا. للأعمار 21 فما فوق", venue: "Cielo Rooftop Lounge, Juffair", venueAr: "سييلو روف توب لاونج، الجفير", url: "https://manama.platinumlist.net/event-tickets/108967/friday-cielo-oriental-night", imageUrl: "/whats-on/cielo.jpg", imageCredit: "Cielo Rooftop Lounge" },
   { ...ewb, id: "disco-misr-2026", title: "Disco Misr", titleAr: "ديسكو مصر", category: "concerts", from: "2026-12-28", to: "2026-12-28", hours: "Doors 8:00 PM, show 9:00 PM", hoursAr: "فتح الأبواب 8:00 مساءً، والعرض 9:00 مساءً", url: "https://www.ewbahrain.com/Events/2026/DiscoMisr", imageUrl: "/whats-on/disco.jpg", imageCredit: "Pop Events" },
 
   { ...christmas, id: "xmas-hawar-2026", title: "A Little Christmas Wonderland", titleAr: "عالم الكريسماس الصغير", from: "2026-12-24", to: "2026-12-29", hours: "10:00 AM to 6:00 PM. Santa arrives 25 December, 11:00 AM", hoursAr: "من 10:00 صباحًا إلى 6:00 مساءً. وصول سانتا 25 ديسمبر، 11:00 صباحًا", venue: "Hawar Resort by Mantis", venueAr: "منتجع حوار من مانتيس", url: "https://www.bahrain-confidential.com/festive-season-hawar-resort-mantis-26/", imageUrl: "/whats-on/xmas-hawar.jpg", imageCredit: "Hawar Resort by Mantis" },
-  { ...christmas, id: "xmas-diplomat-2026", title: "Christmas Brunch at The Diplomat", titleAr: "برانش الكريسماس في الدبلومات", hours: "1:00 PM to 5:00 PM", hoursAr: "من 1:00 إلى 5:00 مساءً", venue: "The Diplomat Radisson Blu, Manama", venueAr: "فندق الدبلومات راديسون بلو، المنامة", url: "https://manama.platinumlist.net/event-tickets/110384/christmas-brunch-at-the-diplomat-radisson-blu-hotel-residence-spa", imageUrl: "/whats-on/xmas-diplomat.jpg", imageCredit: "The Diplomat Radisson Blu" },
-  { ...christmas, id: "xmas-palavra-2026", title: "Christmas Day Brunch at Palavra", titleAr: "برانش يوم الكريسماس في بالافرا", hours: "1:00 PM to 4:00 PM", hoursAr: "من 1:00 إلى 4:00 مساءً", venue: "Palavra Resort, Reef Island", venueAr: "منتجع بالافرا، جزيرة الريف", url: "https://manama.platinumlist.net/event-tickets/110551/christmas-day-brunch-at-palavra-resort-bahrain", imageUrl: "/whats-on/xmas-palavra.jpg", imageCredit: "Palavra Resort" },
-  { ...christmas, id: "xmas-barcelo-2026", title: "Christmas Day Brunch at Barceló", titleAr: "برانش يوم الكريسماس في برشلو", hours: "1:00 PM to 4:00 PM, with Santa's visit and kids' activities", hoursAr: "من 1:00 إلى 4:00 مساءً، مع زيارة سانتا وأنشطة للأطفال", venue: "Souk Restaurant, Barceló Hotel", venueAr: "مطعم سوق، فندق برشلو", url: "https://allevents.in/al-manamah/christmas-day-brunch-at-souk-restaurant-bahrain/2600031251950734", imageUrl: "/whats-on/xmas-barcelo.jpg", imageCredit: "Barceló Hotel & Residences" },
-  { ...christmas, id: "xmas-aqua-vista-2026", title: "Christmas Brunch on the Waterfront", titleAr: "برانش الكريسماس على الواجهة البحرية", hours: "12:30 PM to 4:00 PM", hoursAr: "من 12:30 إلى 4:00 مساءً", venue: "Waterfront Restaurant, Aqua Vista", venueAr: "مطعم ووترفرونت، أكوا فيستا", url: "https://allevents.in/al-manamah/christmas-brunch-at-waterfront-restaurant-aqua-vista-bahrain/2600031243220539", imageUrl: "/whats-on/xmas-aqua-vista.jpg", imageCredit: "Aqua Vista Bahrain" },
-  { ...christmas, id: "xmas-rayes-2026", title: "Christmas Brunch by the Bay", titleAr: "برانش الكريسماس على الخليج", hours: "12:00 PM to 5:00 PM", hoursAr: "من 12:00 ظهرًا إلى 5:00 مساءً", venue: "Rayés Restaurant, Coral Bay", venueAr: "مطعم ريس، كورال باي", url: "https://allevents.in/al-manamah/christmas-brunch-at-rayes-resturant-coral-bay-bahrain/2600031289905930", imageUrl: "/whats-on/xmas-rayes.jpg", imageCredit: "Rayés, Coral Bay" },
-  { ...christmas, id: "xmas-nebos-2026", title: "Christmas Brunch at Nebo's", titleAr: "برانش الكريسماس في نيبوز", hours: "3:00 PM to 7:00 PM", hoursAr: "من 3:00 إلى 7:00 مساءً", venue: "Nebo's Lounge, Manama", venueAr: "نيبوز لاونج، المنامة", url: "https://allevents.in/al-manamah/christmas-brunch-at-nebos-bahrain/2600031278064449", imageUrl: "/whats-on/xmas-nebos.jpg", imageCredit: "Nebo's" },
+  { ...christmas, id: "xmas-diplomat-2026", alsoCategory: "brunches", title: "Christmas Brunch at The Diplomat", titleAr: "برانش الكريسماس في الدبلومات", hours: "1:00 PM to 5:00 PM", hoursAr: "من 1:00 إلى 5:00 مساءً", venue: "The Diplomat Radisson Blu, Manama", venueAr: "فندق الدبلومات راديسون بلو، المنامة", url: "https://manama.platinumlist.net/event-tickets/110384/christmas-brunch-at-the-diplomat-radisson-blu-hotel-residence-spa", imageUrl: "/whats-on/xmas-diplomat.jpg", imageCredit: "The Diplomat Radisson Blu" },
+  { ...christmas, id: "xmas-palavra-2026", alsoCategory: "brunches", title: "Christmas Day Brunch at Palavra", titleAr: "برانش يوم الكريسماس في بالافرا", hours: "1:00 PM to 4:00 PM", hoursAr: "من 1:00 إلى 4:00 مساءً", venue: "Palavra Resort, Reef Island", venueAr: "منتجع بالافرا، جزيرة الريف", url: "https://manama.platinumlist.net/event-tickets/110551/christmas-day-brunch-at-palavra-resort-bahrain", imageUrl: "/whats-on/xmas-palavra.jpg", imageCredit: "Palavra Resort" },
+  { ...christmas, id: "xmas-barcelo-2026", alsoCategory: "brunches", title: "Christmas Day Brunch at Barceló", titleAr: "برانش يوم الكريسماس في برشلو", hours: "1:00 PM to 4:00 PM, with Santa's visit and kids' activities", hoursAr: "من 1:00 إلى 4:00 مساءً، مع زيارة سانتا وأنشطة للأطفال", venue: "Souk Restaurant, Barceló Hotel", venueAr: "مطعم سوق، فندق برشلو", url: "https://allevents.in/al-manamah/christmas-day-brunch-at-souk-restaurant-bahrain/2600031251950734", imageUrl: "/whats-on/xmas-barcelo.jpg", imageCredit: "Barceló Hotel & Residences" },
+  { ...christmas, id: "xmas-aqua-vista-2026", alsoCategory: "brunches", title: "Christmas Brunch on the Waterfront", titleAr: "برانش الكريسماس على الواجهة البحرية", hours: "12:30 PM to 4:00 PM", hoursAr: "من 12:30 إلى 4:00 مساءً", venue: "Waterfront Restaurant, Aqua Vista", venueAr: "مطعم ووترفرونت، أكوا فيستا", url: "https://allevents.in/al-manamah/christmas-brunch-at-waterfront-restaurant-aqua-vista-bahrain/2600031243220539", imageUrl: "/whats-on/xmas-aqua-vista.jpg", imageCredit: "Aqua Vista Bahrain" },
+  { ...christmas, id: "xmas-rayes-2026", alsoCategory: "brunches", title: "Christmas Brunch by the Bay", titleAr: "برانش الكريسماس على الخليج", hours: "12:00 PM to 5:00 PM", hoursAr: "من 12:00 ظهرًا إلى 5:00 مساءً", venue: "Rayés Restaurant, Coral Bay", venueAr: "مطعم ريس، كورال باي", url: "https://allevents.in/al-manamah/christmas-brunch-at-rayes-resturant-coral-bay-bahrain/2600031289905930", imageUrl: "/whats-on/xmas-rayes.jpg", imageCredit: "Rayés, Coral Bay" },
+  { ...christmas, id: "xmas-nebos-2026", alsoCategory: "brunches", title: "Christmas Brunch at Nebo's", titleAr: "برانش الكريسماس في نيبوز", hours: "3:00 PM to 7:00 PM", hoursAr: "من 3:00 إلى 7:00 مساءً", venue: "Nebo's Lounge, Manama", venueAr: "نيبوز لاونج، المنامة", url: "https://allevents.in/al-manamah/christmas-brunch-at-nebos-bahrain/2600031278064449", imageUrl: "/whats-on/xmas-nebos.jpg", imageCredit: "Nebo's" },
   { ...christmas, id: "xmas-cut-2026", title: "Christmas at CUT by Wolfgang Puck", titleAr: "الكريسماس في كت من وولفغانغ بوك", hours: "Festive specials 23 to 26 December", hoursAr: "أطباق احتفالية خاصة من 23 إلى 26 ديسمبر", venue: "Four Seasons Hotel Bahrain Bay", venueAr: "فندق فورسيزونز خليج البحرين", url: "https://www.fourseasons.com/bahrain/seasonal/christmas/", imageUrl: "/whats-on/xmas-cut.jpg", imageCredit: "Four Seasons Hotel Bahrain Bay" },
 
   { ...nye, id: "nye-celebrate-bahrain-2026", title: "Celebrate Bahrain Fireworks", titleAr: "ألعاب نارية: ختام أعياد البحرين", venue: "Manama", venueAr: "المنامة", free: true, url: "https://www.bahrain.com/en/celebrate-bahrain-closing-festivities", imageUrl: "/whats-on/nye-celebrate.jpg", imageCredit: "Bahrain Tourism and Exhibitions Authority" },
@@ -87,6 +102,16 @@ export const defaultWhatsOnItems: WhatsOnItem[] = [
   { ...nye, id: "nye-oliveto-2026", title: "New Year's Eve with Eddy Deeb", titleAr: "ليلة رأس السنة مع إيدي ديب", hours: "Doors 8:30 PM, show 10:30 PM. Ages 18 and over", hoursAr: "فتح الأبواب 8:30 مساءً، والعرض 10:30 مساءً. للأعمار 18 فما فوق", venue: "Oliveto, Adliya", venueAr: "أوليفيتو، العدلية", url: "https://manama.platinumlist.net/event-tickets/110485/new-years-eve-with-eddy-deeb-at-oliveto-bahrain", imageUrl: "/whats-on/nye-oliveto.jpg", imageCredit: "Oliveto" },
   { ...nye, id: "nye-art-hotel-2026", title: "Beach Sparks NYE Party", titleAr: "حفلة بيتش سباركس لرأس السنة", hours: "8:00 PM to 2:00 AM", hoursAr: "من 8:00 مساءً إلى 2:00 صباحًا", venue: "The Art Hotel & Resort, Amwaj Islands", venueAr: "فندق ومنتجع آرت، جزر أمواج", url: "https://manama.platinumlist.net/event-tickets/110292/beach-sparks-nye-party-at-the-beach-the-art-hotel-resort-amwaj-islands", imageUrl: "/whats-on/nye-art-hotel.jpg", imageCredit: "The Art Hotel & Resort" },
   { ...nye, id: "nye-four-seasons-2026", title: "A Sky-High New Year's Eve", titleAr: "ليلة رأس السنة من الطابق الخمسين", hours: "From 7:00 PM", hoursAr: "من 7:00 مساءً", venue: "re/Asian Cuisine, Four Seasons Bahrain Bay", venueAr: "مطعم ري/إيجن، فورسيزونز خليج البحرين", url: "https://www.fourseasons.com/bahrain/seasonal/new-year/", imageUrl: "/whats-on/nye-four-seasons.jpg", imageCredit: "Four Seasons Hotel Bahrain Bay" },
+  { ...nye, id: "nye-dublin-2026", title: "New Year's Countdown at Dublin Lounge", titleAr: "العد التنازلي لرأس السنة في دبلن لاونج", hours: "Doors 9:00 PM", hoursAr: "فتح الأبواب 9:00 مساءً", venue: "Dublin Lounge, Juffair", venueAr: "دبلن لاونج، الجفير", url: "https://manama.platinumlist.net/event-tickets/110809/new-years-countdown", imageUrl: "/whats-on/nye-dublin.jpg", imageCredit: "Dublin Lounge" },
+
+  { ...brunch, id: "brunch-four-seasons", title: "Bay Kitchen Family Brunch", titleAr: "برانش العائلة في باي كيتشن", hours: "1:00 PM to 4:00 PM. Book: 1711 5500", hoursAr: "من 1:00 إلى 4:00 مساءً. للحجز: 1711 5500", venue: "Four Seasons Hotel Bahrain Bay", venueAr: "فندق فورسيزونز خليج البحرين", imageUrl: "/whats-on/brunch-four-seasons.jpg", imageCredit: "Four Seasons Hotel Bahrain Bay" },
+  { ...brunch, id: "brunch-ritz", title: "Bella Italia Brunch at Primavera", titleAr: "برانش بيلا إيطاليا في بريمافيرا", hours: "12:30 PM to 4:00 PM. Book: 1758 6452", hoursAr: "من 12:30 إلى 4:00 مساءً. للحجز: 1758 6452", venue: "The Ritz-Carlton, Bahrain", venueAr: "فندق الريتز كارلتون، البحرين", imageUrl: "/whats-on/brunch-ritz.jpg", imageCredit: "The Ritz-Carlton, Bahrain" },
+  { ...brunch, id: "brunch-sushisamba", title: "SUSHISAMBA Brunch", titleAr: "برانش سوشي سامبا", repeats: "Every Friday and Saturday", repeatsAr: "كل جمعة وسبت", hours: "1:00 PM to 4:00 PM. Book: 3377 9979", hoursAr: "من 1:00 إلى 4:00 مساءً. للحجز: 3377 9979", venue: "SUSHISAMBA, Conrad Bahrain", venueAr: "سوشي سامبا، فندق كونراد البحرين", imageUrl: "/whats-on/brunch-sushisamba.jpg", imageCredit: "SUSHISAMBA Bahrain" },
+  { ...brunch, id: "brunch-roka", title: "ROKA Family Brunch", titleAr: "برانش العائلة في روكا", repeats: "Every Friday and Saturday", repeatsAr: "كل جمعة وسبت", hours: "From 12:00 PM. Book: 1334 3334", hoursAr: "من 12:00 ظهرًا. للحجز: 1334 3334", venue: "ROKA, Bahrain Harbour", venueAr: "روكا، مرفأ البحرين", imageUrl: "/whats-on/brunch-roka.jpg", imageCredit: "ROKA Bahrain" },
+  { ...brunch, id: "brunch-jumeirah", title: "J Brunch at Obab Al Bahar", titleAr: "جي برانش في عباب البحر", hours: "1:00 PM to 5:00 PM. Book: 3366 3464", hoursAr: "من 1:00 إلى 5:00 مساءً. للحجز: 3366 3464", venue: "Jumeirah Gulf of Bahrain", venueAr: "جميرا خليج البحرين", imageUrl: "/whats-on/brunch-jumeirah.jpg", imageCredit: "Jumeirah Gulf of Bahrain" },
+  { ...brunch, id: "brunch-legendz", title: "Legendz Tableside Brunch", titleAr: "برانش ليجندز", hours: "12:00 PM to 4:00 PM. Book: 1722 7777", hoursAr: "من 12:00 ظهرًا إلى 4:00 مساءً. للحجز: 1722 7777", venue: "InterContinental Bahrain", venueAr: "فندق إنتركونتيننتال البحرين", imageUrl: "/whats-on/brunch-legendz.jpg", imageCredit: "InterContinental Bahrain" },
+  { ...brunch, id: "brunch-movenpick", title: "Friday Brunch at Silk's", titleAr: "برانش الجمعة في سيلكس", hours: "12:30 PM to 4:00 PM. Book: 3364 0032", hoursAr: "من 12:30 إلى 4:00 مساءً. للحجز: 3364 0032", venue: "Mövenpick Hotel Bahrain", venueAr: "فندق موفنبيك البحرين", imageUrl: "/whats-on/brunch-movenpick.jpg", imageCredit: "Mövenpick Hotel Bahrain" },
+  { ...brunch, id: "brunch-sofitel", title: "Saraya Friday Brunch", titleAr: "برانش الجمعة في سرايا", hours: "12:00 PM to 4:00 PM. Book: 3888 5789", hoursAr: "من 12:00 ظهرًا إلى 4:00 مساءً. للحجز: 3888 5789", venue: "Sofitel Bahrain Zallaq", venueAr: "سوفيتيل البحرين الزلاق", imageUrl: "/whats-on/brunch-sofitel.jpg", imageCredit: "Sofitel Bahrain Zallaq" },
 
   { ...alDana, id: "fadel-chaker-2027", title: "Fadel Chaker & Mohamed Chaker", titleAr: "فضل شاكر ومحمد شاكر", from: "2027-01-08", to: "2027-01-08", url: "https://www.beyonaldana.com.bh/event/fadel-chaker/", imageUrl: "/whats-on/fadel.jpg", imageCredit: "Beyon Al Dana Amphitheatre" },
   { ...circuit, id: "darts-masters-2027", title: "Bahrain Darts Masters", titleAr: "بطولة البحرين ماسترز للسهام", from: "2027-01-14", to: "2027-01-15", url: "https://www.bahraingp.com/blog/events/bahrain-darts-masters-2/", imageUrl: "/whats-on/darts.jpg", imageCredit: "Bahrain International Circuit" },
@@ -123,7 +148,9 @@ export function whatsOnDay(day: string, locale: string, options: Intl.DateTimeFo
   return new Date(`${day}T09:00:00Z`).toLocaleDateString(locale === "ar" ? "ar-BH" : "en-GB", { timeZone: "Asia/Bahrain", ...options });
 }
 
-export function whatsOnDates(item: Pick<WhatsOnItem, "from" | "to">, locale: string) {
+export function whatsOnDates(item: Pick<WhatsOnItem, "from" | "to" | "repeats" | "repeatsAr">, locale: string) {
+  const repeats = (locale === "ar" && item.repeatsAr) || item.repeats;
+  if (repeats) return repeats;
   const full = { day: "numeric", month: "short", year: "numeric" } as const;
   if (item.from === item.to) return whatsOnDay(item.from, locale, full);
   return `${whatsOnDay(item.from, locale, { day: "numeric", month: "short" })} – ${whatsOnDay(item.to, locale, full)}`;

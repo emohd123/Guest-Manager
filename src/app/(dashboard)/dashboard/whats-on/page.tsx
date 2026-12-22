@@ -17,7 +17,7 @@ type Form = Omit<WhatsOnItem, "id" | "checked"> & { id?: string };
 
 const emptyForm: Form = {
   title: "", titleAr: "", category: "concerts", from: "", to: "", hours: "", hoursAr: "", venue: "", venueAr: "",
-  free: false, url: "", imageUrl: "", imageCredit: "", officialImage: false,
+  free: false, url: "", imageUrl: "", imageCredit: "", officialImage: false, alsoCategory: "", repeats: "", repeatsAr: "",
 };
 
 /** The first readable reason from a server error (validation errors arrive as JSON). */
@@ -122,12 +122,20 @@ export default function WhatsOnPage() {
               <Field id="wo-title-ar" label="Event name in Arabic"><Input id="wo-title-ar" dir="rtl" value={form.titleAr} onChange={(event) => set("titleAr", event.target.value)} /></Field>
               <Field id="wo-from" label="First day *"><Input id="wo-from" type="date" required value={form.from} onChange={(event) => setForm((current) => (current ? { ...current, from: event.target.value, to: !current.to || current.to < event.target.value ? event.target.value : current.to } : current))} /></Field>
               <Field id="wo-to" label="Last day *"><Input id="wo-to" type="date" required min={form.from || undefined} value={form.to} onChange={(event) => set("to", event.target.value)} /></Field>
+              <Field id="wo-repeats" label="Repeats (shown instead of the dates)"><Input id="wo-repeats" value={form.repeats ?? ""} placeholder="Every Friday" onChange={(event) => set("repeats", event.target.value)} /></Field>
+              <Field id="wo-repeats-ar" label="Repeats in Arabic"><Input id="wo-repeats-ar" dir="rtl" value={form.repeatsAr ?? ""} onChange={(event) => set("repeatsAr", event.target.value)} /></Field>
               <Field id="wo-hours" label="Times"><Input id="wo-hours" value={form.hours} placeholder="From 5:00 PM" onChange={(event) => set("hours", event.target.value)} /></Field>
               <Field id="wo-hours-ar" label="Times in Arabic"><Input id="wo-hours-ar" dir="rtl" value={form.hoursAr} onChange={(event) => set("hoursAr", event.target.value)} /></Field>
               <Field id="wo-venue" label="Place *"><Input id="wo-venue" required value={form.venue} onChange={(event) => set("venue", event.target.value)} /></Field>
               <Field id="wo-venue-ar" label="Place in Arabic"><Input id="wo-venue-ar" dir="rtl" value={form.venueAr} onChange={(event) => set("venueAr", event.target.value)} /></Field>
               <Field id="wo-category" label="Category">
                 <select id="wo-category" value={form.category} onChange={(event) => set("category", event.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground">
+                  {whatsOnCategories.map((category) => <option key={category.slug} value={category.slug}>{category.label}</option>)}
+                </select>
+              </Field>
+              <Field id="wo-also" label="Also show in">
+                <select id="wo-also" value={form.alsoCategory ?? ""} onChange={(event) => set("alsoCategory", event.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground">
+                  <option value="">Nowhere else</option>
                   {whatsOnCategories.map((category) => <option key={category.slug} value={category.slug}>{category.label}</option>)}
                 </select>
               </Field>

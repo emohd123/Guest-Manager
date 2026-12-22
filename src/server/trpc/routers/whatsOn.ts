@@ -30,6 +30,9 @@ const itemInput = z.object({
   imageUrl: z.string().trim().max(1000).refine(isPictureAddress, "Add a picture"),
   imageCredit: z.string().trim().max(200),
   officialImage: z.boolean(),
+  alsoCategory: z.string().refine((slug) => !slug || whatsOnCategories.some((category) => category.slug === slug), "Choose a category").optional(),
+  repeats: z.string().trim().max(80).optional(),
+  repeatsAr: z.string().trim().max(80).optional(),
 }).refine((item) => item.to >= item.from, { message: "The last day can't be before the first day", path: ["to"] });
 
 const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };

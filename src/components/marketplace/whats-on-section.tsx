@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CalendarDays, ChevronRight, Clock, ExternalLink, MapPin, PlusCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { withPublicLocale, type LocaleCode } from "@/lib/marketplace";
-import { splitWhatsOn, whatsOnCategories, whatsOnDates, whatsOnDay, whatsOnSource, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
+import { isInCategory, splitWhatsOn, whatsOnCategories, whatsOnDates, whatsOnDay, whatsOnSource, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
 
 const copy = {
   en: {
@@ -36,11 +36,12 @@ export function WhatsOnSection({ locale, category, onLoaded }: { locale: LocaleC
     return () => controller.abort();
   }, [onLoaded]);
 
-  const visible = items.filter((item) => !category || item.category === category);
+  const visible = items.filter((item) => !category || isInCategory(item, category));
   if (!visible.length) return null;
-  // Seasonal events get their own rows, so they don't crowd out the rest.
-  const seasonRows = seasons.map((season) => ({ season, items: visible.filter((item) => item.category === season.slug) })).filter((row) => row.items.length);
-  const { now, later } = splitWhatsOn(visible.filter((item) => !seasons.some((season) => season.slug === item.category)));
+  // The guide's own categories get a row each, so they don't crowd out the rest. A chosen one lists all its events together.
+  const chosen = seasons.find((season) => season.slug === category);
+  const seasonRows = chosen ? [{ season: chosen, items: visible }] : seasons.map((season) => ({ season, items: visible.filter((item) => item.category === season.slug) })).filter((row) => row.items.length);
+  const { now, later } = splitWhatsOn(chosen ? [] : visible.filter((item) => !seasons.some((season) => season.slug === item.category)));
   const name = (item: WhatsOnItem) => (ar && item.titleAr) || item.title;
   const place = (item: WhatsOnItem) => (ar && item.venueAr) || item.venue;
   const label = (item: WhatsOnItem) => { const found = whatsOnCategories.find((entry) => entry.slug === item.category); return ar ? found?.labelAr : found?.label; };
