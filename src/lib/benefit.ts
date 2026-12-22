@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { ProxyAgent, fetch as undiciFetch } from "undici";
 
 /**
  * BENEFIT Payment Gateway (Bahrain) — bank hosted REST integration.
@@ -19,6 +20,11 @@ import crypto from "crypto";
  *  - BENEFIT_GATEWAY_ENDPOINT             override the hosted endpoint URL
  *  - BENEFIT_GATEWAY_MERCHANT_NOTIFICATION  "true" when the bank enabled
  *                                         Merchant Notification on the terminal
+ *  - BENEFIT_PROXY_URL                    http(s)://user:pass@host:port of a
+ *                                         fixed-IP proxy. BENEFIT only accepts
+ *                                         calls from allow-listed IPs, and our
+ *                                         host's outgoing IPs change, so the
+ *                                         server calls to BENEFIT go through it.
  */
 
 const AES_IV = "PGKEYENCDECIVSPC";
@@ -40,6 +46,25 @@ export type BenefitConfig = {
 
 function isTruthy(value: string | undefined) {
   return ["true", "1", "yes", "on"].includes(value?.trim().toLowerCase() ?? "");
+}
+
+let proxyAgent: { url: string; agent: ProxyAgent } | null = null;
+
+/**
+ * fetch for server calls to BENEFIT: through BENEFIT_PROXY_URL (fixed IP) when
+ * set, otherwise a normal fetch. Only BENEFIT calls use the proxy.
+ */
+export async function benefitFetch(url: string, init: { method: string; headers: Record<string, string>; body: string }) {
+  const proxyUrl = process.env.BENEFIT_PROXY_URL?.trim();
+  if (!proxyUrl) {
+    const response = await fetch(url, { ...init, cache: "no-store" });
+    return { status: response.status, text: await response.text() };
+  }
+  if (!proxyAgent || proxyAgent.url !== proxyUrl) {
+    proxyAgent = { url: proxyUrl, agent: new ProxyAgent(proxyUrl) };
+  }
+  const response = await undiciFetch(url, { ...init, dispatcher: proxyAgent.agent });
+  return { status: response.status, text: await response.text() };
 }
 
 export function getBenefitConfig(): BenefitConfig | null {
@@ -156,14 +181,13 @@ export async function startBenefitPayment(input: BenefitInitInput): Promise<Bene
     { id: config.tranportalId, trandata: benefitEncrypt(plain, config.resourceKey) },
   ]);
 
-  const response = await fetch(config.endpoint, {
+  const response = await benefitFetch(config.endpoint, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body,
-    cache: "no-store",
   });
 
-  const text = await response.text();
+  const text = response.text;
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
