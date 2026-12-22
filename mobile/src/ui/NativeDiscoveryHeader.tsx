@@ -8,6 +8,7 @@ import { useAppAppearance } from "../features/appAppearance";
 import { homeCategorySections } from "../features/discoveryFilters";
 import { eventPrice, eventTitle, nativeEventDate, type AppLocale } from "../features/nativeMarketplace";
 import type { DiscoverEvent } from "../types";
+import type { WhatsOnSeason } from "../features/whatsOn";
 
 // Same Unsplash photos as the website's home category circles
 // (CATEGORY_BUBBLE_PHOTO_IDS / CATEGORY_IMAGE_IDS in marketplace-client.tsx).
@@ -29,14 +30,18 @@ function categoryPhoto(value: string) {
   return `https://images.unsplash.com/photo-${id}?w=192&h=192&fit=crop&auto=format&q=75`;
 }
 
-export function NativeDiscoveryHeader({ events, locale, category, day, onCategory, onDay, onOpen }: { events: DiscoverEvent[]; locale: AppLocale; category: string; day: string; onCategory: (value: string) => void; onDay: (value: string) => void; onOpen: (event: DiscoverEvent) => void }) {
+export function NativeDiscoveryHeader({ events, seasons, locale, category, day, onCategory, onDay, onOpen }: { events: DiscoverEvent[]; seasons: WhatsOnSeason[]; locale: AppLocale; category: string; day: string; onCategory: (value: string) => void; onDay: (value: string) => void; onOpen: (event: DiscoverEvent) => void }) {
   const s = useNativeStyles();
   const { dark } = useAppAppearance();
   const ar = locale === "ar";
   const [index, setIndex] = useState(0);
   const touching = useRef(false);
   const categoryRail = useRef<ScrollView>(null);
-  const categories = [{ key: "", title: ar ? "الكل" : "All" }, ...homeCategorySections(events, locale).filter((item) => item.key !== "workshops")];
+  const categories: { key: string; title: string; photo?: string }[] = [
+    { key: "", title: ar ? "الكل" : "All" },
+    ...seasons.map((season) => ({ key: season.slug, title: ar ? season.labelAr : season.label, photo: season.imageUrl })),
+    ...homeCategorySections(events, locale).filter((item) => item.key !== "workshops" && !seasons.some((season) => season.slug === item.key)),
+  ];
   const [calendar, setCalendar] = useState(false);
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   // Horizontal gestures belong to the banner; vertical gestures still scroll
@@ -72,8 +77,8 @@ export function NativeDiscoveryHeader({ events, locale, category, day, onCategor
       {[["today", ar ? "اليوم" : "Today"], ["tomorrow", ar ? "غدًا" : "Tomorrow"], ["date", /^\d{4}/.test(day) ? day : ar ? "اختر تاريخًا" : "Choose a date"]].map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === day || value === "date" && /^\d{4}/.test(day) }} onPress={() => value === "date" ? setCalendar(true) : onDay(day === value ? "" : value)} style={[chip, value === day && selected]}><Text style={[s.body, { fontSize: 12, fontWeight: "900" }, value === day && { color: "white" }]}>{label}</Text></Pressable>)}
     </View>
     <ScrollView key={locale} ref={categoryRail} horizontal onContentSizeChange={() => { if (ar) categoryRail.current?.scrollToEnd({ animated: false }); }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: ar ? "row-reverse" : "row", padding: 12, gap: 8 }}>
-      {categories.map(({ key: value, title }) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === category }} onPress={() => onCategory(value)} style={{ width: 76, alignItems: "center", gap: 7, paddingVertical: 8 }}>
-        <View style={{ width: 58, height: 58, borderRadius: 29, padding: 2, borderWidth: 3, borderColor: category === value ? "#2563EB" : "transparent" }}><View testID="category-icon" style={{ flex: 1, borderRadius: 999, overflow: "hidden", backgroundColor: dark ? "#344352" : "#E2E8F0" }}><Image accessible={false} source={{ uri: categoryPhoto(value) }} resizeMode="cover" style={{ width: "100%", height: "100%" }} /></View></View>
+      {categories.map(({ key: value, title, photo }) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === category }} onPress={() => onCategory(value)} style={{ width: 76, alignItems: "center", gap: 7, paddingVertical: 8 }}>
+        <View style={{ width: 58, height: 58, borderRadius: 29, padding: 2, borderWidth: 3, borderColor: category === value ? "#2563EB" : "transparent" }}><View testID="category-icon" style={{ flex: 1, borderRadius: 999, overflow: "hidden", backgroundColor: dark ? "#344352" : "#E2E8F0" }}><Image accessible={false} source={{ uri: photo ?? categoryPhoto(value) }} resizeMode="cover" style={{ width: "100%", height: "100%" }} /></View></View>
         <Text numberOfLines={2} style={[s.body, { fontSize: 10, fontWeight: "700", lineHeight: 16, textAlign: "center" }]}>{title}</Text>
       </Pressable>)}
     </ScrollView>

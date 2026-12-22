@@ -12,6 +12,10 @@ export type WhatsOnItem = {
   checked: string;
 };
 
+/** A holiday category such as Christmas. The server sends it only while it has events. */
+export type WhatsOnSeason = { slug: string; label: string; labelAr: string; imageUrl: string };
+export type WhatsOnGuide = { items: WhatsOnItem[]; seasons: WhatsOnSeason[] };
+
 export function whatsOnDay(day: string, locale: AppLocale, options: Intl.DateTimeFormatOptions) {
   return new Date(`${day}T09:00:00Z`).toLocaleDateString(locale === "ar" ? "ar-BH" : "en-GB", { timeZone: "Asia/Bahrain", ...options });
 }

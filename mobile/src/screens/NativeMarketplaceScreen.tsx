@@ -9,7 +9,7 @@ import { Text, TextInput } from "../ui/typography";
 import { BrandWordmark } from "../ui/BrandWordmark";
 import { NativeDiscoveryHeader } from "../ui/NativeDiscoveryHeader";
 import { DiscoveryShelves } from "../ui/DiscoveryShelves";
-import { WhatsOnSection } from "../ui/WhatsOnSection";
+import { WhatsOnSection, useWhatsOn } from "../ui/WhatsOnSection";
 import { discoveryMatches } from "../features/discoveryFilters";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetchDiscoverEvents } from "../api/mobileClient";
@@ -60,6 +60,7 @@ export function NativeMarketplaceScreen() {
   const [walletEventId, setWalletEventId] = useState<string | null>(null);
   useEffect(() => { if (screen !== "wallet") setWalletEventId(null); }, [screen]);
   const [busy, setBusy] = useState(true);
+  const whatsOn = useWhatsOn(busy);
   const [error, setError] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const mounted = useRef(true);
@@ -235,13 +236,13 @@ export function NativeMarketplaceScreen() {
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={<View style={tab === "home" ? undefined : { paddingHorizontal: 16 }}>
         {tab === "home" ? <Pressable accessibilityRole="button" accessibilityLabel={c.placeholder} onPress={() => setTab("search")} style={{ marginHorizontal: 12, marginTop: 4, paddingHorizontal: 12, minHeight: 44, borderRadius: 10, backgroundColor: appearance.dark ? "#161616" : "#EEF2FF", flexDirection: rtl ? "row-reverse" : "row", alignItems: "center", gap: 9 }}><Feather name="search" size={17} color={appearance.dark ? "#67E8F9" : "#235CF5"} /><Text style={{ fontSize: 13, color: appearance.dark ? "#A4B4CB" : "#53647A", flex: 1, textAlign: rtl ? "right" : "left" }}>{c.placeholder}</Text><Feather name="sliders" size={16} color={appearance.dark ? "#67E8F9" : "#235CF5"} /></Pressable> : null}
-        {tab === "home" ? <NativeDiscoveryHeader events={events} locale={locale} category={category} day={day} onCategory={setCategory} onDay={setDay} onOpen={setSelected} /> : <Text style={[s.title, textDirection]}>{tab === "search" ? c.search : rtl ? "المفضلة" : "Favourite"}</Text>}
+        {tab === "home" ? <NativeDiscoveryHeader events={events} seasons={whatsOn.seasons} locale={locale} category={category} day={day} onCategory={setCategory} onDay={setDay} onOpen={setSelected} /> : <Text style={[s.title, textDirection]}>{tab === "search" ? c.search : rtl ? "المفضلة" : "Favourite"}</Text>}
         {tab === "search" ? <TextInput accessibilityLabel={c.placeholder} placeholder={c.placeholder} placeholderTextColor="#64748B" value={query} onChangeText={setQuery} style={[s.input, textDirection]} returnKeyType="search" /> : null}
         {tab === "search" && (category || day) ? <Pressable accessibilityRole="button" onPress={() => { setCategory(""); setDay(""); }} style={s.smallButton}><Text style={s.link}>{rtl ? "إزالة عوامل التصفية · عرض جميع الفعاليات" : "Clear filters · Show all events"}</Text></Pressable> : null}
         {error ? <View accessibilityRole="alert" style={s.notice}><Text style={[s.body, textDirection]}>{c.error}</Text><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => void load()}><Text style={s.link}>{c.retry}</Text></Pressable></View> : null}
         {storageError ? <Text accessibilityRole="alert" style={s.meta}>{rtl ? "تعذر حفظ التفضيلات على الجهاز" : "Preferences could not be saved on this device."}</Text> : null}
       </View>}
-      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length || day ? <DiscoveryShelves events={events.filter((event) => discoveryMatches(event, category, day))} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={(key) => { setCategory(key); setTab("search"); setQuery(""); }} /> : null}{!day ? <WhatsOnSection locale={locale} category={category} refreshing={busy} showEmpty={!events.length} onListEvent={() => openPage("/contact?service=ticketing-services")} /> : null}</View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : <Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>}
+      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length || day ? <DiscoveryShelves events={events.filter((event) => discoveryMatches(event, category, day))} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={(key) => { setCategory(key); setTab("search"); setQuery(""); }} /> : null}{!day ? <WhatsOnSection guide={whatsOn} locale={locale} category={category} refreshing={busy} showEmpty={!events.length} onListEvent={() => openPage("/contact?service=ticketing-services")} /> : null}</View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : <Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>}
       renderItem={({ item }) => <View style={s.card}>
         <Pressable accessibilityRole="button" accessibilityLabel={eventTitle(item, locale)} onPress={() => setSelected(item)}>
           <View style={s.cover}>
