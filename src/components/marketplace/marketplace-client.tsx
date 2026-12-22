@@ -8,6 +8,7 @@ import { arSA } from "date-fns/locale";
 import { BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Headphones, Heart, Home, MapPin, Search, ShieldCheck, Sparkles, Ticket, User, UsersRound, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Dock from "@/components/ui/dock";
+import { WhatsOnSection } from "@/components/marketplace/whats-on-section";
 import { AiConcierge } from "@/components/marketplace/ai-concierge";
 import { Reveal, Spotlight } from "@/components/visual/reactbits";
 import { eventCategories, formatMoney, normalizeLocale, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
@@ -94,6 +95,8 @@ export function MarketplaceClient({
   const [dateFilter, setDateFilter] = useState(initialDate);
   const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(false);
+  // With no iTicket events yet, the "What's on in Bahrain" guide leads the page.
+  const [hasWhatsOn, setHasWhatsOn] = useState(false);
   const [currentTime] = useState(() => Date.now());
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroResetToken, setHeroResetToken] = useState(0);
@@ -466,6 +469,7 @@ export function MarketplaceClient({
           </div>
         </section>
 
+        {heroEvents.length > 0 || loading || !(mode === "home" && hasWhatsOn && !category && !query.trim() && !dateFilter) ? (
         <section className="mb-20">
           <div className="mb-7 flex items-end justify-between gap-6">
             <div>
@@ -485,6 +489,9 @@ export function MarketplaceClient({
             <EmptyState title={copy.emptyTitle} body={copy.emptyBody} />
           )}
         </section>
+        ) : null}
+
+        {mode === "home" && !query.trim() && !dateFilter ? <WhatsOnSection locale={locale} category={category} onLoaded={setHasWhatsOn} /> : null}
 
         {mode === "home" && publicCategories.length > 0 ? (
           <section className="mb-16">
