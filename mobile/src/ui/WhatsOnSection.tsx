@@ -80,7 +80,6 @@ export function WhatsOnSection({ guide, locale, category, refreshing, showEmpty,
   return <View testID="whats-on" style={{ paddingBottom: 12 }}>
     <View style={{ paddingHorizontal: 16, marginBottom: 14, gap: 3 }}>
       <Text accessibilityRole="header" style={{ color: fg, fontSize: 19, lineHeight: 27, fontWeight: "800", textAlign: align }}>{ar ? "ماذا يحدث في البحرين" : "What's on in Bahrain"}</Text>
-      <Text style={{ color: muted, fontSize: 12, lineHeight: 18, textAlign: align }}>{ar ? "دليل للفعاليات في البحرين. تذاكر هذه الفعاليات لا تُباع في iTicket." : "A guide to events by other organizers. Not sold on iTicket."}</Text>
     </View>
     {seasonRows.map(({ season, items: events }) => <View key={season.slug}>{heading(ar ? season.labelAr : season.label)}{cards(events, true)}</View>)}
     {now.length ? <>{heading(ar ? "هذا الأسبوع" : "This week")}
