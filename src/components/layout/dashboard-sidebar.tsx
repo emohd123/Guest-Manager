@@ -27,6 +27,7 @@ import {
   Paintbrush,
   Tag,
   Bell,
+  Compass,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -67,6 +68,11 @@ const navigation = [
     label: "Reports",
     href: "/dashboard/reports",
     icon: BarChart3,
+  },
+  {
+    label: "What's on in Bahrain",
+    href: "/dashboard/whats-on",
+    icon: Compass,
   },
   {
     label: "App notifications",

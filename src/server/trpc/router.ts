@@ -18,6 +18,7 @@ import { sentEmailsRouter } from "./routers/sentEmails";
 import { eventExperienceRouter } from "./routers/eventExperience";
 import { seatingRouter } from "./routers/seating";
 import { customerCompaniesRouter } from "./routers/customerCompanies";
+import { whatsOnRouter } from "./routers/whatsOn";
 
 export const appRouter = router({
   events: eventsRouter,
@@ -39,6 +40,7 @@ export const appRouter = router({
   eventExperience: eventExperienceRouter,
   seating: seatingRouter,
   customerCompanies: customerCompaniesRouter,
+  whatsOn: whatsOnRouter,
 });
 
 export type AppRouter = typeof appRouter;
