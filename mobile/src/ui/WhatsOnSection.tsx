@@ -48,11 +48,12 @@ export function WhatsOnSection({ guide, locale, category, refreshing, showEmpty,
   const fg = dark ? "#F1F5F9" : "#101B32", muted = dark ? "#A4B4CB" : "#53647A", accent = dark ? "#67E8F9" : "#007F99";
   const surface = dark ? "#181818" : "#F1F5FC", block = dark ? "#111111" : "#E5EBF5";
   const today = bahrainDate(new Date());
-  const items = guide.items.filter((item) => item.to >= today && (!category || item.category === category));
+  const items = guide.items.filter((item) => item.to >= today && (!category || item.category === category || item.alsoCategory === category));
   const soon = bahrainDate(new Date(Date.now() + 7 * 86400000));
-  // Seasonal events get their own rows, so they don't crowd out the rest.
-  const seasonRows = guide.seasons.map((season) => ({ season, items: items.filter((item) => item.category === season.slug) })).filter((entry) => entry.items.length);
-  const others = items.filter((item) => !guide.seasons.some((season) => season.slug === item.category));
+  // The guide's own categories get a row each, so they don't crowd out the rest. A chosen one lists all its events together.
+  const chosen = guide.seasons.find((season) => season.slug === category);
+  const seasonRows = chosen ? [{ season: chosen, items }] : guide.seasons.map((season) => ({ season, items: items.filter((item) => item.category === season.slug) })).filter((entry) => entry.items.length);
+  const others = chosen ? [] : items.filter((item) => !guide.seasons.some((season) => season.slug === item.category));
   const now = others.filter((item) => item.from <= soon), later = others.filter((item) => item.from > soon);
   const label = (item: WhatsOnItem) => { const season = guide.seasons.find((entry) => entry.slug === item.category); if (season) return ar ? season.labelAr : season.label; const found = discoveryCategories.find(([key]) => key === item.category); return ar ? found?.[2] : found?.[1]; };
   const title = (item: WhatsOnItem) => (ar && item.titleAr) || item.title;
