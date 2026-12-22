@@ -9,7 +9,7 @@ import { BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Headphones, Heart,
 import { Button } from "@/components/ui/button";
 import Dock from "@/components/ui/dock";
 import { WhatsOnSection } from "@/components/marketplace/whats-on-section";
-import type { SeasonalCategory } from "@/lib/whats-on";
+import { isInCategory, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
 import { AiConcierge } from "@/components/marketplace/ai-concierge";
 import { Reveal, Spotlight } from "@/components/visual/reactbits";
 import { eventCategories, formatMoney, normalizeLocale, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
@@ -97,9 +97,9 @@ export function MarketplaceClient({
   const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(false);
   // With no iTicket events yet, the "What's on in Bahrain" guide leads the page.
-  const [hasWhatsOn, setHasWhatsOn] = useState(false);
+  const [guideItems, setGuideItems] = useState<WhatsOnItem[]>([]);
   const [seasons, setSeasons] = useState<SeasonalCategory[]>([]);
-  const whatsOnLoaded = useCallback((hasItems: boolean, current: SeasonalCategory[]) => { setHasWhatsOn(hasItems); setSeasons(current); }, []);
+  const whatsOnLoaded = useCallback((items: WhatsOnItem[], current: SeasonalCategory[]) => { setGuideItems(items); setSeasons(current); }, []);
   const [currentTime] = useState(() => Date.now());
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroResetToken, setHeroResetToken] = useState(0);
@@ -482,7 +482,7 @@ export function MarketplaceClient({
           </div>
         </section>
 
-        {heroEvents.length > 0 || loading || !(mode === "home" && hasWhatsOn && (!category || seasons.some((season) => season.slug === category)) && !query.trim() && !dateFilter) ? (
+        {heroEvents.length > 0 || loading || !(mode === "home" && guideItems.some((item) => !category || isInCategory(item, category)) && !query.trim() && !dateFilter) ? (
         <section className="mb-20">
           <div className="mb-7 flex items-end justify-between gap-6">
             <div>
@@ -818,7 +818,7 @@ function CategoryBubble({
           className="h-full w-full object-cover transition duration-300 group-hover:scale-110"
         />
       </span>
-      <span className={cn("line-clamp-2 text-sm font-bold leading-tight", active ? "text-blue-700 dark:text-white" : "text-slate-600 dark:text-slate-300")}>{label}</span>
+      <span className={cn("line-clamp-3 text-sm font-bold leading-tight", active ? "text-blue-700 dark:text-white" : "text-slate-600 dark:text-slate-300")}>{label}</span>
     </button>
   );
 }

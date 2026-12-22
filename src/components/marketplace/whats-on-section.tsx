@@ -20,7 +20,7 @@ const copy = {
   },
 };
 
-export function WhatsOnSection({ locale, category, onLoaded }: { locale: LocaleCode; category: string; onLoaded: (hasItems: boolean, seasons: SeasonalCategory[]) => void }) {
+export function WhatsOnSection({ locale, category, onLoaded }: { locale: LocaleCode; category: string; onLoaded: (items: WhatsOnItem[], seasons: SeasonalCategory[]) => void }) {
   const [items, setItems] = useState<WhatsOnItem[]>([]);
   const [seasons, setSeasons] = useState<SeasonalCategory[]>([]);
   const [open, setOpen] = useState<WhatsOnItem | null>(null);
@@ -31,7 +31,7 @@ export function WhatsOnSection({ locale, category, onLoaded }: { locale: LocaleC
     const controller = new AbortController();
     fetch("/api/mobile/v1/whats-on", { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : { items: [] }))
-      .then((data: { items?: WhatsOnItem[]; seasons?: SeasonalCategory[] }) => { setItems(data.items ?? []); setSeasons(data.seasons ?? []); onLoaded(!!data.items?.length, data.seasons ?? []); })
+      .then((data: { items?: WhatsOnItem[]; seasons?: SeasonalCategory[] }) => { setItems(data.items ?? []); setSeasons(data.seasons ?? []); onLoaded(data.items ?? [], data.seasons ?? []); })
       .catch(() => undefined);
     return () => controller.abort();
   }, [onLoaded]);
