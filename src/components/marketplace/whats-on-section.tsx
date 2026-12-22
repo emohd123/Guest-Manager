@@ -9,12 +9,12 @@ import { isInCategory, splitWhatsOn, whatsOnCategories, whatsOnDates, whatsOnDay
 
 const copy = {
   en: {
-    title: "What's on in Bahrain", intro: "A guide to events by other organizers. Not sold on iTicket.", now: "This week", later: "Coming up", free: "Free entry",
+    title: "What's on in Bahrain", now: "This week", later: "Coming up", free: "Free entry",
     illustration: "Illustration photo", noTime: "See the event page for times", open: "Open event page", organizer: "Organizing an event?", list: "List it and sell tickets on iTicket",
     note: "This event is not organized or sold by iTicket.",
   },
   ar: {
-    title: "ماذا يحدث في البحرين", intro: "دليل لفعاليات ينظمها آخرون. تذاكرها لا تُباع في iTicket.", now: "هذا الأسبوع", later: "قريبًا", free: "دخول مجاني",
+    title: "ماذا يحدث في البحرين", now: "هذا الأسبوع", later: "قريبًا", free: "دخول مجاني",
     illustration: "صورة توضيحية", noTime: "الوقت على صفحة الفعالية", open: "افتح صفحة الفعالية", organizer: "هل تنظم فعالية؟", list: "أضفها وبِع تذاكرها على iTicket",
     note: "هذه الفعالية ليست من تنظيم iTicket ولا تُباع تذاكرها هنا.",
   },
@@ -67,7 +67,6 @@ export function WhatsOnSection({ locale, category, onLoaded }: { locale: LocaleC
   return (
     <section aria-labelledby="whats-on-title" className="mb-20">
       <h2 id="whats-on-title" className="text-2xl font-black tracking-tight sm:text-4xl">{t.title}</h2>
-      <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{t.intro}</p>
 
       {seasonRows.map(({ season, items: events }) => (
         <div key={season.slug}>
