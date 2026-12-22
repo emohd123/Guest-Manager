@@ -113,7 +113,7 @@ export default function WhatsOnPage() {
               </Button>
               <label className="flex items-start gap-3 text-sm">
                 <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-current" checked={form.officialImage} onChange={(event) => set("officialImage", event.target.checked)} />
-                <span>This is the organizer&apos;s own picture and they said we can use it. <span className="text-muted-foreground">If not ticked, it is labelled &quot;Illustration photo&quot;.</span></span>
+                <span>This is the event&apos;s own poster or photo from the organizer. Write their name as the credit, and ask for their OK to use it. <span className="text-muted-foreground">If not ticked, it is labelled &quot;Illustration photo&quot;.</span></span>
               </label>
               <Field id="wo-credit" label="Photo credit"><Input id="wo-credit" value={form.imageCredit} placeholder="Photo: name / source" onChange={(event) => set("imageCredit", event.target.value)} /></Field>
             </div>
