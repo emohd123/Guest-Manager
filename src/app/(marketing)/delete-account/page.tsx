@@ -7,7 +7,7 @@ export const metadata = {
   description: "How to delete your iTicket account and the data linked to it.",
 };
 
-const SUPPORT_EMAIL = "info@onestonead.com";
+const SUPPORT_EMAIL = "support@iticket.info";
 const MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Delete my iTicket account")}&body=${encodeURIComponent("Please delete my iTicket account and the data linked to it.\n\nAccount email: ")}`;
 
 const en = {

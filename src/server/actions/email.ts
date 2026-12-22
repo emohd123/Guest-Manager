@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { supportReplyTo } from "@/lib/support-email";
 import { render } from "@react-email/components";
 import TicketEmail from "@/emails/TicketEmail";
 import { generateAndUploadQRCode } from "../utils/qrcode";
@@ -131,9 +132,8 @@ export async function sendTicketEmail({
       html: emailHtmlRaw,
     };
 
-    if (replyTo) {
-      sendOptions.replyTo = replyTo;
-    }
+    // Organizer's own reply-to if they set one, otherwise iTicket support.
+    sendOptions.replyTo = replyTo || supportReplyTo();
 
     if (ticketUrl) {
       try {
