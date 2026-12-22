@@ -25,6 +25,8 @@ import { ProxyAgent, fetch as undiciFetch } from "undici";
  *                                         calls from allow-listed IPs, and our
  *                                         host's outgoing IPs change, so the
  *                                         server calls to BENEFIT go through it.
+ *  - FIXIE_URL                            used when BENEFIT_PROXY_URL is not set
+ *                                         (Fixie integration)
  */
 
 const AES_IV = "PGKEYENCDECIVSPC";
@@ -55,7 +57,7 @@ let proxyAgent: { url: string; agent: ProxyAgent } | null = null;
  * set, otherwise a normal fetch. Only BENEFIT calls use the proxy.
  */
 export async function benefitFetch(url: string, init: { method: string; headers: Record<string, string>; body: string }) {
-  const proxyUrl = process.env.BENEFIT_PROXY_URL?.trim();
+  const proxyUrl = (process.env.BENEFIT_PROXY_URL || process.env.FIXIE_URL)?.trim();
   if (!proxyUrl) {
     const response = await fetch(url, { ...init, cache: "no-store" });
     return { status: response.status, text: await response.text() };
