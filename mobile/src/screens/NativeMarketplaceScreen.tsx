@@ -9,6 +9,7 @@ import { Text, TextInput } from "../ui/typography";
 import { BrandWordmark } from "../ui/BrandWordmark";
 import { NativeDiscoveryHeader } from "../ui/NativeDiscoveryHeader";
 import { DiscoveryShelves } from "../ui/DiscoveryShelves";
+import { WhatsOnSection } from "../ui/WhatsOnSection";
 import { discoveryMatches } from "../features/discoveryFilters";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetchDiscoverEvents } from "../api/mobileClient";
@@ -240,7 +241,7 @@ export function NativeMarketplaceScreen() {
         {error ? <View accessibilityRole="alert" style={s.notice}><Text style={[s.body, textDirection]}>{c.error}</Text><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => void load()}><Text style={s.link}>{c.retry}</Text></Pressable></View> : null}
         {storageError ? <Text accessibilityRole="alert" style={s.meta}>{rtl ? "تعذر حفظ التفضيلات على الجهاز" : "Preferences could not be saved on this device."}</Text> : null}
       </View>}
-      ListEmptyComponent={tab === "home" ? <DiscoveryShelves events={events.filter((event) => discoveryMatches(event, category, day))} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={(key) => { setCategory(key); setTab("search"); setQuery(""); }} /> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : <Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>}
+      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length || day ? <DiscoveryShelves events={events.filter((event) => discoveryMatches(event, category, day))} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={(key) => { setCategory(key); setTab("search"); setQuery(""); }} /> : null}{!day ? <WhatsOnSection locale={locale} category={category} refreshing={busy} showEmpty={!events.length} onListEvent={() => openPage("/contact?service=ticketing-services")} /> : null}</View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : <Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>}
       renderItem={({ item }) => <View style={s.card}>
         <Pressable accessibilityRole="button" accessibilityLabel={eventTitle(item, locale)} onPress={() => setSelected(item)}>
           <View style={s.cover}>
