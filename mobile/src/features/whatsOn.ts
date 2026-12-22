@@ -30,6 +30,3 @@ export function whatsOnDates(item: Pick<WhatsOnItem, "from" | "to" | "repeats" |
   if (item.from === item.to) return whatsOnDay(item.from, locale, full);
   return `${whatsOnDay(item.from, locale, { day: "numeric", month: "short" })} – ${whatsOnDay(item.to, locale, full)}`;
 }
-export function whatsOnSource(url: string) {
-  return /^https?:\/\/(?:www\.)?([^/?#]+)/i.exec(url)?.[1] ?? "";
-}

@@ -7,7 +7,7 @@ import { useAppAppearance } from "../features/appAppearance";
 import { bahrainDate, discoveryCategories } from "../features/discoveryFilters";
 import type { AppLocale } from "../features/nativeMarketplace";
 import { fetchWhatsOn } from "../api/mobileClient";
-import { whatsOnDates, whatsOnDay, whatsOnSource, type WhatsOnGuide, type WhatsOnItem } from "../features/whatsOn";
+import { whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "../features/whatsOn";
 
 const CACHE_KEY = "iticket_whats_on_v2";
 
@@ -105,7 +105,7 @@ export function WhatsOnSection({ guide, locale, category, refreshing, showEmpty,
           <Text style={{ color: accent, fontSize: 12, fontWeight: "800", textAlign: align }}>{label(open)}{open.free ? ar ? " · دخول مجاني" : " · Free entry" : ""}</Text>
           <Text style={{ color: fg, fontSize: 23, lineHeight: 32, fontWeight: "900", textAlign: align }}>{title(open)}</Text>
           {([["calendar", whatsOnDates(open, locale)], ["clock", (ar && open.hoursAr) || open.hours || (ar ? "الوقت على صفحة الفعالية" : "See the event page for times")], ["map-pin", venue(open)]] as const).map(([icon, text]) => <View key={icon} style={{ flexDirection: row, gap: 11, alignItems: "center" }}><Feather name={icon} size={17} color={accent} /><Text style={{ flex: 1, color: fg, fontSize: 14, lineHeight: 21, textAlign: align }}>{text}</Text></View>)}
-          <View style={{ borderRadius: 12, backgroundColor: surface, padding: 13 }}><Text style={{ color: muted, fontSize: 12, lineHeight: 19, textAlign: align }}>{ar ? `هذه الفعالية ليست من تنظيم iTicket ولا تُباع تذاكرها هنا. المصدر: ${whatsOnSource(open.url)}، تم التحقق في ${whatsOnDay(open.checked, locale, { day: "numeric", month: "short", year: "numeric" })}. قد تتغير المواعيد.` : `This event is not organized or sold by iTicket. Source: ${whatsOnSource(open.url)}, checked ${whatsOnDay(open.checked, locale, { day: "numeric", month: "short", year: "numeric" })}. Dates can change.`}</Text></View>
+          <View style={{ borderRadius: 12, backgroundColor: surface, padding: 13 }}><Text style={{ color: muted, fontSize: 12, lineHeight: 19, textAlign: align }}>{ar ? "هذه الفعالية ليست من تنظيم iTicket ولا تُباع تذاكرها هنا." : "This event is not organized or sold by iTicket."}</Text></View>
           <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(open.url)} style={{ backgroundColor: "#2563EB", borderRadius: 999, minHeight: 48, flexDirection: row, gap: 8, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "white", fontSize: 14, fontWeight: "900" }}>{ar ? "افتح صفحة الفعالية" : "Open event page"}</Text><Feather name="external-link" size={16} color="white" /></Pressable>
         </View>
       </ScrollView></View> : null}
