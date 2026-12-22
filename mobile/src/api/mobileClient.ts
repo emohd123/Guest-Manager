@@ -1,3 +1,4 @@
+import type { WhatsOnItem } from "../features/whatsOn";
 import type {
   MobileGuest,
   PairingSession,
@@ -554,6 +555,11 @@ export async function fetchDiscoverEvents() {
     "/api/mobile/v1/events/discover",
     { method: "GET" }
   );
+}
+
+/** Guide to events by other organizers, managed from the dashboard. */
+export async function fetchWhatsOn() {
+  return apiRequest<{ items: WhatsOnItem[] }>("/api/mobile/v1/whats-on", { method: "GET" });
 }
 
 export async function accessPrivateEvent(username: string, eventCode: string, eventId?: string, role: "attendee" | "speaker" = "attendee") {
