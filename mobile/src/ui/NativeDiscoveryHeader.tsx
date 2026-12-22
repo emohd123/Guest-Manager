@@ -79,7 +79,7 @@ export function NativeDiscoveryHeader({ events, seasons, locale, category, day, 
     <ScrollView key={locale} ref={categoryRail} horizontal onContentSizeChange={() => { if (ar) categoryRail.current?.scrollToEnd({ animated: false }); }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: ar ? "row-reverse" : "row", padding: 12, gap: 8 }}>
       {categories.map(({ key: value, title, photo }) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === category }} onPress={() => onCategory(value)} style={{ width: 76, alignItems: "center", gap: 7, paddingVertical: 8 }}>
         <View style={{ width: 58, height: 58, borderRadius: 29, padding: 2, borderWidth: 3, borderColor: category === value ? "#2563EB" : "transparent" }}><View testID="category-icon" style={{ flex: 1, borderRadius: 999, overflow: "hidden", backgroundColor: dark ? "#344352" : "#E2E8F0" }}><Image accessible={false} source={{ uri: photo ?? categoryPhoto(value) }} resizeMode="cover" style={{ width: "100%", height: "100%" }} /></View></View>
-        <Text numberOfLines={2} style={[s.body, { fontSize: 10, fontWeight: "700", lineHeight: 16, textAlign: "center" }]}>{title}</Text>
+        <Text numberOfLines={3} style={[s.body, { fontSize: 10, fontWeight: "700", lineHeight: 16, textAlign: "center" }]}>{title}</Text>
       </Pressable>)}
     </ScrollView>
     {day ? <Pressable accessibilityRole="button" onPress={() => onDay("")} style={{ paddingHorizontal: 16, paddingBottom: 12, minHeight: 44 }}><Text style={{ color: dark ? "#67E8F9" : "#007F99" }}>{ar ? "مسح التاريخ" : "Clear date filter"}</Text></Pressable> : null}
