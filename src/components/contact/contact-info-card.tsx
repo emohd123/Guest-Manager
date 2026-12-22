@@ -5,8 +5,8 @@ import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
 export const CONTACT_EMAIL = "support@iticket.info";
-const CONTACT_PHONE = "+973 3338 2466";
-const CONTACT_PHONE_LINK = "+97333382466";
+const CONTACT_PHONE = "+973 6669 3992";
+const CONTACT_PHONE_LINK = "+97366693992";
 
 /** Email, phone, office and response time card. */
 export function ContactInfoCard() {
