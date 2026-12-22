@@ -5,18 +5,18 @@ import Link from "next/link";
 import { CalendarDays, ChevronRight, Clock, ExternalLink, MapPin, PlusCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { withPublicLocale, type LocaleCode } from "@/lib/marketplace";
-import { isInCategory, splitWhatsOn, whatsOnCategories, whatsOnDates, whatsOnDay, whatsOnSource, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
+import { isInCategory, splitWhatsOn, whatsOnCategories, whatsOnDates, whatsOnDay, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
 
 const copy = {
   en: {
     title: "What's on in Bahrain", intro: "A guide to events by other organizers. Not sold on iTicket.", now: "This week", later: "Coming up", free: "Free entry",
     illustration: "Illustration photo", noTime: "See the event page for times", open: "Open event page", organizer: "Organizing an event?", list: "List it and sell tickets on iTicket",
-    note: (source: string, checked: string) => `This event is not organized or sold by iTicket. Source: ${source}, checked ${checked}. Dates can change.`,
+    note: "This event is not organized or sold by iTicket.",
   },
   ar: {
     title: "ماذا يحدث في البحرين", intro: "دليل لفعاليات ينظمها آخرون. تذاكرها لا تُباع في iTicket.", now: "هذا الأسبوع", later: "قريبًا", free: "دخول مجاني",
     illustration: "صورة توضيحية", noTime: "الوقت على صفحة الفعالية", open: "افتح صفحة الفعالية", organizer: "هل تنظم فعالية؟", list: "أضفها وبِع تذاكرها على iTicket",
-    note: (source: string, checked: string) => `هذه الفعالية ليست من تنظيم iTicket ولا تُباع تذاكرها هنا. المصدر: ${source}، تم التحقق في ${checked}. قد تتغير المواعيد.`,
+    note: "هذه الفعالية ليست من تنظيم iTicket ولا تُباع تذاكرها هنا.",
   },
 };
 
@@ -129,7 +129,7 @@ export function WhatsOnSection({ locale, category, onLoaded }: { locale: LocaleC
                 <Row icon={Clock}>{(ar && open.hoursAr) || open.hours || t.noTime}</Row>
                 <Row icon={MapPin}>{place(open)}</Row>
                 <DialogDescription className="rounded-xl bg-slate-100 p-4 text-start text-xs leading-5 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
-                  {t.note(whatsOnSource(open.url), whatsOnDay(open.checked, locale, { day: "numeric", month: "short", year: "numeric" }))}
+                  {t.note}
                 </DialogDescription>
                 <a href={open.url} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-blue-600 px-6 text-sm font-black text-white transition hover:bg-blue-700">{t.open}<ExternalLink className="h-4 w-4" /></a>
               </div>
