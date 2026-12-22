@@ -1,13 +1,15 @@
 "use client";
 
 import { parseDbTimestamp } from "@/lib/timezones";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { arSA } from "date-fns/locale";
 import { BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Headphones, Heart, Home, MapPin, Search, ShieldCheck, Sparkles, Ticket, User, UsersRound, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Dock from "@/components/ui/dock";
+import { WhatsOnSection } from "@/components/marketplace/whats-on-section";
+import { isInCategory, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
 import { AiConcierge } from "@/components/marketplace/ai-concierge";
 import { Reveal, Spotlight } from "@/components/visual/reactbits";
 import { eventCategories, formatMoney, normalizeLocale, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
@@ -94,6 +96,10 @@ export function MarketplaceClient({
   const [dateFilter, setDateFilter] = useState(initialDate);
   const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(false);
+  // With no iTicket events yet, the "What's on in Bahrain" guide leads the page.
+  const [guideItems, setGuideItems] = useState<WhatsOnItem[]>([]);
+  const [seasons, setSeasons] = useState<SeasonalCategory[]>([]);
+  const whatsOnLoaded = useCallback((items: WhatsOnItem[], current: SeasonalCategory[]) => { setGuideItems(items); setSeasons(current); }, []);
   const [currentTime] = useState(() => Date.now());
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroResetToken, setHeroResetToken] = useState(0);
@@ -454,6 +460,16 @@ export function MarketplaceClient({
               active={!category}
               onClick={() => setCategory("")}
             />
+            {mode === "home" ? seasons.map((season) => (
+              <CategoryBubble
+                key={season.slug}
+                label={locale === "ar" ? season.labelAr : season.label}
+                icon={season.slug}
+                imageUrl={season.imageUrl}
+                active={category === season.slug}
+                onClick={() => setCategory(season.slug)}
+              />
+            )) : null}
             {publicCategories.filter((item) => item.slug !== "workshops").map((item) => (
               <CategoryBubble
                 key={item.slug}
@@ -466,6 +482,7 @@ export function MarketplaceClient({
           </div>
         </section>
 
+        {heroEvents.length > 0 || loading || !(mode === "home" && guideItems.some((item) => !category || isInCategory(item, category)) && !query.trim() && !dateFilter) ? (
         <section className="mb-20">
           <div className="mb-7 flex items-end justify-between gap-6">
             <div>
@@ -485,6 +502,9 @@ export function MarketplaceClient({
             <EmptyState title={copy.emptyTitle} body={copy.emptyBody} />
           )}
         </section>
+        ) : null}
+
+        {mode === "home" && !query.trim() && !dateFilter ? <WhatsOnSection locale={locale} category={category} onLoaded={whatsOnLoaded} /> : null}
 
         {mode === "home" && publicCategories.length > 0 ? (
           <section className="mb-16">
@@ -764,11 +784,13 @@ function HeroFeature({
 function CategoryBubble({
   label,
   icon,
+  imageUrl,
   active,
   onClick,
 }: {
   label: string;
   icon: string;
+  imageUrl?: string;
   active: boolean;
   onClick: () => void;
 }) {
@@ -788,7 +810,7 @@ function CategoryBubble({
         )}
       >
         <img
-          src={categoryBubbleImage(icon)}
+          src={imageUrl ?? categoryBubbleImage(icon)}
           alt=""
           width={144}
           height={144}
@@ -796,7 +818,7 @@ function CategoryBubble({
           className="h-full w-full object-cover transition duration-300 group-hover:scale-110"
         />
       </span>
-      <span className={cn("line-clamp-1 text-sm font-bold", active ? "text-blue-700 dark:text-white" : "text-slate-600 dark:text-slate-300")}>{label}</span>
+      <span className={cn("line-clamp-3 text-sm font-bold leading-tight", active ? "text-blue-700 dark:text-white" : "text-slate-600 dark:text-slate-300")}>{label}</span>
     </button>
   );
 }
