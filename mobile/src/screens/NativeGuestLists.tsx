@@ -129,49 +129,86 @@ function ByLine({ name, locale, tr, color = "#0891B2", textColor, size = 13 }: {
   return <View style={[s.row, { gap: 6 }]}><Feather name="user" size={size} color={color} /><Text numberOfLines={1} style={[s.muted, { flexShrink: 1, fontSize: size }, textColor ? { color: textColor } : null, direction(locale)]}>{tr("By", "بواسطة")} <Text style={{ fontWeight: "900" }}>{name}</Text></Text></View>;
 }
 
-function ListCard({ list, locale, tr, onPress, footer }: { list: PublicGuestList; locale: AppLocale; tr: Tr; onPress: () => void; footer?: string }) {
-  const s = useNativeStyles();
-  return <Pressable accessibilityRole="button" onPress={onPress} style={[s.card, { padding: 0, overflow: "hidden", borderRadius: 24 }]}>
-    <View style={{ height: list.imageUrl ? 200 : 170, backgroundColor: "#13263B" }}>
-      {list.imageUrl ? <FullImage uri={list.imageUrl} height={200} radius={0} /> : null}
-      <View style={{ position: "absolute", top: 12, left: 12, flexDirection: "row", gap: 6 }}><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}{list.videoUrl ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}><Feather name="play" size={11} color="#FFFFFF" /><Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>{tr("Video", "فيديو")}</Text></View> : null}</View>
-      {list.benefit ? <View style={{ position: "absolute", bottom: 12, left: 12, right: 12, flexDirection: "row" }}><View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, maxWidth: "100%" }}><Feather name="gift" size={13} color="#A5F3FC" /><Text numberOfLines={1} style={{ color: "white", fontSize: 12, fontWeight: "800" }}>{list.benefit}</Text></View></View> : null}
+/** Section heading used on the Private events page: title, a thin accent line and an optional count. */
+export function SectionTitle({ title, count, locale }: { title: string; count?: string; locale: AppLocale }) {
+  const L = useLux();
+  return <View style={{ gap: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 10 }}>
+      <Text style={[{ color: L.text, fontSize: 24, fontWeight: "900", letterSpacing: -0.4 }, direction(locale)]}>{title}</Text>
+      {count ? <Text style={{ color: L.label, fontSize: 12, fontWeight: "900", letterSpacing: 0.6, paddingBottom: 4 }}>{count}</Text> : null}
     </View>
-    <View style={{ padding: 18, gap: 6 }}>
-      {list.startsAt ? <Text style={[{ color: "#0891B2", fontSize: 12, fontWeight: "800" }, direction(locale)]}>{when(list.startsAt, locale)}</Text> : null}
-      <Text style={[s.heading, direction(locale)]}>{list.title}</Text>
-      {list.venue ? <View style={s.row}><Feather name="map-pin" size={14} color="#0891B2" /><Text style={s.muted}>{list.venue}</Text></View> : null}
-      <Text style={[s.muted, direction(locale)]}>{tr("Closes", "تُغلق")} {when(list.closesAt, locale)}{list.state === "open" && !list.locked && spotsText(list, tr) ? ` · ${spotsText(list, tr)}` : ""}</Text>
-      {list.byName ? <ByLine name={list.byName} locale={locale} tr={tr} /> : null}
-      {footer ? <Text style={[{ fontWeight: "900", color: "#0891B2" }, direction(locale)]}>{footer}</Text> : null}
+    <LinearGradient colors={[L.gold, "rgba(8,145,178,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 2, width: 64, borderRadius: 2 }} />
+  </View>;
+}
+
+/** Small see-through label on the picture. */
+function GlassChip({ icon, label, tone = "#FFFFFF", dot }: { icon?: React.ComponentProps<typeof Feather>["name"]; label: string; tone?: string; dot?: string }) {
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(8,10,16,0.58)", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
+    {dot ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: dot }} /> : null}
+    {icon ? <Feather name={icon} size={11} color={tone} /> : null}
+    <Text style={{ color: tone, fontSize: 11, fontWeight: "800", letterSpacing: 0.4 }}>{label}</Text>
+  </View>;
+}
+
+/** Guest list card: the full poster, then the name, date and the few details guests need. */
+function ListCard({ list, locale, tr, onPress, footer }: { list: PublicGuestList; locale: AppLocale; tr: Tr; onPress: () => void; footer?: string }) {
+  const L = useLux();
+  const state = { open: { label: tr("Open", "مفتوحة"), dot: "#34D399" }, full: { label: tr("Full", "مكتملة"), dot: "#FBBF24" }, closed: { label: tr("Closed", "مغلقة"), dot: "#94A3B8" } }[list.state];
+  const spots = list.state === "open" && !list.locked ? spotsText(list, tr) : "";
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ borderRadius: 28, backgroundColor: L.card, borderWidth: 1, borderColor: L.hairline, overflow: "hidden", transform: [{ scale: pressed ? 0.985 : 1 }], shadowColor: "#000", shadowOpacity: L.dark ? 0 : 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: L.dark ? 0 : 3 })}>
+    <View style={{ height: 240, backgroundColor: "#0B0D14" }}>
+      {list.imageUrl ? <FullImage uri={list.imageUrl} height={240} radius={0} /> : <LinearGradient colors={["#0E7490", "#0B1A1F", "#05070B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Feather name="star" size={34} color="rgba(255,255,255,0.35)" /></LinearGradient>}
+      <View style={{ position: "absolute", top: 14, left: 14, right: 14, flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        <GlassChip label={state.label} dot={state.dot} />
+        {list.audience === "female" ? <GlassChip label={tr("Ladies only", "للسيدات فقط")} tone="#FBCFE8" /> : null}
+        {list.accessMode === "code" ? <GlassChip icon="lock" label={tr("Code", "برمز")} /> : null}
+        {list.videoUrl ? <GlassChip icon="play" label={tr("Video", "فيديو")} /> : null}
+      </View>
+    </View>
+    <View style={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20, gap: 10 }}>
+      {list.startsAt ? <Text style={[{ color: L.label, fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }, direction(locale)]}>{when(list.startsAt, locale).toUpperCase()}</Text> : null}
+      <Text numberOfLines={2} style={[{ color: L.text, fontSize: 22, lineHeight: 28, fontWeight: "900", letterSpacing: -0.3 }, direction(locale)]}>{list.title}</Text>
+      {list.venue || list.byName ? <View style={{ gap: 6 }}>
+        {list.venue ? <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}><Feather name="map-pin" size={13} color={L.label} /><Text numberOfLines={1} style={[{ flexShrink: 1, color: L.muted, fontSize: 14 }, direction(locale)]}>{list.venue}</Text></View> : null}
+        {list.byName ? <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}><Feather name="user" size={13} color={L.label} /><Text numberOfLines={1} style={[{ flexShrink: 1, color: L.muted, fontSize: 14 }, direction(locale)]}>{tr("By", "بواسطة")} <Text style={{ color: L.text, fontWeight: "800" }}>{list.byName}</Text></Text></View> : null}
+      </View> : null}
+      {list.benefit ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", maxWidth: "100%", backgroundColor: L.selBg, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 }}><Feather name="gift" size={14} color={L.label} /><Text numberOfLines={1} style={[{ flexShrink: 1, color: L.text, fontSize: 13, fontWeight: "800" }, direction(locale)]}>{list.benefit}</Text></View> : null}
+      <View style={{ height: 1, backgroundColor: L.hairline, marginTop: 4 }} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[{ color: L.muted, fontSize: 12 }, direction(locale)]}>{tr("Closes", "تُغلق")} {when(list.closesAt, locale)}</Text>
+          {footer ? <Text style={[{ color: L.label, fontSize: 13, fontWeight: "900" }, direction(locale)]}>{footer}</Text> : spots ? <Text style={[{ color: L.text, fontSize: 13, fontWeight: "800" }, direction(locale)]}>{spots}</Text> : null}
+        </View>
+        <LinearGradient colors={[L.gold, L.goldDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" }}><Feather name={locale === "ar" ? "arrow-left" : "arrow-right"} size={18} color="#FFFFFF" /></LinearGradient>
+      </View>
     </View>
   </Pressable>;
 }
 
 /** The "Guest lists" part of the Private events tab: open lists, plus host buttons for people the admin allowed. */
-export function GuestListsSection({ locale, onSignIn }: { locale: AppLocale; onSignIn?: () => void }) {
+export function GuestListsSection({ locale, onSignIn, onCount }: { locale: AppLocale; onSignIn?: () => void; onCount?: (count: number) => void }) {
   const s = useNativeStyles();
+  const L = useLux();
   const customer = useCustomer();
   const tr: Tr = useCallback((en: string, ar: string) => locale === "ar" ? ar : en, [locale]);
   const [lists, setLists] = useState<PublicGuestList[]>([]);
   const [canHost, setCanHost] = useState(false);
   const [view, setView] = useState<View_ | null>(null);
   const refresh = useCallback(async () => {
-    openGuestLists().then((result) => setLists(result.guestLists)).catch(() => undefined);
+    openGuestLists().then((result) => { setLists(result.guestLists); onCount?.(result.guestLists.length); }).catch(() => undefined);
     if (customer.session) customer.token().then(myGuestLists).then((result) => setCanHost(result.canHost || result.guestLists.length > 0)).catch(() => setCanHost(false));
     else setCanHost(false);
-  }, [customer]);
+  }, [customer, onCount]);
   useEffect(() => { void refresh(); }, [refresh]);
   if (lists.length === 0 && !canHost && !view) return null;
-  return <View style={{ gap: 14 }}>
-    <Text style={{ color: "#0891B2", fontWeight: "900", fontSize: 12 }}>{tr("GUEST LISTS", "قوائم الضيوف")}</Text>
-    <Text style={[s.heading, direction(locale)]}>{tr("Join a guest list", "انضم إلى قائمة ضيوف")}</Text>
+  return <View style={{ gap: 16 }}>
+    <SectionTitle title={tr("Guest lists", "قوائم الضيوف")} count={lists.length ? `${lists.length} ${tr("open", "مفتوحة")}` : ""} locale={locale} />
     {canHost ? <View style={{ flexDirection: "row", gap: 8 }}>
-      <View style={{ flex: 1 }}><NativeButton secondary title={tr("My guest lists", "قوائم ضيوفي")} onPress={() => setView({ kind: "mine" })} /></View>
-      <View style={{ flex: 1 }}><NativeButton title={tr("+ Create", "+ إنشاء")} onPress={() => setView({ kind: "create" })} /></View>
+      <Pressable accessibilityRole="button" onPress={() => setView({ kind: "mine" })} style={{ flex: 1, height: 44, borderRadius: 999, borderWidth: 1, borderColor: L.goldSoft, backgroundColor: L.card, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}><Feather name="list" size={15} color={L.accent} /><Text style={{ color: L.accent, fontWeight: "900", fontSize: 14 }}>{tr("My lists", "قوائمي")}</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => setView({ kind: "create" })} style={{ flex: 1, borderRadius: 999, overflow: "hidden" }}><LinearGradient colors={[L.gold, L.goldDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}><Feather name="plus" size={16} color="#FFFFFF" /><Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 14 }}>{tr("New list", "قائمة جديدة")}</Text></LinearGradient></Pressable>
     </View> : null}
     {lists.map((list) => <ListCard key={list.code} list={list} locale={locale} tr={tr} onPress={() => setView({ kind: "detail", code: list.code })} />)}
-    {lists.length === 0 ? <Text style={s.body}>{tr("No guest lists are open right now.", "لا توجد قوائم ضيوف مفتوحة حالياً.")}</Text> : null}
+    {lists.length === 0 ? <Text style={[{ color: L.muted, fontSize: 14 }, direction(locale)]}>{tr("No guest lists are open right now.", "لا توجد قوائم ضيوف مفتوحة حالياً.")}</Text> : null}
     <GuestListModal view={view} setView={setView} locale={locale} tr={tr} onSignIn={onSignIn} onChanged={() => void refresh()} />
   </View>;
 }
