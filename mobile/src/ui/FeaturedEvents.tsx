@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, FlatList, Image, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Image, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -12,6 +12,8 @@ import type { DiscoverEvent } from "../types";
 
 const LIMIT = 6;
 const SECONDS_EACH = 9;
+// A picture stretched more than this looks soft on a phone.
+const MAX_STRETCH = 1.35;
 
 /** A big card on the home page: an event sold on iTicket, or one from the What's on guide. */
 export type FeaturedEvent = { id: string; imageUrl: string } & ({ kind: "event"; event: DiscoverEvent } | { kind: "guide"; item: WhatsOnItem });
@@ -62,24 +64,25 @@ export function FeaturedEvents({ items, guide, locale, height, top, saved, onSav
     <FlatList key={`${locale}-${width}`} ref={list} horizontal pagingEnabled inverted={ar} data={items} keyExtractor={(item) => item.id} style={{ flexGrow: 0, flexShrink: 0, width, height }} showsHorizontalScrollIndicator={false}
       getItemLayout={(_data, position) => ({ length: width, offset: width * position, index: position })} onScroll={onScroll} scrollEventThrottle={32}
       onTouchStart={() => { touching.current = true; }} onTouchEnd={release} onTouchCancel={release} initialNumToRender={2} windowSize={3}
-      renderItem={({ item, index: position }) => <Card active={position === shown} featured={item} guide={guide} locale={locale} width={width} height={height} top={top} saved={saved.includes(item.id)} onSave={() => onSave(item.id)} onOpen={() => item.kind === "event" ? onEvent(item.event) : onGuide(item.item)} />} />
+      renderItem={({ item }) => <Card featured={item} guide={guide} locale={locale} width={width} height={height} top={top} saved={saved.includes(item.id)} onSave={() => onSave(item.id)} onOpen={() => item.kind === "event" ? onEvent(item.event) : onGuide(item.item)} />} />
     {items.length > 1 ? <View pointerEvents="none" style={{ position: "absolute", bottom: 18, left: 0, right: 0, flexDirection: ar ? "row-reverse" : "row", justifyContent: "center", gap: 6 }}>
       {items.map((item, position) => <View key={item.id} style={{ width: position === shown ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: position === shown ? "#FFFFFF" : "#FFFFFF66" }} />)}
     </View> : null}
   </View>;
 }
 
-function Card({ active, featured, guide, locale, width, height, top, saved, onSave, onOpen }: { active: boolean; featured: FeaturedEvent; guide: WhatsOnGuide; locale: AppLocale; width: number; height: number; top: number; saved: boolean; onSave: () => void; onOpen: () => void }) {
+function Card({ featured, guide, locale, width, height, top, saved, onSave, onOpen }: { featured: FeaturedEvent; guide: WhatsOnGuide; locale: AppLocale; width: number; height: number; top: number; saved: boolean; onSave: () => void; onOpen: () => void }) {
   const ar = locale === "ar";
   const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
-  const [ratio, setRatio] = useState(16 / 9);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
     let mounted = true;
-    Image.getSize(featured.imageUrl, (w, h) => { if (mounted && w && h) setRatio(w / h); }, () => undefined);
+    Image.getSize(featured.imageUrl, (w, h) => { if (mounted && w && h) setSize({ w, h }); }, () => undefined);
     return () => { mounted = false; };
   }, [featured.imageUrl]);
-  // An upright picture, or a photo without writing, fills the whole screen. A wide poster stays whole, so no text is cut off.
-  const fills = ratio < 0.9 || featured.kind === "guide" && !!featured.item.photo;
+  const ratio = size ? size.w / size.h : 16 / 9;
+  // Only an upright picture that is big enough fills the screen. Every other picture is shown whole, so it stays sharp.
+  const fills = !!size && ratio < 0.9 && Math.max(width / size.w, height / size.h) * PixelRatio.get() <= MAX_STRETCH;
 
   const own = featured.kind === "event" ? featured.event : null;
   const item = featured.kind === "guide" ? featured.item : null;
@@ -88,7 +91,7 @@ function Card({ active, featured, guide, locale, width, height, top, saved, onSa
   const venue = own ? (ar ? own.venueNameAr : null) || own.venueName || own.companyName : item ? (ar && item.venueAr) || item.venue : "";
   const category = own ? (ar ? own.categoryAr : null) || own.category : item ? whatsOnCategory(guide, item, locale) : "";
   return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onOpen} style={{ width, height, overflow: "hidden" }}>
-    {fills ? <MovingPhoto uri={featured.imageUrl} ratio={ratio} width={width} height={height} active={active} /> : <WholePoster uri={featured.imageUrl} ratio={ratio} width={width} height={height} top={top} />}
+    {fills ? <Image accessible={false} source={{ uri: featured.imageUrl }} resizeMode="cover" style={[StyleSheet.absoluteFill, { width, height }]} /> : <WholePoster uri={featured.imageUrl} ratio={ratio} width={width} height={height} top={top} />}
     <LinearGradient pointerEvents="none" colors={["rgba(5,8,20,0.6)", "rgba(5,8,20,0)", "rgba(5,8,20,0)", "rgba(5,8,20,0.8)", "rgba(5,8,20,0.94)"]} locations={[0, 0.2, 0.48, 0.74, 1]} style={StyleSheet.absoluteFill} />
     <View style={{ flex: 1, justifyContent: "flex-end", paddingHorizontal: 16, paddingBottom: 44 }}>
       <View style={{ gap: 7 }}>
@@ -104,27 +107,7 @@ function Card({ active, featured, guide, locale, width, height, top, saved, onSa
   </Pressable>;
 }
 
-/** Fills the screen and slowly moves sideways, so the parts outside the screen come into view too. */
-function MovingPhoto({ uri, ratio, width, height, active }: { uri: string; ratio: number; width: number; height: number; active: boolean }) {
-  const move = useRef(new Animated.Value(0)).current;
-  const pictureWidth = Math.max(width, height * ratio), pictureHeight = pictureWidth / ratio;
-  // Stops a little before the edges, where photos have the least to show.
-  const travel = (pictureWidth - width) * 0.7;
-  useEffect(() => {
-    if (!active || travel < 1) return;
-    let stopped = false;
-    move.setValue(0);
-    void AccessibilityInfo.isReduceMotionEnabled().catch(() => false).then((still) => {
-      if (stopped) return;
-      if (still) move.setValue(0.5);
-      else Animated.timing(move, { toValue: 1, duration: (SECONDS_EACH + 1) * 1000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }).start();
-    });
-    return () => { stopped = true; move.stopAnimation(); };
-  }, [active, move, travel]);
-  return <Animated.Image accessible={false} source={{ uri }} resizeMode="cover" style={{ position: "absolute", top: (height - pictureHeight) / 2, left: (width - pictureWidth) / 2, width: pictureWidth, height: pictureHeight, transform: [{ translateX: move.interpolate({ inputRange: [0, 1], outputRange: [travel / 2, -travel / 2] }) }] }} />;
-}
-
-/** The whole poster from edge to edge. Mirrored soft copies above and under it carry its colours on. */
+/** The whole picture from edge to edge. Mirrored soft copies above and under it carry its colours on. */
 function WholePoster({ uri, ratio, width, height, top }: { uri: string; ratio: number; width: number; height: number; top: number }) {
   // The text under the poster needs about 270.
   const room = Math.max(120, height - top - 270);
