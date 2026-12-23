@@ -1,5 +1,6 @@
 "use client";
 
+import { seatingText } from "@/lib/seating-copy";
 import type { CSSProperties, ReactNode } from "react";
 
 export type GlyphShape = "round" | "square" | "long" | "tall" | "booth";
@@ -105,6 +106,7 @@ export function TableGlyph({
   interactive = true,
   children,
   high = false,
+  locale,
 }: {
   shape: GlyphShape;
   aspect: number;
@@ -124,6 +126,7 @@ export function TableGlyph({
   children?: ReactNode;
   /** Bar-height table: drawn with a double ring and a small "HIGH" tag. */
   high?: boolean;
+  locale?: string;
 }) {
   const body = tableBody(shape);
   const seatSize = seatSizeFor(shape, seats.length);
@@ -175,7 +178,7 @@ export function TableGlyph({
         }}
         aria-label={tableLabel}
       >
-        <span style={{ transform: `rotate(${-rotation}deg)` }} className="flex flex-col items-center leading-none">{number}{high ? <span style={{ fontSize: "0.32em", letterSpacing: ".08em", marginTop: "0.15em", opacity: 0.9 }}>HIGH</span> : null}</span>
+        <span style={{ transform: `rotate(${-rotation}deg)` }} className="flex flex-col items-center leading-none">{number}{high ? <span style={{ fontSize: "0.32em", letterSpacing: ".08em", marginTop: "0.15em", opacity: 0.9 }}>{seatingText("HIGH", locale)}</span> : null}</span>
       </button>
       {seats.map((seat) => (
         <button
@@ -200,8 +203,8 @@ export function TableGlyph({
           <ChairTop color={color} state={seat.state} facing={chairFacing(shape, aspect, seat.x, seat.y)} />
           {seat.wheelchair ? <span aria-hidden className="relative">♿</span> : null}
           <span className="sr-only">
-            {tableLabel ? `${tableLabel}, ` : ""}seat {seat.label ?? seat.key}
-            {seat.wheelchair ? ", wheelchair space" : ""}
+            {tableLabel ? `${tableLabel}, ` : ""}{seatingText("seat", locale)} {seat.label ?? seat.key}
+            {seat.wheelchair ? `, ${locale === "ar" ? seatingText("Wheelchair space", locale) : "wheelchair space"}` : ""}
           </span>
         </button>
       ))}

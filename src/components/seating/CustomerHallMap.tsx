@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import {
   Box,
   ArrowLeft,
@@ -16,7 +17,17 @@ import {
 } from "lucide-react";
 import { getSeatDensity } from "@/components/seating/layout-density";
 import { fitMapLayout } from "@/components/seating/fit-map-layout";
+import { seatCountText, seatingName, seatingText } from "@/lib/seating-copy";
 import { ChairTop, TableGlyph, type GlyphShape } from "@/components/seating/TableGlyph";
+
+function Loading3D() {
+  const locale = useSearchParams().get("locale") === "ar" ? "ar" : "en";
+  return (
+    <div className="grid h-full place-items-center bg-[#0a0f1c] text-xs font-black uppercase tracking-widest text-cyan-200">
+      {seatingText("Building the room in 3D…", locale)}
+    </div>
+  );
+}
 
 // three.js is only loaded when someone opens the 3D view.
 /** Phones need to zoom in further to tap single seats in big halls. */
@@ -24,11 +35,7 @@ const MAX_ZOOM = 4;
 
 const HallView3D = dynamic(() => import("@/components/seating/HallView3D"), {
   ssr: false,
-  loading: () => (
-    <div className="grid h-full place-items-center bg-[#0a0f1c] text-xs font-black uppercase tracking-widest text-cyan-200">
-      Building the room in 3D…
-    </div>
-  ),
+  loading: () => <Loading3D />,
 });
 
 type CustomerHallMapProps = {
@@ -77,6 +84,9 @@ export function CustomerHallMap({
   launcher = false,
   only3d = false,
 }: CustomerHallMapProps) {
+  const t = (text: string) => seatingText(text, locale);
+  const nameOf = (name: string) => seatingName(name, locale);
+  const comma = locale === "ar" ? "،" : ",";
   const mapAreaRef = useRef<HTMLDivElement>(null);
   const [portalReady, setPortalReady] = useState(false);
   useEffect(() => setPortalReady(true), []);
@@ -164,11 +174,12 @@ export function CustomerHallMap({
     const onFloor = (floor?: string) =>
       floors.length < 2 || (floor ?? firstFloor) === activeFloorId;
     const sections = plan.sections.filter((section: any) => onFloor(sectionFloor[section.name]));
-    const labels = (plan.metadata?.labels ?? []).filter((label: any) => onFloor(label.floor));
+    const labels = (plan.metadata?.labels ?? []).filter((label: any) => onFloor(label.floor))
+      .map((label: any) => ({ ...label, text: seatingName(label.text, locale) }));
     if (fixedLayout) return { sections, labels };
     return fitMapLayout({ ...plan, sections, metadata: { ...(plan.metadata ?? {}), labels } }, 10);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, activeFloorId, fixedLayout]);
+  }, [plan, activeFloorId, fixedLayout, locale]);
   // Tables made by the seating map maker: section name -> table details.
   const tables: Record<string, TableInfo> = plan.metadata?.tables ?? {};
   const hasTables = Object.keys(tables).length > 0;
@@ -201,7 +212,7 @@ export function CustomerHallMap({
                 const color = firstSeat?.color ?? section.color ?? "#22d3ee";
                 return [
                   `${color}-${price}-${info.whole}`,
-                  { color, price, label: `${info.zone} · ${info.whole ? "table" : "seat"}` },
+                  { color, price, label: `${nameOf(info.zone)} · ${t(info.whole ? "table" : "seat")}` },
                 ];
               }),
           ).values(),
@@ -293,15 +304,15 @@ export function CustomerHallMap({
         groups.push({
           key: item.seat.id,
           title: info
-            ? `${item.section.name} · Seat ${item.seat.label}`
-            : `${item.section.name} · ${item.row.label}-${item.seat.label}`,
+            ? `${nameOf(item.section.name)} · ${t("Seat")} ${item.seat.label}`
+            : `${nameOf(item.section.name)} · ${item.row.label}-${item.seat.label}`,
           price: item.price,
           ids: [item.seat.id],
         });
       }
     }
     return groups.map((group) =>
-      tables[group.title] ? { ...group, title: `${group.title} · ${group.ids.length} seats` } : group,
+      tables[group.title] ? { ...group, title: `${nameOf(group.title)} · ${seatCountText(group.ids.length, locale)}` } : group,
     );
   })();
 
@@ -357,7 +368,7 @@ export function CustomerHallMap({
                   <p className="text-xs font-bold">{item.title}</p>
                   <p className="text-[11px] font-bold text-violet-700">{money(item.price)}</p>
                 </div>
-                <button type="button" onClick={() => onChange(selectedSeatIds.filter((id) => !item.ids.includes(id)))} className="text-slate-400 hover:text-slate-900" aria-label={`Remove ${item.title}`}>
+                <button type="button" onClick={() => onChange(selectedSeatIds.filter((id) => !item.ids.includes(id)))} className="text-slate-400 hover:text-slate-900" aria-label={`${t("Remove")} ${item.title}`}>
                   <X className="h-4 w-4" />
                 </button>
               </div>
@@ -396,8 +407,8 @@ export function CustomerHallMap({
     <div className={fullScreen ? "fixed inset-0 z-[1000] overflow-hidden bg-[#eef1f6] dark:bg-[#0b1220] text-slate-900 dark:text-white" : "@container overflow-hidden rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xl"}>
       <div className={fullScreen ? "fixed left-1/2 top-3 z-[70] flex w-[min(1100px,calc(100%-1.5rem))] -translate-x-1/2 flex-nowrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 px-3 py-2.5 shadow-xl backdrop-blur sm:top-5 sm:px-6" : "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 px-5 py-4"}>
         <div className="flex min-w-0 items-start gap-3">
-          <button type="button" onClick={() => fullScreen && setFullScreen(false)} aria-label={fullScreen ? "Close full seat map" : "Event details"} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 hover:bg-slate-200">
-            <ArrowLeft className="h-4 w-4" />
+          <button type="button" onClick={() => fullScreen && setFullScreen(false)} aria-label={t(fullScreen ? "Close full seat map" : "Event details")} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 hover:bg-slate-200">
+            <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
           </button>
           <div className="min-w-0">
             <p className="truncate font-black">{eventContext.title}</p>
@@ -414,16 +425,16 @@ export function CustomerHallMap({
           </div>
         </div>
         <div className="relative z-50 flex shrink-0 items-center gap-2">
-          <span className={`${fullScreen ? "hidden sm:inline-block" : ""} whitespace-nowrap rounded-full bg-cyan-50 px-3 py-2 text-xs font-black text-cyan-800`}>{selectedSeatIds.length} selected</span>
+          <span className={`${fullScreen ? "hidden sm:inline-block" : ""} whitespace-nowrap rounded-full bg-cyan-50 px-3 py-2 text-xs font-black text-cyan-800`}>{selectedSeatIds.length} {t("selected")}</span>
           <button
             type="button"
             onClick={() => setFullScreen((value) => !value)}
             className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 dark:border-white/15 bg-white dark:bg-slate-900 px-4 text-xs font-black shadow hover:bg-slate-50 dark:hover:bg-white/10"
-            aria-label={fullScreen ? "Exit full seat map" : "Open full seat map"}
-            title={fullScreen ? "Exit full screen" : "Open full map"}
+            aria-label={t(fullScreen ? "Exit full seat map" : "Open full seat map")}
+            title={t(fullScreen ? "Exit full screen" : "Open full map")}
           >
             {fullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            <span className={fullScreen ? "hidden sm:inline" : ""}>{fullScreen ? "Exit full map" : "Open full map"}</span>
+            <span className={fullScreen ? "hidden sm:inline" : ""}>{t(fullScreen ? "Exit full map" : "Open full map")}</span>
           </button>
         </div>
       </div>
@@ -509,7 +520,7 @@ export function CustomerHallMap({
                     onClick={() => { setFloorId(floor.id); setZoom(1); setPan({ x: 0, y: 0 }); }}
                     className={`rounded-full px-3 py-1.5 text-xs font-black ${floor.id === activeFloor?.id ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"}`}
                   >
-                    {floor.name}
+                    {nameOf(floor.name)}
                   </button>
                 ))}
               </div>
@@ -520,15 +531,15 @@ export function CustomerHallMap({
                 onClick={() => { setView3d(false); setHoveredSeat(null); }}
                 className={`rounded-full px-3 py-1.5 text-xs font-black ${!view3d ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"}`}
               >
-                Map
+                {t("Map")}
               </button>
               <button
                 type="button"
                 onClick={() => { setView3d(true); setHoveredSeat(null); }}
                 className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-black ${view3d ? "bg-cyan-500 text-slate-950" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"}`}
-                aria-label="Show the room in 3D"
+                aria-label={t("Show the room in 3D")}
               >
-                <Box className="h-3.5 w-3.5" /> 3D
+                <Box className="h-3.5 w-3.5" /> {t("3D")}
               </button>
             </div>
             {view3d ? (
@@ -547,13 +558,14 @@ export function CustomerHallMap({
                   onHover={hoverFrom3d}
                   onUnsupported={() => { setNo3d(true); setView3d(false); }}
                   compact={compactViewport}
+                  locale={locale}
                 />
               </div>
             ) : null}
             <div className={view3d ? "hidden" : "absolute right-4 top-1/2 z-[60] flex -translate-y-1/2 flex-col gap-3"}>
-              <button type="button" onClick={() => setZoom((value) => Math.min(MAX_ZOOM, value + 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-2xl font-light text-slate-950 dark:text-white shadow-lg hover:bg-slate-50 dark:hover:bg-white/10" aria-label="Zoom in seating map" title="Zoom in">+</button>
-              <button type="button" onClick={() => setZoom((value) => Math.max(1, value - 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-2xl font-light text-slate-950 dark:text-white shadow-lg hover:bg-slate-50 dark:hover:bg-white/10" aria-label="Zoom out seating map" title="Zoom out">−</button>
-              <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="h-9 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 text-[10px] font-black text-slate-950 dark:text-white shadow-lg hover:bg-slate-50 dark:hover:bg-white/10" aria-label="Fit seating map to view" title="Fit map to view">Fit</button>
+              <button type="button" onClick={() => setZoom((value) => Math.min(MAX_ZOOM, value + 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-2xl font-light text-slate-950 dark:text-white shadow-lg hover:bg-slate-50 dark:hover:bg-white/10" aria-label={t("Zoom in")} title={t("Zoom in")}>+</button>
+              <button type="button" onClick={() => setZoom((value) => Math.max(1, value - 0.4))} className="grid h-12 w-12 place-items-center rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-2xl font-light text-slate-950 dark:text-white shadow-lg hover:bg-slate-50 dark:hover:bg-white/10" aria-label={t("Zoom out")} title={t("Zoom out")}>−</button>
+              <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="h-9 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 text-[10px] font-black text-slate-950 dark:text-white shadow-lg hover:bg-slate-50 dark:hover:bg-white/10" aria-label={t("Fit map to view")} title={t("Fit map to view")}>{t("Fit")}</button>
             </div>
             <div className={view3d ? "hidden" : fullScreen ? "absolute inset-0 grid place-items-center px-3 pb-20 pt-36 sm:px-16 sm:pb-24 sm:pt-40" : "absolute inset-0 grid place-items-center p-3 sm:p-5"}
               style={fullScreen ? { containerType: "size" } : undefined}
@@ -629,7 +641,8 @@ export function CustomerHallMap({
                           color={color}
                           selected={tableSelected}
                           soldOut={allSold || wholeBlocked}
-                          tableLabel={section.name}
+                          tableLabel={nameOf(section.name)}
+                          locale={locale}
                           onTable={tableInfo.whole && !wholeBlocked ? () => { showTable(); toggleTable(section); } : undefined}
                           onHoverTable={showTable}
                           onLeave={() => setHoveredSeat(null)}
@@ -697,9 +710,9 @@ export function CustomerHallMap({
                         transformOrigin: "50% 100%",
                       }}
                     >
-                      {section.name}
+                      {nameOf(section.name)}
                       {fullScreen && plan.metadata?.sectionRise?.[section.name]?.rise ? (
-                        <span className="ml-1 text-slate-400" title="Rows go up like stairs">· raised rows</span>
+                        <span className="ms-1 text-slate-400" title={t("Rows go up like stairs")}>· {t("raised rows")}</span>
                       ) : null}
                     </div>
                     {section.rows.flatMap((row: any, rowIndex: number) =>
@@ -761,7 +774,7 @@ export function CustomerHallMap({
                             }}
                           >
                             <ChairTop color={color} state={sold || blocked ? "off" : held ? "held" : active ? "active" : "free"} />
-                            <span className="sr-only">Seat {seat.label}</span>
+                            <span className="sr-only">{t("Seat")} {seat.label}</span>
                           </button>
                         );
                       }),
@@ -778,20 +791,20 @@ export function CustomerHallMap({
                 style={hoveredSeat.pos && !view3d ? { left: hoveredSeat.pos.x, top: hoveredSeat.pos.y, transform: "translate(-50%, calc(-100% - 10px))" } : undefined}
               >
                 <p className="font-black">
-                  {hoveredSeat.tier} · {hoveredSeat.section}
+                  {nameOf(hoveredSeat.tier)} · {nameOf(hoveredSeat.section)}
                 </p>
                 <p className="mt-1 text-slate-500">
-                  {hoveredSeat.wheelchair ? "♿ Wheelchair space · " : ""}
+                  {hoveredSeat.wheelchair ? `♿ ${t("Wheelchair space")} · ` : ""}
                   {hoveredSeat.table
                     ? hoveredSeat.whole
-                      ? `Whole table · ${hoveredSeat.seats} seats`
-                      : `Seat ${hoveredSeat.seat}`
-                    : `Row ${hoveredSeat.row}, Seat ${hoveredSeat.seat} · All ages unless organizer states otherwise`}
+                      ? `${t("Whole table")} · ${seatCountText(hoveredSeat.seats, locale)}`
+                      : `${t("Seat")} ${hoveredSeat.seat}`
+                    : `${t("Row")} ${hoveredSeat.row}${comma} ${t("Seat")} ${hoveredSeat.seat} · ${t("All ages unless organizer states otherwise")}`}
                 </p>
                 <p className="mt-1 font-black text-cyan-700">
                   {hoveredSeat.state === "Available"
                     ? money(hoveredSeat.price)
-                    : hoveredSeat.state}
+                    : t(hoveredSeat.state)}
                 </p>
               </div>
             ) : null}
@@ -812,22 +825,22 @@ export function CustomerHallMap({
             ))}
             <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
               <span className="h-3 w-3 rounded-full bg-slate-300" />
-              Held
+              {t("Held")}
             </div>
             <div className={fullScreen ? "pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-500 shadow-md" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
               <span className="h-3 w-3 rounded-full bg-slate-200" />
-              Sold
+              {t("Sold")}
             </div>
             <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
               <span className="h-3 w-3 rounded-full bg-white dark:bg-slate-900 ring-2 ring-cyan-500" />
-              Selected
+              {t("Selected")}
             </div>
           </div>
         </div>
         <aside className={fullScreen ? "hidden" : "border-t border-slate-200 dark:border-white/10 bg-slate-50 p-4 @3xl:border-l @3xl:border-t-0"}>
           <div className="flex items-center gap-2">
             <ShoppingCart className="h-4 w-4 text-cyan-300" />
-            <h5 className="font-black">{hasTables ? "Your table" : "Your seats"}</h5>
+            <h5 className="font-black">{t(hasTables ? "Your table" : "Your seats")}</h5>
           </div>
           {selected.length ? (
             <div className="mt-4 space-y-2">
@@ -848,7 +861,7 @@ export function CustomerHallMap({
                       onChange(selectedSeatIds.filter((id) => !item.ids.includes(id)))
                     }
                     className="text-slate-400 hover:text-slate-900"
-                    aria-label={`Remove ${item.title}`}
+                    aria-label={`${t("Remove")} ${item.title}`}
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -863,7 +876,7 @@ export function CustomerHallMap({
             </p>
           )}
           <div className="mt-5 flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-4">
-            <span className="text-xs text-slate-500">Seat total</span>
+            <span className="text-xs text-slate-500">{t("Seat total")}</span>
             <strong className="text-cyan-700">
               {money(
                 selected.reduce(
@@ -878,8 +891,8 @@ export function CustomerHallMap({
       {fullScreen ? (
         <div className="fixed inset-x-0 bottom-0 z-[80] flex h-[calc(4rem+env(safe-area-inset-bottom))] items-center justify-between gap-3 border-t border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_rgba(15,23,42,.12)] sm:h-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6">
           <div className="text-xs font-black text-slate-800 dark:text-slate-100 sm:text-sm">
-            <span>{selectedSeatIds.length} selected</span>
-            <span className="ml-3 text-slate-500">{money(selected.reduce((sum: number, item: any) => sum + item.price, 0))}</span>
+            <span>{selectedSeatIds.length} {t("selected")}</span>
+            <span className="ms-3 text-slate-500">{money(selected.reduce((sum: number, item: any) => sum + item.price, 0))}</span>
           </div>
           <button
             type="button"
@@ -887,7 +900,7 @@ export function CustomerHallMap({
             onClick={continueWithSeats}
             className="rounded-full bg-blue-600 px-6 py-2.5 text-sm font-black text-white shadow-lg transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:px-9 sm:py-3"
           >
-            Continue
+            {t("Continue")}
           </button>
         </div>
       ) : null}
