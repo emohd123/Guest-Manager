@@ -26,7 +26,7 @@ export function BrandWordmark({
             textClassName
           )}
         >
-          <span className="bg-[linear-gradient(135deg,#3b6cf6,#6d28d9)] bg-clip-text text-transparent">
+          <span className="brand-initial bg-[linear-gradient(135deg,#3b6cf6,#6d28d9)] bg-clip-text text-transparent">
             i
           </span>
           <span className="text-current">Ticket</span>

@@ -57,7 +57,7 @@ export function MarketplaceClient({ data, guide, locale }: MarketplaceClientProp
       <h1 className="sr-only">{locale === "ar" ? "الفعاليات في البحرين" : "Events in Bahrain"}</h1>
       {featured.length ? <FeaturedEvents items={featured} locale={locale} onGuide={setGuideItem} /> : null}
 
-      <main className="relative z-10 mx-auto max-w-6xl bg-white px-4 py-4 dark:bg-slate-950 sm:px-8 sm:py-8 lg:px-12">
+      <main className="relative z-10 mx-auto max-w-6xl bg-white px-4 pb-4 pt-2.5 dark:bg-slate-950 sm:px-8 sm:py-8 lg:px-12">
         <div className="-mx-4 mb-7 sm:mx-0 sm:mb-12">
           <CategoryCircles locale={locale} categories={circles} href={(category) => searchHref(locale, { category })} />
         </div>
