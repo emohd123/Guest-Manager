@@ -10,7 +10,8 @@ import { BrandWordmark } from "../ui/BrandWordmark";
 import { NativeDiscoveryHeader } from "../ui/NativeDiscoveryHeader";
 import { DiscoveryShelves } from "../ui/DiscoveryShelves";
 import { filterWhatsOn, WhatsOnSection, useWhatsOn } from "../ui/WhatsOnSection";
-import { discoveryMatches } from "../features/discoveryFilters";
+import { SearchHeader } from "../ui/SearchHeader";
+import { discoveryMatches, filterCount, noFilters, type SearchFilters } from "../features/discoveryFilters";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetchDiscoverEvents } from "../api/mobileClient";
 import { getApiBaseUrl } from "../config";
@@ -43,8 +44,7 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
   const [locale, setLocale] = useState<AppLocale>(initialLocale);
   const [tab, setTab] = useState<Tab>("home");
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const [day, setDay] = useState("");
+  const [filters, setFilters] = useState<SearchFilters>(noFilters);
   const [events, setEvents] = useState<DiscoverEvent[]>([]);
   const [saved, setSaved] = useState<string[]>([]);
   const [selected, setSelected] = useState<DiscoverEvent | null>(null);
@@ -196,12 +196,14 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
     if (target === "tickets") { setScreen("wallet"); return; }
     setScreen(null);
     setTab(target);
-    if (target === "home") { setDay(""); setCategory(""); }
+    if (target === "home") setFilters(noFilters);
   }
 
-  const homeEvents = events.filter((event) => discoveryMatches(event, category, day));
+  const listed = tab === "home" ? [] : filterEvents(events, tab === "search" ? query : "", tab === "saved" ? saved : undefined).filter((event) => tab !== "search" || discoveryMatches(event, filters));
   // Search also covers the events by other organizers, listed under the ones sold on iTicket.
-  const guideResults = tab === "search" && filterWhatsOn(whatsOn, category, day, query).length > 0;
+  const guideResults = tab === "search" ? filterWhatsOn(whatsOn, filters, query) : [];
+
+  function openSearch(category: string) { setQuery(""); setFilters({ ...noFilters, category }); setTab("search"); }
 
   if (webUrl && ["/terms-of-service", "/refund-policy", "/privacy-policy"].includes(new URL(webUrl).pathname)) return <NativePolicyScreen policy={new URL(webUrl).pathname === "/privacy-policy" ? "privacy" : new URL(webUrl).pathname === "/refund-policy" ? "refund" : "terms"} locale={locale} onBack={() => setWebUrl(null)} />;
   if (webUrl) return <View style={s.root}>
@@ -232,22 +234,19 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
       </View>
     </View>
     {selected ? <NativeEventScreen key={selected.id} event={selected} locale={locale} saved={saved.includes(selected.id)} onSave={() => void toggleSaved(selected.id)} onSignIn={() => setScreen("account")} onTickets={(eventId) => { if (eventId) { setWalletEventId(eventId); setSelected(null); } else setWalletEventId(null); setScreen("wallet"); }} onOpenPage={openPage} relatedEvents={events.filter((event) => event.id !== selected.id && event.companyName === selected.companyName).slice(0, 3)} onSelectRelated={setSelected} quantities={cartDrafts[selected.id] || {}} onQuantitiesChange={(next) => setCartDrafts((previous) => ({ ...previous, [selected.id]: next }))} /> : <FlatList
-      data={tab === "home" ? [] : filterEvents(events, tab === "search" ? query : "", tab === "saved" ? saved : undefined).filter((event) => tab !== "search" || discoveryMatches(event, category, day))}
+      data={listed}
       keyExtractor={(item) => item.id}
       contentContainerStyle={s.content}
       refreshing={busy}
       onRefresh={() => void load(true)}
       keyboardShouldPersistTaps="handled"
-      ListHeaderComponent={<View style={tab === "home" ? undefined : { paddingHorizontal: 16 }}>
-        {tab === "home" ? <Pressable accessibilityRole="button" accessibilityLabel={c.placeholder} onPress={() => setTab("search")} style={{ marginHorizontal: 12, marginTop: 4, paddingHorizontal: 12, minHeight: 44, borderRadius: 10, backgroundColor: appearance.dark ? "#161616" : "#EEF2FF", flexDirection: rtl ? "row-reverse" : "row", alignItems: "center", gap: 9 }}><Feather name="search" size={17} color={appearance.dark ? "#67E8F9" : "#235CF5"} /><Text style={{ fontSize: 13, color: appearance.dark ? "#A4B4CB" : "#53647A", flex: 1, textAlign: rtl ? "right" : "left" }}>{c.placeholder}</Text><Feather name="sliders" size={16} color={appearance.dark ? "#67E8F9" : "#235CF5"} /></Pressable> : null}
-        {tab === "home" ? <NativeDiscoveryHeader events={events} seasons={whatsOn.seasons} locale={locale} category={category} day={day} onCategory={setCategory} onDay={setDay} onOpen={setSelected} /> : <Text style={[s.title, textDirection]}>{tab === "search" ? c.search : rtl ? "المفضلة" : "Favourite"}</Text>}
-        {tab === "search" ? <TextInput accessibilityLabel={c.placeholder} placeholder={c.placeholder} placeholderTextColor="#64748B" value={query} onChangeText={setQuery} style={[s.input, textDirection]} returnKeyType="search" /> : null}
-        {tab === "search" && (category || day) ? <Pressable accessibilityRole="button" onPress={() => { setCategory(""); setDay(""); }} style={s.smallButton}><Text style={s.link}>{rtl ? "إزالة عوامل التصفية · عرض جميع الفعاليات" : "Clear filters · Show all events"}</Text></Pressable> : null}
+      ListHeaderComponent={<View style={tab === "saved" ? { paddingHorizontal: 16 } : undefined}>
+        {tab === "home" ? <NativeDiscoveryHeader events={events} locale={locale} onOpen={setSelected} /> : tab === "search" ? <SearchHeader events={events} guide={whatsOn} locale={locale} query={query} onQuery={setQuery} filters={filters} onFilters={setFilters} found={listed.length + guideResults.length} loading={busy} /> : <Text style={[s.title, textDirection]}>{rtl ? "المفضلة" : "Favourite"}</Text>}
         {error ? <View accessibilityRole="alert" style={s.notice}><Text style={[s.body, textDirection]}>{c.error}</Text><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => void load()}><Text style={s.link}>{c.retry}</Text></Pressable></View> : null}
         {storageError ? <Text accessibilityRole="alert" style={s.meta}>{rtl ? "تعذر حفظ التفضيلات على الجهاز" : "Preferences could not be saved on this device."}</Text> : null}
       </View>}
-      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{homeEvents.length ? <DiscoveryShelves events={homeEvents} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={(key) => { setCategory(key); setTab("search"); setQuery(""); }} /> : null}<WhatsOnSection guide={whatsOn} locale={locale} category={category} day={day} refreshing={busy} showEmpty={!homeEvents.length} onListEvent={() => openPage("/contact?service=ticketing-services")} /></View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : tab === "search" && guideResults ? null : <Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>}
-      ListFooterComponent={tab === "search" && guideResults ? <WhatsOnSection guide={whatsOn} locale={locale} category={category} day={day} query={query} results refreshing={busy} showEmpty={false} /> : null}
+      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length ? <DiscoveryShelves events={events} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={openSearch} /> : null}<WhatsOnSection guide={whatsOn} locale={locale} refreshing={busy} showEmpty={!events.length} onViewAll={openSearch} onListEvent={() => openPage("/contact?service=ticketing-services")} /></View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : guideResults.length ? null : <View style={{ paddingHorizontal: 16, gap: 14, alignItems: rtl ? "flex-end" : "flex-start" }}><Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>{tab === "search" && (query || filterCount(filters)) ? <Pressable accessibilityRole="button" onPress={() => openSearch("")} style={s.smallButton}><Text style={s.link}>{rtl ? "عرض جميع الفعاليات" : "Show all events"}</Text></Pressable> : null}</View>}
+      ListFooterComponent={guideResults.length ? <WhatsOnSection guide={whatsOn} locale={locale} results={guideResults} refreshing={busy} showEmpty={false} /> : null}
       renderItem={({ item }) => <View style={s.card}>
         <Pressable accessibilityRole="button" accessibilityLabel={eventTitle(item, locale)} onPress={() => setSelected(item)}>
           <View style={s.cover}>

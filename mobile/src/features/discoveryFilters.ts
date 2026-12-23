@@ -49,14 +49,31 @@ export function bahrainDate(value: Date) {
   const parts = new Intl.DateTimeFormat("en", { timeZone: "Asia/Bahrain", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
   return ["year", "month", "day"].map((key) => parts.find((part) => part.type === key)?.value).join("-");
 }
-/** Turns "today" and "tomorrow" into the day itself. */
-export function chosenDay(day: string, now = new Date()) {
-  return day === "today" ? bahrainDate(now) : day === "tomorrow" ? bahrainDate(new Date(now.getTime() + 86400000)) : day;
+const addDays = (day: string, count: number) => new Date(Date.parse(`${day}T00:00:00Z`) + count * 86400000).toISOString().slice(0, 10);
+
+/** The filters on the search page. An empty text or false means the filter is off. */
+export type SearchFilters = { category: string; day: string; free: boolean; onSale: boolean };
+export const noFilters: SearchFilters = { category: "", day: "", free: false, onSale: false };
+export const filterCount = (filters: SearchFilters) => [filters.category, filters.day, filters.free, filters.onSale].filter(Boolean).length;
+
+/** The Bahrain days (YYYY-MM-DD) behind a choice such as "weekend". A chosen date is already the day itself. */
+export function chosenDays(day: string, now = new Date()) {
+  const today = bahrainDate(now);
+  if (day === "today") return [today];
+  if (day === "tomorrow") return [addDays(today, 1)];
+  if (day === "week") return Array.from({ length: 7 }, (_, index) => addDays(today, index));
+  if (day === "weekend") {
+    // Friday and Saturday. On a Saturday only that day is left.
+    const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+    return weekday === 6 ? [today] : [addDays(today, 5 - weekday), addDays(today, 6 - weekday)];
+  }
+  return [day];
 }
-export function discoveryMatches(event: DiscoverEvent, category: string, day: string, now = new Date()) {
-  if (category && eventCategoryKey(event) !== category.toLowerCase()) return false;
-  if (!day) return true;
+export function discoveryMatches(event: DiscoverEvent, filters: SearchFilters, now = new Date()) {
+  if (filters.category && eventCategoryKey(event) !== filters.category.toLowerCase()) return false;
+  if (filters.free && event.minPrice !== 0) return false;
+  if (!filters.day) return true;
   const date = new Date(event.startsAt);
   if (!Number.isFinite(date.getTime())) return false;
-  return bahrainDate(date) === chosenDay(day, now);
+  return chosenDays(filters.day, now).includes(bahrainDate(date));
 }

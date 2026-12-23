@@ -4,7 +4,7 @@ import Feather from "@expo/vector-icons/Feather";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Text } from "./typography";
 import { useAppAppearance } from "../features/appAppearance";
-import { bahrainDate, chosenDay, discoveryCategories } from "../features/discoveryFilters";
+import { bahrainDate, chosenDays, discoveryCategories, type SearchFilters } from "../features/discoveryFilters";
 import { matchesSearch, type AppLocale } from "../features/nativeMarketplace";
 import { fetchWhatsOn } from "../api/mobileClient";
 import { isOnDay, whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "../features/whatsOn";
@@ -39,21 +39,25 @@ export function useWhatsOn(refreshing: boolean) {
   return guide;
 }
 
-/** The events that fit the chosen category, day and typed words. */
-export function filterWhatsOn({ items, seasons }: WhatsOnGuide, category: string, day: string, query: string) {
+/** The events that fit the search page's filters and typed words, the soonest first. */
+export function filterWhatsOn({ items, seasons }: WhatsOnGuide, filters: SearchFilters, query: string) {
+  // iTicket does not sell the guide's events.
+  if (filters.onSale) return [];
   const today = bahrainDate(new Date());
+  const days = filters.day ? chosenDays(filters.day) : null;
   const names = [...seasons.map((season) => [season.slug, season.label, season.labelAr] as const), ...discoveryCategories];
+  const start = (item: WhatsOnItem) => item.from < today ? today : item.from;
   return items.filter((item) => {
     const inCategory = (slug: string) => item.category === slug || item.alsoCategory === slug;
-    if (item.to < today || category && !inCategory(category) || day && !isOnDay(item, chosenDay(day))) return false;
+    if (item.to < today || filters.category && !inCategory(filters.category) || filters.free && !item.free || days && !days.some((day) => isOnDay(item, day))) return false;
     if (!query.trim()) return true;
     const labels = names.filter(([slug]) => slug && inCategory(slug)).flatMap(([, en, arabic]) => [en, arabic]);
     return matchesSearch([item.title, item.titleAr, item.venue, item.venueAr, item.repeats, item.repeatsAr, item.imageCredit, ...labels], query);
-  });
+  }).sort((a, b) => start(a).localeCompare(start(b)) || a.to.localeCompare(b.to));
 }
 
-/** The home page rows. With a day, or as search results, one list of everything that fits. */
-export function WhatsOnSection({ guide, locale, category, day = "", query = "", results = false, refreshing, showEmpty, onListEvent }: { guide: WhatsOnGuide; locale: AppLocale; category: string; day?: string; query?: string; results?: boolean; refreshing: boolean; showEmpty: boolean; onListEvent?: () => void }) {
+/** The home page rows or, with `results`, one list of what the search page found. */
+export function WhatsOnSection({ guide, locale, results, refreshing, showEmpty, onViewAll, onListEvent }: { guide: WhatsOnGuide; locale: AppLocale; results?: WhatsOnItem[]; refreshing: boolean; showEmpty: boolean; onViewAll?: (category: string) => void; onListEvent?: () => void }) {
   const { dark } = useAppAppearance();
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<WhatsOnItem | null>(null);
@@ -61,13 +65,11 @@ export function WhatsOnSection({ guide, locale, category, day = "", query = "", 
   const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
   const fg = dark ? "#F1F5F9" : "#101B32", muted = dark ? "#A4B4CB" : "#53647A", accent = dark ? "#67E8F9" : "#007F99";
   const surface = dark ? "#181818" : "#F1F5FC", block = dark ? "#111111" : "#E5EBF5";
-  const items = filterWhatsOn(guide, category, day, query);
-  const listed = results || !!day;
+  const items = results ?? guide.items.filter((item) => item.to >= bahrainDate(new Date()));
   const soon = bahrainDate(new Date(Date.now() + 7 * 86400000));
-  // The guide's own categories get a row each, so they don't crowd out the rest. A chosen one lists all its events together.
-  const chosen = guide.seasons.find((season) => season.slug === category);
-  const seasonRows = listed ? [] : chosen ? [{ season: chosen, items }] : guide.seasons.map((season) => ({ season, items: items.filter((item) => item.category === season.slug) })).filter((entry) => entry.items.length);
-  const others = chosen || listed ? [] : items.filter((item) => !guide.seasons.some((season) => season.slug === item.category));
+  // The guide's own categories get a row each, so they don't crowd out the rest.
+  const seasonRows = results ? [] : guide.seasons.map((season) => ({ season, items: items.filter((item) => item.category === season.slug) })).filter((entry) => entry.items.length);
+  const others = results ? [] : items.filter((item) => !guide.seasons.some((season) => season.slug === item.category));
   const now = others.filter((item) => item.from <= soon), later = others.filter((item) => item.from > soon);
   const label = (item: WhatsOnItem) => { const season = guide.seasons.find((entry) => entry.slug === item.category); if (season) return ar ? season.labelAr : season.label; const found = discoveryCategories.find(([key]) => key === item.category); return ar ? found?.[2] : found?.[1]; };
   const title = (item: WhatsOnItem) => (ar && item.titleAr) || item.title;
@@ -76,6 +78,10 @@ export function WhatsOnSection({ guide, locale, category, day = "", query = "", 
   const cardWidth = Math.min(300, width * 0.66);
   if (!items.length) return showEmpty && !refreshing ? <Text style={{ color: muted, paddingHorizontal: 16, fontSize: 13, textAlign: align }}>{ar ? "لا توجد فعاليات هنا حاليًا." : "No events here right now."}</Text> : null;
   const heading = (text: string) => <Text accessibilityRole="header" style={{ color: fg, fontSize: 14, fontWeight: "800", paddingHorizontal: 16, marginBottom: 10, textAlign: align }}>{text}</Text>;
+  const seasonHeading = (text: string, slug: string) => <View style={{ flexDirection: row, alignItems: "center", paddingHorizontal: 16, marginBottom: 4, gap: 12 }}>
+    <Text accessibilityRole="header" style={{ flex: 1, color: fg, fontSize: 14, fontWeight: "800", textAlign: align }}>{text}</Text>
+    {onViewAll ? <Pressable accessibilityRole="button" accessibilityLabel={`${ar ? "عرض الكل" : "View all"}: ${text}`} onPress={() => onViewAll(slug)} hitSlop={6} style={{ flexDirection: row, alignItems: "center", gap: 3, minHeight: 36 }}><Text style={{ color: accent, fontSize: 12, fontWeight: "700" }}>{ar ? "عرض الكل" : "View all"}</Text><Feather name={ar ? "chevron-left" : "chevron-right"} size={14} color={accent} /></Pressable> : null}
+  </View>;
   // The list must not shrink: on phones it collapses to nothing when the page is taller than the screen.
   const cards = (data: WhatsOnItem[], seasonal = false) => <FlatList horizontal inverted={ar} data={data} keyExtractor={(item) => item.id} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }} style={{ marginBottom: 22, flexGrow: 0, flexShrink: 0 }} renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => setOpen(item)} style={{ width: cardWidth, borderRadius: 12, overflow: "hidden", backgroundColor: surface }}>
     <View style={{ height: Math.round(cardWidth * 9 / 16), backgroundColor: block }}><Image source={{ uri: item.imageUrl }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
@@ -95,7 +101,7 @@ export function WhatsOnSection({ guide, locale, category, day = "", query = "", 
     <View style={{ paddingHorizontal: 16, marginBottom: 14, gap: 3 }}>
       <Text accessibilityRole="header" style={{ color: fg, fontSize: 19, lineHeight: 27, fontWeight: "800", textAlign: align }}>{ar ? "ماذا يحدث في البحرين" : "What's on in Bahrain"}</Text>
     </View>
-    {listed ? <View style={{ paddingHorizontal: 16, gap: 9 }}>{items.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => setOpen(item)} style={{ flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 84 }}>
+    {results ? <View style={{ paddingHorizontal: 16, gap: 9 }}>{items.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => setOpen(item)} style={{ flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 84 }}>
       <View style={{ width: 112, alignSelf: "stretch", backgroundColor: block }}><Image source={{ uri: item.imageUrl }} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} resizeMode="cover" /></View>
       <View style={{ flex: 1, paddingHorizontal: 11, paddingVertical: 9, gap: 2 }}>
         <Text numberOfLines={2} style={{ color: fg, fontSize: 13, lineHeight: 20, fontWeight: "700", textAlign: align }}>{title(item)}</Text>
@@ -103,7 +109,7 @@ export function WhatsOnSection({ guide, locale, category, day = "", query = "", 
         <Text numberOfLines={1} style={{ color: muted, fontSize: 11, lineHeight: 17, textAlign: align }}>{venue(item)}</Text>
       </View>
     </Pressable>)}</View> : null}
-    {seasonRows.map(({ season, items: events }) => <View key={season.slug}>{heading(ar ? season.labelAr : season.label)}{cards(events, true)}</View>)}
+    {seasonRows.map(({ season, items: events }) => <View key={season.slug}>{seasonHeading(ar ? season.labelAr : season.label, season.slug)}{cards(events, true)}</View>)}
     {now.length ? <>{heading(ar ? "هذا الأسبوع" : "This week")}
       {cards(now)}</> : null}
     {later.length ? <>{heading(ar ? "قريبًا" : "Coming up")}
