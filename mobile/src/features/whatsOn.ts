@@ -30,3 +30,20 @@ export function whatsOnDates(item: Pick<WhatsOnItem, "from" | "to" | "repeats" |
   if (item.from === item.to) return whatsOnDay(item.from, locale, full);
   return `${whatsOnDay(item.from, locale, { day: "numeric", month: "short" })} – ${whatsOnDay(item.to, locale, full)}`;
 }
+
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/** True when the event runs on that day (YYYY-MM-DD), including weekly events and days it is closed. */
+export function isOnDay(item: Pick<WhatsOnItem, "from" | "to" | "hours" | "repeats">, day: string) {
+  if (day < item.from || day > item.to) return false;
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const text = `${item.repeats || item.hours}`.toLowerCase();
+  if (new RegExp(`closed on ${WEEKDAYS[weekday]}`).test(item.hours.toLowerCase())) return false;
+  // Only a text that starts with the days limits them: "Every Friday and Saturday", "Thursday to Saturday, from 5:00 PM".
+  const found = /^(?:every )?(\w+day)(?: (and|to) (\w+day))?(?:,|$)/.exec(text);
+  const first = WEEKDAYS.indexOf(found?.[1] ?? "");
+  if (first < 0) return true;
+  const last = WEEKDAYS.indexOf(found?.[3] ?? "");
+  if (last < 0) return weekday === first;
+  return found?.[2] === "to" ? (weekday - first + 7) % 7 <= (last - first + 7) % 7 : weekday === first || weekday === last;
+}

@@ -9,7 +9,7 @@ import { Text, TextInput } from "../ui/typography";
 import { BrandWordmark } from "../ui/BrandWordmark";
 import { NativeDiscoveryHeader } from "../ui/NativeDiscoveryHeader";
 import { DiscoveryShelves } from "../ui/DiscoveryShelves";
-import { WhatsOnSection, useWhatsOn } from "../ui/WhatsOnSection";
+import { filterWhatsOn, WhatsOnSection, useWhatsOn } from "../ui/WhatsOnSection";
 import { discoveryMatches } from "../features/discoveryFilters";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetchDiscoverEvents } from "../api/mobileClient";
@@ -199,6 +199,10 @@ export function NativeMarketplaceScreen() {
     if (target === "home") { setDay(""); setCategory(""); }
   }
 
+  const homeEvents = events.filter((event) => discoveryMatches(event, category, day));
+  // Search also covers the events by other organizers, listed under the ones sold on iTicket.
+  const guideResults = tab === "search" && filterWhatsOn(whatsOn, category, day, query).length > 0;
+
   if (webUrl && ["/terms-of-service", "/refund-policy", "/privacy-policy"].includes(new URL(webUrl).pathname)) return <NativePolicyScreen policy={new URL(webUrl).pathname === "/privacy-policy" ? "privacy" : new URL(webUrl).pathname === "/refund-policy" ? "refund" : "terms"} locale={locale} onBack={() => setWebUrl(null)} />;
   if (webUrl) return <View style={s.root}>
     <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel={c.close} style={s.smallButton} onPress={() => setWebUrl(null)}><Text style={s.link}>‹ {c.back}</Text></Pressable><BrandWordmark /></View>
@@ -242,7 +246,8 @@ export function NativeMarketplaceScreen() {
         {error ? <View accessibilityRole="alert" style={s.notice}><Text style={[s.body, textDirection]}>{c.error}</Text><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => void load()}><Text style={s.link}>{c.retry}</Text></Pressable></View> : null}
         {storageError ? <Text accessibilityRole="alert" style={s.meta}>{rtl ? "تعذر حفظ التفضيلات على الجهاز" : "Preferences could not be saved on this device."}</Text> : null}
       </View>}
-      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length || day ? <DiscoveryShelves events={events.filter((event) => discoveryMatches(event, category, day))} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={(key) => { setCategory(key); setTab("search"); setQuery(""); }} /> : null}{!day ? <WhatsOnSection guide={whatsOn} locale={locale} category={category} refreshing={busy} showEmpty={!events.length} onListEvent={() => openPage("/contact?service=ticketing-services")} /> : null}</View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : <Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>}
+      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{homeEvents.length ? <DiscoveryShelves events={homeEvents} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={(key) => { setCategory(key); setTab("search"); setQuery(""); }} /> : null}<WhatsOnSection guide={whatsOn} locale={locale} category={category} day={day} refreshing={busy} showEmpty={!homeEvents.length} onListEvent={() => openPage("/contact?service=ticketing-services")} /></View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : tab === "search" && guideResults ? null : <Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>}
+      ListFooterComponent={tab === "search" && guideResults ? <WhatsOnSection guide={whatsOn} locale={locale} category={category} day={day} query={query} results refreshing={busy} showEmpty={false} /> : null}
       renderItem={({ item }) => <View style={s.card}>
         <Pressable accessibilityRole="button" accessibilityLabel={eventTitle(item, locale)} onPress={() => setSelected(item)}>
           <View style={s.cover}>

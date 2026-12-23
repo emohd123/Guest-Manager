@@ -4,10 +4,10 @@ import Feather from "@expo/vector-icons/Feather";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Text } from "./typography";
 import { useAppAppearance } from "../features/appAppearance";
-import { bahrainDate, discoveryCategories } from "../features/discoveryFilters";
-import type { AppLocale } from "../features/nativeMarketplace";
+import { bahrainDate, chosenDay, discoveryCategories } from "../features/discoveryFilters";
+import { matchesSearch, type AppLocale } from "../features/nativeMarketplace";
 import { fetchWhatsOn } from "../api/mobileClient";
-import { whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "../features/whatsOn";
+import { isOnDay, whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "../features/whatsOn";
 
 const CACHE_KEY = "iticket_whats_on_v2";
 
@@ -39,7 +39,21 @@ export function useWhatsOn(refreshing: boolean) {
   return guide;
 }
 
-export function WhatsOnSection({ guide, locale, category, refreshing, showEmpty, onListEvent }: { guide: WhatsOnGuide; locale: AppLocale; category: string; refreshing: boolean; showEmpty: boolean; onListEvent: () => void }) {
+/** The events that fit the chosen category, day and typed words. */
+export function filterWhatsOn({ items, seasons }: WhatsOnGuide, category: string, day: string, query: string) {
+  const today = bahrainDate(new Date());
+  const names = [...seasons.map((season) => [season.slug, season.label, season.labelAr] as const), ...discoveryCategories];
+  return items.filter((item) => {
+    const inCategory = (slug: string) => item.category === slug || item.alsoCategory === slug;
+    if (item.to < today || category && !inCategory(category) || day && !isOnDay(item, chosenDay(day))) return false;
+    if (!query.trim()) return true;
+    const labels = names.filter(([slug]) => slug && inCategory(slug)).flatMap(([, en, arabic]) => [en, arabic]);
+    return matchesSearch([item.title, item.titleAr, item.venue, item.venueAr, item.repeats, item.repeatsAr, item.imageCredit, ...labels], query);
+  });
+}
+
+/** The home page rows. With a day, or as search results, one list of everything that fits. */
+export function WhatsOnSection({ guide, locale, category, day = "", query = "", results = false, refreshing, showEmpty, onListEvent }: { guide: WhatsOnGuide; locale: AppLocale; category: string; day?: string; query?: string; results?: boolean; refreshing: boolean; showEmpty: boolean; onListEvent?: () => void }) {
   const { dark } = useAppAppearance();
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<WhatsOnItem | null>(null);
@@ -47,13 +61,13 @@ export function WhatsOnSection({ guide, locale, category, refreshing, showEmpty,
   const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
   const fg = dark ? "#F1F5F9" : "#101B32", muted = dark ? "#A4B4CB" : "#53647A", accent = dark ? "#67E8F9" : "#007F99";
   const surface = dark ? "#181818" : "#F1F5FC", block = dark ? "#111111" : "#E5EBF5";
-  const today = bahrainDate(new Date());
-  const items = guide.items.filter((item) => item.to >= today && (!category || item.category === category || item.alsoCategory === category));
+  const items = filterWhatsOn(guide, category, day, query);
+  const listed = results || !!day;
   const soon = bahrainDate(new Date(Date.now() + 7 * 86400000));
   // The guide's own categories get a row each, so they don't crowd out the rest. A chosen one lists all its events together.
   const chosen = guide.seasons.find((season) => season.slug === category);
-  const seasonRows = chosen ? [{ season: chosen, items }] : guide.seasons.map((season) => ({ season, items: items.filter((item) => item.category === season.slug) })).filter((entry) => entry.items.length);
-  const others = chosen ? [] : items.filter((item) => !guide.seasons.some((season) => season.slug === item.category));
+  const seasonRows = listed ? [] : chosen ? [{ season: chosen, items }] : guide.seasons.map((season) => ({ season, items: items.filter((item) => item.category === season.slug) })).filter((entry) => entry.items.length);
+  const others = chosen || listed ? [] : items.filter((item) => !guide.seasons.some((season) => season.slug === item.category));
   const now = others.filter((item) => item.from <= soon), later = others.filter((item) => item.from > soon);
   const label = (item: WhatsOnItem) => { const season = guide.seasons.find((entry) => entry.slug === item.category); if (season) return ar ? season.labelAr : season.label; const found = discoveryCategories.find(([key]) => key === item.category); return ar ? found?.[2] : found?.[1]; };
   const title = (item: WhatsOnItem) => (ar && item.titleAr) || item.title;
@@ -81,6 +95,14 @@ export function WhatsOnSection({ guide, locale, category, refreshing, showEmpty,
     <View style={{ paddingHorizontal: 16, marginBottom: 14, gap: 3 }}>
       <Text accessibilityRole="header" style={{ color: fg, fontSize: 19, lineHeight: 27, fontWeight: "800", textAlign: align }}>{ar ? "ماذا يحدث في البحرين" : "What's on in Bahrain"}</Text>
     </View>
+    {listed ? <View style={{ paddingHorizontal: 16, gap: 9 }}>{items.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => setOpen(item)} style={{ flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 84 }}>
+      <View style={{ width: 112, alignSelf: "stretch", backgroundColor: block }}><Image source={{ uri: item.imageUrl }} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} resizeMode="cover" /></View>
+      <View style={{ flex: 1, paddingHorizontal: 11, paddingVertical: 9, gap: 2 }}>
+        <Text numberOfLines={2} style={{ color: fg, fontSize: 13, lineHeight: 20, fontWeight: "700", textAlign: align }}>{title(item)}</Text>
+        <Text numberOfLines={1} style={{ color: accent, fontSize: 11, lineHeight: 17, fontWeight: "700", textAlign: align }}>{whatsOnDates(item, locale)}</Text>
+        <Text numberOfLines={1} style={{ color: muted, fontSize: 11, lineHeight: 17, textAlign: align }}>{venue(item)}</Text>
+      </View>
+    </Pressable>)}</View> : null}
     {seasonRows.map(({ season, items: events }) => <View key={season.slug}>{heading(ar ? season.labelAr : season.label)}{cards(events, true)}</View>)}
     {now.length ? <>{heading(ar ? "هذا الأسبوع" : "This week")}
       {cards(now)}</> : null}
@@ -91,11 +113,11 @@ export function WhatsOnSection({ guide, locale, category, refreshing, showEmpty,
         {/* Absolute, so the picture fills the row and never sets its height. */}
         <View style={{ width: 112, alignSelf: "stretch", backgroundColor: block }}><Image source={{ uri: item.imageUrl }} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} resizeMode="cover" /></View>
       </Pressable>)}</View></> : null}
-    <Pressable accessibilityRole="button" onPress={onListEvent} style={{ margin: 16, marginTop: 20, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: dark ? "#292929" : "#CBD5E1", flexDirection: row, alignItems: "center", gap: 12 }}>
+    {onListEvent ? <Pressable accessibilityRole="button" onPress={onListEvent} style={{ margin: 16, marginTop: 20, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: dark ? "#292929" : "#CBD5E1", flexDirection: row, alignItems: "center", gap: 12 }}>
       <Feather name="plus-circle" size={22} color={accent} />
       <View style={{ flex: 1 }}><Text style={{ color: fg, fontSize: 13, lineHeight: 20, fontWeight: "800", textAlign: align }}>{ar ? "هل تنظم فعالية؟" : "Organizing an event?"}</Text><Text style={{ color: muted, fontSize: 11, lineHeight: 17, textAlign: align }}>{ar ? "أضفها وبِع تذاكرها على iTicket" : "List it and sell tickets on iTicket"}</Text></View>
       <Feather name={ar ? "chevron-left" : "chevron-right"} size={18} color={muted} />
-    </Pressable>
+    </Pressable> : null}
     <Modal visible={!!open} transparent animationType="slide" onRequestClose={() => setOpen(null)}><View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000A" }}>
       {open ? <View style={{ maxHeight: "90%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF" }}><ScrollView>
         <View style={{ aspectRatio: 16 / 9, backgroundColor: block }}><Image source={{ uri: open.imageUrl }} style={{ width: "100%", height: "100%" }} resizeMode="cover" /><Pressable accessibilityRole="button" accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => setOpen(null)} style={{ position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "#0F172ABF", alignItems: "center", justifyContent: "center" }}><Feather name="x" size={20} color="white" /></Pressable></View>
