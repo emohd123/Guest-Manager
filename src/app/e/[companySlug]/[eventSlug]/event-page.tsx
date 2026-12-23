@@ -891,7 +891,7 @@ export function PublicEventPage({
                       {displayVenueName || t.location}
                     </p>
                     <p className="mt-1 text-sm text-zinc-600">
-                      {publicPage.locationText || (publicPage.venueName ? mapLabel : "Pinned Google Maps location")}
+                      {publicPage.locationText || (publicPage.venueName ? mapLabel : locale === "ar" ? "الموقع على خرائط Google" : "Pinned Google Maps location")}
                     </p>
                     </div>
                     </div>

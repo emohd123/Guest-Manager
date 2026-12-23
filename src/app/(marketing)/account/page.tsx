@@ -397,7 +397,7 @@ export function TicketRow({ ticket }: { ticket: Record<string, any> }) {
             <div><p className="text-slate-500">{tr("Status")}</p><p className="font-black">{expired ? tr("Expired") : used ? tr("Used") : tr("Available")}</p></div>
             <div><p className="text-slate-500">{tr("Price")}</p><p className="font-black">{formatMoney(Number(ticketPrice), ticketCurrency)}</p></div>
             <div><p className="text-slate-500">{tr("Ticket number")}</p><p className="truncate font-mono text-xs font-black">{ticket.barcode}</p></div>
-            {expiresAt ? <div><p className="text-slate-500">{tr("Valid until")}</p><p className="font-black">{format(new Date(expiresAt), "MMM d, yyyy - h:mm a")}</p></div> : null}
+            {expiresAt ? <div><p className="text-slate-500">{tr("Valid until")}</p><p className="font-black">{format(parseDbTimestamp(expiresAt), "MMM d, yyyy - h:mm a")}</p></div> : null}
           </div>
         </div>
         </div>
@@ -508,7 +508,7 @@ function MessageRow({ message }: { message: Record<string, any> }) {
 }
 
 function formatOptionalDate(value: string | null | undefined) {
-  return value ? format(new Date(value), "MMM d, yyyy") : "";
+  return value ? format(parseDbTimestamp(value), "MMM d, yyyy") : "";
 }
 
 function EmptyPanel({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
