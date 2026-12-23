@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, FlatList, Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Animated, BackHandler, FlatList, Image, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
 import { NativePolicyScreen } from "./NativePolicyScreen";
@@ -8,6 +8,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text, TextInput } from "../ui/typography";
 import { BrandWordmark } from "../ui/BrandWordmark";
+import { HomeTopBar, topBarFade } from "../ui/HomeTopBar";
 import { FeaturedEvents, featuredEvents } from "../ui/FeaturedEvents";
 import { DiscoveryShelves } from "../ui/DiscoveryShelves";
 import { filterWhatsOn, WhatsOnDetails, WhatsOnSection, useWhatsOn } from "../ui/WhatsOnSection";
@@ -60,6 +61,7 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
   const windowHeight = useWindowDimensions().height;
   const [rootHeight, setRootHeight] = useState(windowHeight - insets.bottom);
   const [scrolled, setScrolled] = useState(false);
+  const scrollY = useRef(new Animated.Value(0)).current;
   const [cartDrafts, setCartDrafts] = useState<Record<string, Record<string, number>>>({});
   const [webUrl, setWebUrl] = useState<string | null>(null);
   const [webToken, setWebToken] = useState<string | null>(null);
@@ -222,7 +224,14 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
   const heroHeight = Math.max(520, rootHeight - 62 - 118);
   const topArea = !immersive ? "below" : scrolled ? "bar" : "picture";
   useLayoutEffect(() => { onTopArea(topArea); }, [onTopArea, topArea]);
-  useEffect(() => { if (!onHome) setScrolled(false); }, [onHome]);
+  // The list starts at the top again each time the home page opens, so the bar starts clear too.
+  useEffect(() => { scrollY.setValue(0); setScrolled(false); }, [onHome, scrollY]);
+  const fade = topBarFade(heroHeight, insets.top);
+  const halfway = (fade.start + fade.end) / 2;
+  const onHomeScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+    useNativeDriver: true,
+    listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => setScrolled(event.nativeEvent.contentOffset.y > halfway),
+  }), [halfway, scrollY]);
 
   // "This week" and "Next week" show everything on a line of dates instead of a list.
   const week = tab === "search" && isWeek(filters.day) ? chosenDays(filters.day) : null;
@@ -249,9 +258,6 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
     setLocale(next);
     void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true));
   };
-  const onPicture = topArea === "picture";
-  const roundButton = onPicture ? { ...baseStyles.circleButton, width: 40, height: 40, backgroundColor: "#0F172A73", borderColor: "#FFFFFF40" } : [s.circleButton, { width: 40, height: 40 }];
-  const roundIcon = onPicture ? "#FFFFFF" : s.link.color;
 
   return <View style={s.root} onLayout={(event) => { if (onHome) setRootHeight(event.nativeEvent.layout.height + (immersive ? 0 : insets.top)); }}>
     {immersive ? null : <View style={s.header}>
@@ -262,13 +268,13 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
         <Pressable accessibilityRole="button" style={s.smallButton} onPress={switchLanguage}><Text style={[s.link, { fontSize: 12 }]}>{c.language}</Text></Pressable>
       </View>
     </View>}
-    {selected ? <NativeEventScreen key={selected.id} event={selected} locale={locale} saved={saved.includes(selected.id)} onSave={() => void toggleSaved(selected.id)} onSignIn={() => setScreen("account")} onTickets={(eventId) => { if (eventId) { setWalletEventId(eventId); setSelected(null); } else setWalletEventId(null); setScreen("wallet"); }} onOpenPage={openPage} relatedEvents={events.filter((event) => event.id !== selected.id && event.companyName === selected.companyName).slice(0, 3)} onSelectRelated={setSelected} quantities={cartDrafts[selected.id] || {}} onQuantitiesChange={(next) => setCartDrafts((previous) => ({ ...previous, [selected.id]: next }))} /> : <FlatList
+    {selected ? <NativeEventScreen key={selected.id} event={selected} locale={locale} saved={saved.includes(selected.id)} onSave={() => void toggleSaved(selected.id)} onSignIn={() => setScreen("account")} onTickets={(eventId) => { if (eventId) { setWalletEventId(eventId); setSelected(null); } else setWalletEventId(null); setScreen("wallet"); }} onOpenPage={openPage} relatedEvents={events.filter((event) => event.id !== selected.id && event.companyName === selected.companyName).slice(0, 3)} onSelectRelated={setSelected} quantities={cartDrafts[selected.id] || {}} onQuantitiesChange={(next) => setCartDrafts((previous) => ({ ...previous, [selected.id]: next }))} /> : <Animated.FlatList
       key={tab}
       data={week ? [] : listed}
       keyExtractor={(item) => item.id}
       contentContainerStyle={[s.content, immersive && { paddingTop: 0 }]}
-      onScroll={immersive ? (event) => setScrolled(event.nativeEvent.contentOffset.y > heroHeight - insets.top - 60) : undefined}
-      scrollEventThrottle={32}
+      onScroll={immersive ? onHomeScroll : undefined}
+      scrollEventThrottle={16}
       progressViewOffset={immersive ? insets.top + 60 : 0}
       refreshing={busy}
       onRefresh={() => void load(true)}
@@ -300,14 +306,8 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
         <Pressable accessibilityRole="button" accessibilityLabel={saved.includes(item.id) ? c.unsave : c.save} accessibilityState={{ selected: saved.includes(item.id) }} style={s.heart} onPress={() => void toggleSaved(item.id)}><Feather name="heart" size={20} color={saved.includes(item.id) ? "#DB2777" : "#475569"} /></Pressable>
       </View>}
     />}
-    {immersive ? <View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: insets.top + 8, paddingBottom: 8, paddingHorizontal: 14, flexDirection: rtl ? "row-reverse" : "row", alignItems: "center", justifyContent: "space-between" }, !onPicture && { backgroundColor: s.root.backgroundColor, borderBottomWidth: 1, borderColor: s.header.borderColor }]}>
-      <BrandWordmark onPicture={onPicture} />
-      <View style={[s.row, { gap: 8 }, rtl && s.reverse]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={rtl ? "تبديل الوضع الفاتح والداكن" : "Toggle light and dark mode"} style={roundButton} onPress={appearance.toggle}><Feather name={appearance.dark ? "sun" : "moon"} size={17} color={roundIcon} /></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={c.language} style={roundButton} onPress={switchLanguage}><Text style={{ color: roundIcon, fontSize: rtl ? 12 : 17, lineHeight: rtl ? 18 : 27, fontWeight: "700" }}>{rtl ? "EN" : "ع"}</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={customer.session ? c.account : rtl ? "دخول" : "Login"} style={roundButton} onPress={() => openPage("/account")}>{customer.session ? <Text style={{ color: roundIcon, fontSize: 15, fontWeight: "900" }}>{customer.session.name?.slice(0, 1).toUpperCase() || "M"}</Text> : <Feather name="user" size={18} color={roundIcon} />}</Pressable>
-      </View>
-    </View> : null}
+    {immersive ? <HomeTopBar scrollY={scrollY} fade={fade} topInset={insets.top} locale={locale} dark={appearance.dark} userInitial={customer.session ? customer.session.name?.slice(0, 1).toUpperCase() || "M" : null}
+      colors={{ background: s.root.backgroundColor, border: s.header.borderColor, icon: s.link.color }} onAppearance={appearance.toggle} onLanguage={switchLanguage} onAccount={() => openPage("/account")} /> : null}
     <WhatsOnDetails guide={whatsOn} item={guideEvent} locale={locale} onClose={() => setGuideEvent(null)} />
     <MarketplaceDock s={s} rtl={rtl} active={selected ? null : tab} onNavigate={navigateDock} />
   </View>;
