@@ -14,7 +14,8 @@ import { QrCode } from "../ui/QrCode";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
 import { NativePushSettings } from "../ui/NativePushSettings";
 import { disconnectNativePush } from "../features/nativePush";
-import { GuestListsSection } from "./NativeGuestLists";
+import { GuestListsSection, SectionTitle } from "./NativeGuestLists";
+import { useAppAppearance } from "../features/appAppearance";
 
 type Section = "home" | "agenda" | "speakers" | "resources" | "questions";
 export function NativeConferenceScreen({ locale, onExit, onSignIn }: { locale: AppLocale; onExit: () => void; onSignIn?: () => void }) {
@@ -39,6 +40,9 @@ export function NativeConferenceScreen({ locale, onExit, onSignIn }: { locale: A
   const [questionSession, setQuestionSession] = useState("");
   const [resourceTitle, setResourceTitle] = useState("");
   const [message, setMessage] = useState("");
+  const [guestListCount, setGuestListCount] = useState<number | null>(null);
+  const onGuestListCount = useCallback((count: number) => setGuestListCount(count), []);
+  const { dark } = useAppAppearance();
   const live = useRef(true);
   const inFlight = useRef(false);
   const currentToken = useRef("");
@@ -121,9 +125,14 @@ export function NativeConferenceScreen({ locale, onExit, onSignIn }: { locale: A
     <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel={tr("Back to events", "العودة للفعاليات")} onPress={onExit} style={{ paddingVertical: 16, paddingRight: 8 }}><Feather name="arrow-left" size={20} color={s.body.color} /></Pressable>{session ? <Text numberOfLines={1} style={[s.heading, { flex: 1, fontSize: 13 }]}>{data?.conference.title || speaker?.conference.title || tr("Your conference", "مؤتمرك")}</Text> : <BrandWordmark />}{session ? <Pressable accessibilityRole="button" accessibilityLabel={tr("Sign out of conference", "تسجيل الخروج من المؤتمر")} onPress={() => void signOut().catch((cause) => setError(cause.message))} style={{ paddingVertical: 16, paddingLeft: 8 }}><Feather name="log-out" size={20} color={s.body.color} /></Pressable> : <View style={{ width: 20 }} />}</View>
     <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     {chosen || session ? <Text style={[s.title, direction(locale)]}>{session ? data?.conference.title || speaker?.conference.title || tr("Your conference", "مؤتمرك") : chosen?.title}</Text> : <>
-      <LinearGradient colors={["#13263B", "#090C14", "#151222"]} style={{ borderRadius: 32, padding: 24, paddingVertical: 36, gap: 18 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Feather name="shield" size={18} color="#A5F3FC" /><Text style={{ color: "#CFFAFE", fontSize: 11, fontWeight: "900" }}>{tr("PRIVATE CONFERENCES", "المؤتمرات الخاصة")}</Text></View><Text style={{ color: "white", fontSize: 30, lineHeight: 39, fontWeight: "900" }}>{tr("Your private event space", "مساحتك للفعاليات الخاصة")}</Text><Text style={{ color: "#E2E8F0", fontSize: 15, lineHeight: 26 }}>{tr("Choose your conference first. Its access page will securely ask for the attendee name and code supplied by that organiser.", "اختر مؤتمرك أولاً. ستطلب صفحة الدخول اسم الحاضر ورمز الدخول المقدم من المنظم بشكل آمن.")}</Text></LinearGradient>
-      <GuestListsSection locale={locale} onSignIn={onSignIn} />
-      <Text style={s.body}>{tr("Private access is kept separate for every conference.", "يُحفظ الوصول الخاص بشكل منفصل لكل مؤتمر.")}</Text><Text style={{ color: "#0891B2", fontWeight: "900", fontSize: 12 }}>{listing.length} {tr("available", "متاح")}</Text><Text style={s.heading}>{tr("Available private events", "الفعاليات الخاصة المتاحة")}</Text>
+      <LinearGradient colors={["#0E7490", "#0B1A1F", "#05070B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 30, paddingHorizontal: 24, paddingVertical: 30, gap: 10, overflow: "hidden" }}>
+        <View style={{ position: "absolute", top: -60, right: -40, width: 200, height: 200, borderRadius: 100, backgroundColor: "rgba(34,211,238,0.16)" }} />
+        <Text style={{ color: "#67E8F9", fontSize: 11, fontWeight: "900", letterSpacing: 2.4 }}>{tr("PRIVATE EVENTS", "الفعاليات الخاصة")}</Text>
+        <Text style={[{ color: "#FFFFFF", fontSize: 30, lineHeight: 38, fontWeight: "900", letterSpacing: -0.5 }, direction(locale)]}>{tr("Exclusive access", "دخول حصري")}</Text>
+        <Text style={[{ color: "rgba(226,232,240,0.85)", fontSize: 15, lineHeight: 23 }, direction(locale)]}>{tr("Guest lists and invite-only events.", "قوائم الضيوف والفعاليات بالدعوة فقط.")}</Text>
+      </LinearGradient>
+      <GuestListsSection locale={locale} onSignIn={onSignIn} onCount={onGuestListCount} />
+      {listing.length > 0 ? <SectionTitle title={tr("Conferences", "المؤتمرات")} locale={locale} /> : null}
     </>}
     {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
     {message ? <Text accessibilityLiveRegion="polite" style={s.body}>{message}</Text> : null}
@@ -135,14 +144,18 @@ export function NativeConferenceScreen({ locale, onExit, onSignIn }: { locale: A
         <NativeButton secondary title={speakerMode ? tr("Speaker access selected — switch to guest", "دخول المتحدث — التبديل إلى ضيف") : tr("Guest access selected — switch to speaker", "دخول الضيف — التبديل إلى متحدث")} onPress={() => setSpeakerMode(!speakerMode)} />
         <NativeButton title={tr("Open conference", "فتح المؤتمر")} busy={busy} disabled={!username.trim() || !code.trim()} onPress={() => void login()} />
         <NativeButton secondary title={tr("Choose another conference", "اختيار مؤتمر آخر")} onPress={() => setChosen(null)} />
-      </View> : listing.map((item) => <View key={item.id} style={[s.card, { padding: 0, overflow: "hidden", borderRadius: 24 }]}>
-        {item.coverImageUrl ? <Image source={{ uri: item.coverImageUrl }} style={{ width: "100%", height: 176 }} /> : null}
-        <View style={{ padding: 20, gap: 12 }}><Text style={{ color: "#0891B2", fontSize: 12, fontWeight: "700" }}>{new Date(item.startsAt).toLocaleDateString(ar ? "ar-BH" : "en-BH", { timeZone: "Asia/Bahrain", month: "short", day: "numeric", year: "numeric" })}</Text><Text style={s.heading}>{item.title}</Text><Text numberOfLines={3} style={s.body}>{item.description}</Text><View style={s.row}><Feather name="map-pin" size={16} color="#0891B2" /><Text style={s.muted}>{item.venueName}</Text></View>
-        <NativeButton title={item.hasEnded ? tr("Conference ended", "انتهى المؤتمر") : item.accessConfigured === false ? tr("Access code pending", "رمز الدخول قيد الإعداد") : tr("Open access page", "فتح صفحة الدخول")} disabled={item.hasEnded || item.accessConfigured === false} onPress={() => { setChosen(item); setError(""); }} />
+      </View> : listing.map((item) => <View key={item.id} style={{ borderRadius: 28, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF", borderWidth: 1, borderColor: dark ? "#292929" : "#E2E8F0" }}>
+        {item.coverImageUrl ? <Image source={{ uri: item.coverImageUrl }} style={{ width: "100%", height: 190 }} /> : null}
+        <View style={{ padding: 20, gap: 10 }}>
+          <Text style={{ color: dark ? "#22D3EE" : "#0891B2", fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }}>{new Date(item.startsAt).toLocaleDateString(ar ? "ar-BH" : "en-BH", { timeZone: "Asia/Bahrain", month: "short", day: "numeric", year: "numeric" }).toUpperCase()}</Text>
+          <Text style={[{ color: dark ? "#F1F5F9" : "#0F172A", fontSize: 22, lineHeight: 28, fontWeight: "900" }, direction(locale)]}>{item.title}</Text>
+          {item.description ? <Text numberOfLines={2} style={[{ color: dark ? "#A4B4CB" : "#64748B", fontSize: 14, lineHeight: 21 }, direction(locale)]}>{item.description}</Text> : null}
+          {item.venueName ? <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}><Feather name="map-pin" size={13} color={dark ? "#22D3EE" : "#0891B2"} /><Text style={{ color: dark ? "#A4B4CB" : "#64748B", fontSize: 14 }}>{item.venueName}</Text></View> : null}
+          <NativeButton title={item.hasEnded ? tr("Ended", "انتهى") : item.accessConfigured === false ? tr("Opening soon", "يفتح قريباً") : tr("Enter with your code", "ادخل برمزك")} disabled={item.hasEnded || item.accessConfigured === false} onPress={() => { setChosen(item); setError(""); }} />
         </View>
       </View>)}
       {listingBusy ? <ActivityIndicator /> : null}
-      {!listingBusy && !chosen && listing.length === 0 ? <Text style={s.body}>{tr("No conferences are currently available.", "لا توجد مؤتمرات متاحة حالياً")}</Text> : null}
+      {!listingBusy && !chosen && listing.length === 0 && guestListCount === 0 ? <View style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}><Feather name="calendar" size={26} color={dark ? "#22D3EE" : "#0891B2"} /><Text style={[{ color: dark ? "#A4B4CB" : "#64748B", fontSize: 15, textAlign: "center" }, direction(locale)]}>{tr("Nothing open right now. New private events will show up here.", "لا يوجد شيء مفتوح حالياً. ستظهر الفعاليات الخاصة الجديدة هنا.")}</Text></View> : null}
     </> : <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{sections.map((item) => <NativeButton key={item} secondary={section !== item} title={labels[item]} onPress={() => setSection(item)} />)}</ScrollView>
       {!data && !speaker && !error ? <ActivityIndicator /> : null}
