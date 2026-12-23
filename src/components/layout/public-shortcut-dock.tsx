@@ -44,7 +44,6 @@ export function PublicShortcutDock() {
     setActiveShortcut("home");
     const homeHref = localeHref("/");
     if (pathname === "/") {
-      window.dispatchEvent(new Event("iticket:home-reset"));
       router.replace(homeHref);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;

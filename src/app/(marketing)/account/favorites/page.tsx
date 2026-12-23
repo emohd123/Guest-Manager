@@ -1,4 +1,4 @@
-import { MobileSearchPage } from "@/components/marketplace/mobile-search-page";
+import { FavoritesPage } from "@/components/marketplace/favorites-page";
 import { getAppUrl } from "@/lib/app-urls";
 import { normalizeLocale } from "@/lib/marketplace";
 import type { MarketplaceDiscoveryResponse } from "@/types/marketplace";
@@ -24,9 +24,9 @@ async function discover(locale: string): Promise<MarketplaceDiscoveryResponse> {
   }
 }
 
-export default async function FavoritesPage({ searchParams }: FavoritesPageProps) {
+export default async function FavoritesRoute({ searchParams }: FavoritesPageProps) {
   const params = await searchParams;
   const locale = normalizeLocale(params.locale);
   const data = await discover(locale);
-  return <MobileSearchPage initialEvents={data.events} locale={locale} mode="favorites" />;
+  return <FavoritesPage initialEvents={data.events} locale={locale} />;
 }

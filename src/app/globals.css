@@ -552,3 +552,32 @@ html[data-app-embed="1"] [data-app-chrome] {
     repeating-linear-gradient(0deg, rgba(255, 220, 180, 0.03) 0 7px, transparent 7px 15px, rgba(0, 0, 0, 0.35) 15px 16px),
     radial-gradient(120% 90% at 50% 40%, rgba(255, 200, 140, 0.06), rgba(0, 0, 0, 0.25));
 }
+
+/* Home page: the bar starts clear over the featured pictures and slowly turns solid while
+   scrolling. --home-bar goes from 0 to 1 and is set in marketing-navbar.tsx. */
+html:has([data-featured-hero]) .home-bar .home-bar-background {
+  opacity: var(--home-bar, 0);
+}
+html:has([data-featured-hero]) .home-bar:not([data-solid]) {
+  color: #ffffff;
+}
+html:has([data-featured-hero]) .home-bar:not([data-solid]) .home-bar-button {
+  border-color: rgba(255, 255, 255, 0.25);
+  background-color: rgba(15, 23, 42, 0.45);
+  color: #ffffff;
+}
+
+/* A featured picture is shown whole and as large as its space allows. On a computer it is not
+   stretched much past its real size, and its inner side melts into the background. */
+.featured-poster {
+  width: min(100cqw, 100cqh * var(--ratio, 1.78));
+}
+@media (min-width: 1024px) {
+  .featured-poster {
+    width: min(100cqw, 100cqh * var(--ratio, 1.78), var(--width, 100cqw));
+    mask-image: linear-gradient(to right, transparent, #000 14%);
+  }
+  [dir="rtl"] .featured-poster {
+    mask-image: linear-gradient(to left, transparent, #000 14%);
+  }
+}
