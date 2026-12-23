@@ -32,6 +32,7 @@ const { eventsRouter } = loadTs("src/server/trpc/routers/events.ts", {
   "@/server/services/discover-push": { handleEventPublished: async () => {} },
   "next/server": { after: () => {} },
   "@/server/auth/event-access": { applyEventOwnership: (query) => query, isFullDashboardAccess: () => true },
+  "@/lib/conference-speaker": { attendeeConferenceSettings: (settings) => settings },
   "@/server/audit": { recordAudit: async () => {} },
   "@/lib/event-details": details,
 });

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { DEFAULT_SEATSIO_CHART_KEY, seatsIoEventKeyFor } from "@/lib/seatsio";
+import { z } from "zod";
+import { DEFAULT_SEATSIO_CHART_KEY, readSeatsIoChartKey, readSeatsIoEventKey, seatsIoEventKeyFor } from "@/lib/seatsio";
 import { createClient } from "@/lib/supabase/server";
-import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
+import { loadStaffAccess, staffCanUseEvent } from "@/server/auth/staff-access";
+import { createSupabaseAdminClient } from "@/server/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -11,18 +13,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
   const { eventId } = await params;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  let event: { id: string; title?: string | null } | null = null;
-  if (user) {
-    const appUser = await ensureAppUserForAuthUser(supabase, user);
-    if (!appUser?.companyId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    const result = await supabase.from("events").select("id, title").eq("id", eventId).eq("company_id", appUser.companyId).maybeSingle();
-    event = result.data;
-  } else {
-    const result = await supabase.from("events").select("id, title, status").eq("id", eventId).eq("status", "published").maybeSingle();
-    event = result.data;
+  if (!z.string().uuid().safeParse(eventId).success) return NextResponse.json({ error: "Event not found" }, { status: 404 });
+  const staff = user ? await loadStaffAccess(user.id) : null;
+  const canEdit = Boolean(staff && (await staffCanUseEvent(staff, eventId)));
+  const { data: event } = await createSupabaseAdminClient().from("events").select("id,status,company_id,settings").eq("id", eventId).maybeSingle();
+  if (!event || (canEdit ? event.company_id !== staff?.companyId : event.status !== "published")) {
+    return NextResponse.json({ error: "Event not found" }, { status: 404 });
   }
-  if (!event) return NextResponse.json({ error: "Event not found" }, { status: 404 });
-  const body = await request.json().catch(() => ({})) as { chartKey?: unknown; eventKey?: unknown };
+  // Buyers only open the chart saved for this event; choosing another one is for its organizers.
+  const savedChart = readSeatsIoChartKey(event.settings);
+  if (!canEdit && !savedChart) return NextResponse.json({ error: "Event not found" }, { status: 404 });
+  const body = canEdit
+    ? await request.json().catch(() => ({})) as { chartKey?: unknown; eventKey?: unknown }
+    : { chartKey: savedChart, eventKey: readSeatsIoEventKey(event.settings) };
   const chartKey = typeof body.chartKey === "string" && /^[A-Za-z0-9_-]{3,128}$/.test(body.chartKey)
     ? body.chartKey
     : DEFAULT_SEATSIO_CHART_KEY;

@@ -19,7 +19,6 @@ type TicketRow = {
   ticket_type_id: string | null;
   order_id: string | null;
   barcode: string;
-  pdf_url: string | null;
   attendee_name: string | null;
   metadata: Record<string, any> | null;
   status: string | null;
@@ -59,7 +58,7 @@ export async function GET(
 
     const { data: ticketData, error: ticketError } = await supabase
       .from("tickets")
-      .select("id,event_id,ticket_type_id,order_id,barcode,pdf_url,attendee_name,metadata,status,checked_in")
+      .select("id,event_id,ticket_type_id,order_id,barcode,attendee_name,metadata,status,checked_in")
       .eq("id", ticketId)
       .maybeSingle();
 
@@ -222,31 +221,11 @@ export async function GET(
 
     const pdfBuffer = await renderToBuffer(pdfElement);
 
-    const filePath = `tickets/${ticket.id}.pdf`;
-    const { error: uploadError } = await supabase.storage
-      .from("events")
-      .upload(filePath, new Uint8Array(pdfBuffer), {
-        contentType: "application/pdf",
-        upsert: true,
-        cacheControl: "3600",
-      });
-
-    if (!uploadError) {
-      const { data: urlData } = supabase.storage.from("events").getPublicUrl(filePath);
-      await supabase
-        .from("tickets")
-        .update({
-          pdf_url: urlData.publicUrl,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", ticketId);
-    } else {
-      console.error("PDF upload error:", uploadError);
-    }
-
+    // Made fresh every time and never stored: anything in the public storage folder could be opened by others.
     return new NextResponse(new Uint8Array(pdfBuffer), {
       headers: {
         "Content-Type": "application/pdf",
+        "Cache-Control": "private, no-store",
         "Content-Disposition": `attachment; filename=\"ticket-${ticket.barcode}.pdf\"`,
       },
     });

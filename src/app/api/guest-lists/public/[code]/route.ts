@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
+import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
 import { accessCodeMatches, countEntries, getGuestListViewer, NO_GUESTS, GUEST_LIST_COLUMNS, visitorGuestList, type GuestListRow } from "@/server/guest-lists";
 
 /**
@@ -23,6 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
   const isHost = Boolean(viewer && (viewer.userId === row.host_id || viewer.isAdmin));
   const given = request.nextUrl.searchParams.get("accessCode") ?? request.headers.get("x-guest-list-code") ?? "";
+  if (row.access_mode === "code" && given && !(await withinLimit("guest-list-code", `${clientIp(request)}|${row.id}`, 30, 600))) return tooMany();
   const codeOk = row.access_mode === "code" && given ? accessCodeMatches(row, given) : false;
   const unlocked = row.access_mode !== "code" || isHost || myEntries.length > 0 || codeOk;
   return NextResponse.json({

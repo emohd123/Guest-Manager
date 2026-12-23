@@ -116,7 +116,10 @@ function buildCsv(rows: Array<Record<string, unknown>>) {
   const headers = Object.keys(rows[0]);
   const escape = (value: unknown) => {
     if (value === null || value === undefined) return "";
-    const str = String(value).replace(/"/g, '""');
+    // A leading ' stops spreadsheet apps from running buyer-typed text as a formula. Phone numbers stay as they are.
+    const text = String(value);
+    const formula = /^[=+@\t\r-]/.test(text) && !/^[+-][\d\s().-]+$/.test(text);
+    const str = (formula ? `'${text}` : text).replace(/"/g, '""');
     return /[",\n]/.test(str) ? `"${str}"` : str;
   };
   const body = rows.map((row) => headers.map((header) => escape(row[header])).join(",")).join("\n");

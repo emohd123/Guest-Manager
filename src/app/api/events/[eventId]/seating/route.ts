@@ -41,6 +41,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
         .map((h: any) => ({ status: h.status, expires_at: h.expires_at }));
       list.push({
         ...seat,
+        // A ticket's id opens its PDF, so buyers only learn that the seat is taken.
+        sold_ticket_id: seat.sold_ticket_id ? "sold" : null,
         seat_holds: holds,
         unavailable:
           seat.inventory_status === "blocked" ||

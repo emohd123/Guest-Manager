@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { supportReplyTo } from "@/lib/support-email";
 import { getAppUrl } from "@/lib/app-urls";
+import { escapeHtml } from "@/lib/transfer-emails";
 import { formatMoney } from "@/lib/marketplace";
 
 export interface RegistrationEmailData {
@@ -41,7 +42,7 @@ export async function sendRegistrationConfirmation(data: RegistrationEmailData) 
     .map(
       (ticket) => `
         <tr>
-          <td style="padding: 8px 0; border-bottom: 1px solid #f0f0f0;">${ticket.name} x ${ticket.quantity}</td>
+          <td style="padding: 8px 0; border-bottom: 1px solid #f0f0f0;">${escapeHtml(ticket.name)} x ${ticket.quantity}</td>
           <td style="padding: 8px 0; border-bottom: 1px solid #f0f0f0; text-align: right;">
             ${ticket.price === 0 ? "Free" : formatMoney(ticket.price * ticket.quantity, ticket.currency ?? data.currency ?? "BHD")}
           </td>
@@ -68,22 +69,22 @@ export async function sendRegistrationConfirmation(data: RegistrationEmailData) 
               <span style="display: block; margin: 0 0 16px; color: white; font-size: 20px; font-weight: 900;">iTicket</span>
               <h1 style="margin: 0; color: white; font-size: 24px; font-weight: 700;">You're registered!</h1>
               <p style="margin: 8px 0 0; color: rgba(255,255,255,0.85); font-size: 15px;">
-                Your spot is confirmed for <strong>${data.eventTitle}</strong>
+                Your spot is confirmed for <strong>${escapeHtml(data.eventTitle)}</strong>
               </p>
             </td>
           </tr>
           <tr>
             <td style="padding: 32px 40px;">
               <p style="margin: 0 0 24px; color: #374151; font-size: 15px;">
-                Hi <strong>${data.attendeeName}</strong>,<br /><br />
+                Hi <strong>${escapeHtml(data.attendeeName)}</strong>,<br /><br />
                 Thanks for registering! Here are your order details:
               </p>
 
               <div style="background: #f9fafb; border-radius: 8px; padding: 20px; margin-bottom: 24px;">
-                <p style="margin: 0; font-weight: 600; font-size: 16px; color: #111827;">${data.eventTitle}</p>
-                <p style="margin: 6px 0 0; color: #6b7280; font-size: 14px;">${data.eventDate}</p>
-                ${data.eventLocation ? `<p style="margin: 4px 0 0; color: #6b7280; font-size: 14px;">${data.eventLocation}</p>` : ""}
-                <p style="margin: 8px 0 0; font-size: 12px; color: #9ca3af;">Order #${data.orderNumber}</p>
+                <p style="margin: 0; font-weight: 600; font-size: 16px; color: #111827;">${escapeHtml(data.eventTitle)}</p>
+                <p style="margin: 6px 0 0; color: #6b7280; font-size: 14px;">${escapeHtml(data.eventDate)}</p>
+                ${data.eventLocation ? `<p style="margin: 4px 0 0; color: #6b7280; font-size: 14px;">${escapeHtml(data.eventLocation)}</p>` : ""}
+                <p style="margin: 8px 0 0; font-size: 12px; color: #9ca3af;">Order #${escapeHtml(data.orderNumber)}</p>
               </div>
 
               <table width="100%" cellpadding="0" cellspacing="0" style="font-size: 14px;">

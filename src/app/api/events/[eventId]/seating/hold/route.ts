@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 
 const MAX_SEATS_PER_HOLD = 60;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 type TableInfo = { whole?: boolean };
 
@@ -43,11 +45,17 @@ async function wholeTableError(
 export async function POST(request: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   try {
     const { eventId } = await params;
-    const body = (await request.json()) as { seatIds?: string[]; holdToken?: string };
-    const seatIds = Array.from(new Set(body.seatIds ?? []));
+    const body = (await request.json()) as { seatIds?: unknown; holdToken?: unknown };
+    const seatIds = Array.from(new Set(Array.isArray(body.seatIds) ? (body.seatIds as unknown[]) : []));
+    if (!UUID.test(eventId) || !seatIds.every((id): id is string => typeof id === "string" && UUID.test(id)))
+      return NextResponse.json({ error: "Seats could not be held." }, { status: 400 });
+    if (body.holdToken != null && (typeof body.holdToken !== "string" || !UUID.test(body.holdToken)))
+      return NextResponse.json({ error: "Seats could not be held." }, { status: 400 });
     if (!seatIds.length || seatIds.length > MAX_SEATS_PER_HOLD)
       return NextResponse.json({ error: `Select between one and ${MAX_SEATS_PER_HOLD} seats.` }, { status: 400 });
-    const token = body.holdToken ?? crypto.randomUUID();
+    // Stops one visitor from holding a whole room again and again.
+    if (!(await withinLimit("seat-hold", `${clientIp(request)}|${eventId}`, 150, 600))) return tooMany();
+    const token = typeof body.holdToken === "string" ? body.holdToken : crypto.randomUUID();
     const admin = createSupabaseAdminClient();
     const tableError = await wholeTableError(admin, eventId, seatIds);
     if (tableError) return NextResponse.json({ error: tableError }, { status: 400 });

@@ -2,6 +2,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { loadStaffAccess } from "@/server/auth/staff-access";
+import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
 import { runAi, type AiRequestBody } from "@/server/ai/marketplace-ai";
 import type { MarketplaceDiscoveryResponse } from "@/types/marketplace";
 
@@ -16,6 +19,17 @@ export async function POST(request: NextRequest) {
 
     if (!body?.mode) {
       return NextResponse.json({ error: "mode is required" }, { status: 400 });
+    }
+    // Answers can cost money, so requests are kept small and limited.
+    if (JSON.stringify(body).length > 20_000) {
+      return NextResponse.json({ error: "Your message is too long." }, { status: 413 });
+    }
+    if (!(await withinLimit("ai", clientIp(request), 30, 600))) return tooMany("You've asked many questions. Please wait a few minutes and try again.");
+    if (body.mode !== "concierge" && body.mode !== "event-qa") {
+      // The writing tools belong to the dashboard.
+      const supabase = await createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user || !(await loadStaffAccess(user.id))) return NextResponse.json({ error: "Sign in to the dashboard first." }, { status: 401 });
     }
 
     // Grounding data: reuse the discover endpoint (same origin self-fetch)

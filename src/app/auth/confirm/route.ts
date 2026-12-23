@@ -1,3 +1,4 @@
+import { sanitizeRedirect } from "@/lib/safe-redirect";
 import { NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
@@ -28,9 +29,4 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/account/reset-password?expired=1`);
   }
   return NextResponse.redirect(`${origin}/account/login?error=auth_callback_error`);
-}
-
-function sanitizeRedirect(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
-  return value;
 }

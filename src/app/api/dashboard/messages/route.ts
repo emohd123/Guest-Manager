@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { createClient } from "@/lib/supabase/server";
 import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
+import { isFullDashboardAccess } from "@/server/auth/event-access";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 
 /**
@@ -21,6 +22,12 @@ export async function GET() {
     const dbUser = await ensureAppUserForAuthUser(supabase, user);
 
     if (!dbUser?.companyId) {
+      return Response.json({ messages: [], unreadCount: 0 });
+    }
+
+    // Messages are shared by the whole company, so client and organizer
+    // accounts, which only see their own events, don't get them.
+    if (!isFullDashboardAccess({ dashboardAccess: dbUser.dashboardAccess, role: dbUser.role })) {
       return Response.json({ messages: [], unreadCount: 0 });
     }
 

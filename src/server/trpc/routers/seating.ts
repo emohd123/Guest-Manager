@@ -111,6 +111,7 @@ async function nestedPlan(
             .filter((seat: any) => seat.row_id === row.id)
             .map((seat: any) => ({
               ...seat,
+              sold_ticket_id: seat.sold_ticket_id ? "sold" : null,
               unavailable:
                 seat.inventory_status === "blocked" ||
                 Boolean(seat.sold_ticket_id) ||

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
 import { getConferenceQuestions, getEventExperience } from "@/server/services/event-app";
 
 export async function GET(request: NextRequest) {
@@ -6,6 +7,7 @@ export async function GET(request: NextRequest) {
   const sessionId = request.nextUrl.searchParams.get("sessionId") ?? "";
   const code = request.nextUrl.searchParams.get("code") ?? "";
   if (!eventId || !sessionId || !code) return NextResponse.json({ error: "Session access is required." }, { status: 401 });
+  if (!(await withinLimit("speaker-code", `${clientIp(request)}|${eventId}`, 60, 600))) return tooMany();
   try {
     const experience = await getEventExperience(eventId);
     const session = experience.sessions.find((item) => item.id === sessionId);

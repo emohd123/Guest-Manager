@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError } from "../../utils";
+import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 
 const bodySchema = z.object({
@@ -13,6 +14,9 @@ const bodySchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     const parsed = bodySchema.parse(await request.json());
+    const ip = clientIp(request);
+    // The sign-in service only sees this server's address, so its own limits can't stop password guessing here.
+    if (!(await withinLimit("login", `${ip}|${parsed.email}`, 10, 600)) || !(await withinLimit("login-email", parsed.email, 40, 3600)) || !(await withinLimit("login-ip", ip, 200, 600))) return tooMany();
     const supabase = createSupabaseAdminClient();
 
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({

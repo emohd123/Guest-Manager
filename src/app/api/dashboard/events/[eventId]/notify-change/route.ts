@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
 import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
+import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import {
   createEventNotifications,
   type NotificationType,
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (dbUser.dashboardAccess !== "full") return Response.json({ error: "Full dashboard access is required to send notifications." }, { status: 403 });
 
     const { eventId } = await params;
-    const { data: event, error: eventError } = await supabase
+    const { data: event, error: eventError } = await createSupabaseAdminClient()
       .from("events")
       .select("id")
       .eq("id", eventId)

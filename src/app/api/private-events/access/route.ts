@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { withinLimit } from "@/server/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
     const eventCode = input.eventCode.toUpperCase();
     const rateLimitKey = `private-event:${ip}:${eventCode}`;
 
-    if (isRateLimited(rateLimitKey)) {
+    if (isRateLimited(rateLimitKey) || !(await withinLimit("private-event", `${ip}|${eventCode}`, 20, 600)) || !(await withinLimit("private-event-ip", ip, 200, 600))) {
       return NextResponse.json(
         { error: "Too many attempts. Please try again shortly." },
         { status: 429 },

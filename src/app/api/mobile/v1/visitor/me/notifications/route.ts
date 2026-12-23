@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase
       .from("visitor_notifications")
       .select("id,event_id,recipient_email,title,body,type,is_read,created_at,events(title)")
-      .or(`recipient_email.eq.${email},recipient_email.is.null`)
+      .eq("recipient_email", email)
       .order("created_at", { ascending: false })
       .limit(50);
 

@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
+import { tooMany, withinLimit } from "@/server/rate-limit";
 import { accessCodeMatches, getGuestListViewer, isValidPhone, listState, phoneKey } from "@/server/guest-lists";
 
 async function findList(code: string) {
@@ -14,6 +15,7 @@ async function findList(code: string) {
 export async function POST(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   const viewer = await getGuestListViewer(request);
   if (!viewer) return NextResponse.json({ error: "Please sign in to join the guest list.", reason: "sign_in" }, { status: 401 });
+  if (!(await withinLimit("guest-list-join", viewer.userId, 30, 600))) return tooMany("You've tried many times. Please wait a few minutes and try again.");
   const body = (await request.json().catch(() => ({}))) as { people?: unknown; accessCode?: unknown };
   const raw = Array.isArray(body.people) ? body.people.slice(0, 50) : [];
   const people: Array<{ name: string; phone: string; phone_key: string; gender: string }> = [];

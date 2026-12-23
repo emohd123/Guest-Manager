@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
+import { staffCanUseEvent } from "@/server/auth/staff-access";
 import { getBearerToken, pairWithStaff, validateStaffToken } from "@/server/services/checkin";
 import { ensureMobileV2Enabled, jsonError } from "../../utils";
 
@@ -28,8 +29,9 @@ export async function POST(request: NextRequest) {
     const bearer = getBearerToken(request);
     if (!bearer) return jsonError("Missing bearer token", 401, "unauthorized");
 
-    const staff = await validateStaffToken(db, bearer);
+    const staff = await validateStaffToken(bearer);
     if (!staff) return jsonError("Invalid staff token", 401, "unauthorized");
+    if (!(await staffCanUseEvent(staff, parsed.eventId))) return jsonError("You are not authorized to pair with this event", 403, "forbidden");
 
     const result = await pairWithStaff(db, {
       eventId: parsed.eventId,

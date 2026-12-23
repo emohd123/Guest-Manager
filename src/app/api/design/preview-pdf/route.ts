@@ -4,12 +4,19 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
+import { createClient } from "@/lib/supabase/server";
+import { loadStaffAccess } from "@/server/auth/staff-access";
 import QRCode from "qrcode";
 import { TicketPDFDocument, type TicketPDFData, type TicketPDFDesign } from "@/lib/pdf/TicketPDF";
 import React from "react";
 
 export async function POST(req: NextRequest) {
   try {
+    // Only for the design editor: it makes a PDF and loads the pictures in the design.
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user || !(await loadStaffAccess(user.id))) return NextResponse.json({ error: "Sign in to the dashboard first." }, { status: 401 });
+
     const body = await req.json() as {
       design: TicketPDFDesign;
       eventName?: string;

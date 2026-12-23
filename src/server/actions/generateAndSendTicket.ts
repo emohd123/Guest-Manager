@@ -1,15 +1,13 @@
 // generateAndSendTicket.ts
 // A server utility called after ticket creation:
 // 1. Generates a PDF ticket via @react-pdf/renderer
-// 2. Uploads it to Supabase storage
-// 3. Updates tickets.pdf_url
-// 4. Sends the ticket email with the PDF attached via Resend
+// 2. Sends the ticket email with the PDF attached via Resend
+// The PDF is never kept in the public storage folder, where others could open it.
 
 import { renderToBuffer } from "@react-pdf/renderer";
 import { supportReplyTo } from "@/lib/support-email";
 import type { DocumentProps } from "@react-pdf/renderer";
 import React, { type ReactElement } from "react";
-import { createClient } from "@supabase/supabase-js";
 import { format } from "date-fns";
 import { Resend } from "resend";
 import { render } from "@react-email/components";
@@ -21,11 +19,6 @@ import TicketEmail from "@/emails/TicketEmail";
 import { getDb } from "@/server/db";
 import { tickets, sentEmails } from "@/server/db/schema";
 import { eq } from "drizzle-orm";
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 export interface TicketEmailPayload {
   ticketId: string;
@@ -92,7 +85,6 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
   // 2. Generate PDF
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let pdfBuffer: any = null;
-  let pdfPublicUrl: string | undefined;
 
   try {
     const element = React.createElement(TicketPDFDocument, {
@@ -121,38 +113,7 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
     // Continue without PDF — still send email
   }
 
-  // 3. Upload PDF and update db
-  if (pdfBuffer) {
-    try {
-      const filePath = `tickets/${ticketId}.pdf`;
-      const { error: uploadErr } = await supabaseAdmin.storage
-        .from("events")
-        .upload(filePath, pdfBuffer, {
-          contentType: "application/pdf",
-          upsert: true,
-          cacheControl: "3600",
-        });
-
-      if (!uploadErr) {
-        const { data: urlData } = supabaseAdmin.storage
-          .from("events")
-          .getPublicUrl(filePath);
-        pdfPublicUrl = urlData.publicUrl;
-
-        const db = getDb();
-        await db
-          .update(tickets)
-          .set({ pdfUrl: pdfPublicUrl, updatedAt: new Date() })
-          .where(eq(tickets.id, ticketId));
-      } else {
-        console.error("[generateAndSendTicket] PDF upload failed:", uploadErr);
-      }
-    } catch (uploadErr2) {
-      console.error("[generateAndSendTicket] PDF upload exception:", uploadErr2);
-    }
-  }
-
-  // 3b. Optionally generate/fetch agenda PDF
+  // 3. Optionally generate/fetch agenda PDF
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let agendaBuffer: any = null;
   if (agendaSettings.attachToEmail) {
@@ -202,7 +163,7 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
     configuredFrom && configuredFrom !== "noreply@yourdomain.com"
       ? configuredFrom
       : "onboarding@resend.dev";
-  const ticketUrl = pdfPublicUrl ?? `${appBaseUrl}/api/tickets/${ticketId}/pdf`;
+  const ticketUrl = `${appBaseUrl}/api/tickets/${ticketId}/pdf`;
 
   const emailHtml = TicketEmail({
     eventName,
