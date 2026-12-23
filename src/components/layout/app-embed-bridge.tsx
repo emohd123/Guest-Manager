@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabase } from "@/lib/supabase/lazy";
 
 const EMBED_KEY = "iticket-app-embed";
 
@@ -43,7 +43,7 @@ export function AppEmbedBridge() {
     if (!appToken) return;
     let cancelled = false;
     void (async () => {
-      const supabase = createClient();
+      const supabase = await loadSupabase();
       const { data } = await supabase.auth.getSession();
       if (data.session || cancelled) return;
       const response = await fetch("/api/mobile/v1/visitor/web-session", {

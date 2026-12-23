@@ -82,7 +82,7 @@ export default function TicketsPage() {
           <div className="mt-8 rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500 dark:border-slate-700 dark:bg-slate-900">
             <Ticket className="mx-auto h-8 w-8 text-slate-400" />
             <p className="mt-3">{tr("No tickets are linked to this account yet.")}</p>
-            <Button asChild className="mt-5 rounded-full bg-slate-950 text-white"><Link href={tr.href("/events")}>{tr("Browse events")}</Link></Button>
+            <Button asChild className="mt-5 rounded-full bg-slate-950 text-white"><Link href={tr.href("/")}>{tr("Browse events")}</Link></Button>
           </div>
         )}
       </div>

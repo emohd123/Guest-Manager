@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, Heart, Repeat, Search, SlidersHorizontal, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CategoryCircles } from "@/components/marketplace/category-circles";
+import { Photo } from "@/components/shared/photo";
 import { useFavorites } from "@/components/marketplace/use-favorites";
 import { WhatsOnDetails } from "@/components/marketplace/whats-on-section";
 import { chosenDays, dayChoices, eventDay, filterCount, filterEvents, filterGuide, isDate, isWeek, noFilters, searchHref, type SearchFilters } from "@/lib/discovery-filters";
@@ -185,7 +186,7 @@ function EventRow({ title, date, place, imageUrl, href, onClick, saved, saveLabe
   const target = "text-start outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-blue-600";
   return (
     <article className="group relative flex min-h-[84px] items-stretch overflow-hidden rounded-xl bg-[#F1F5FC] transition hover:bg-[#E6EDFA] dark:bg-slate-900 dark:hover:bg-slate-800">
-      <div className="relative w-28 shrink-0 bg-slate-200 dark:bg-slate-800 sm:w-40">{imageUrl ? <img src={imageUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" /> : null}</div>
+      <div className="relative w-28 shrink-0 bg-slate-200 dark:bg-slate-800 sm:w-40">{imageUrl ? <Photo src={imageUrl} sizes="(max-width: 640px) 200px, 240px" className="absolute inset-0 h-full w-full object-cover" /> : null}</div>
       <div className="flex min-w-0 flex-1 flex-col items-start justify-center gap-0.5 px-3 py-2.5 sm:px-4 sm:py-4">
         <h3 className="line-clamp-2 text-[13px] font-bold leading-5 sm:text-base sm:leading-6">{href ? <Link href={href} className={target}>{title}</Link> : <button type="button" onClick={onClick} className={target}>{title}</button>}</h3>
         <p suppressHydrationWarning className="line-clamp-1 text-[11px] font-bold leading-[17px] text-cyan-700 dark:text-cyan-300 sm:text-[13px] sm:leading-5">{date}</p>

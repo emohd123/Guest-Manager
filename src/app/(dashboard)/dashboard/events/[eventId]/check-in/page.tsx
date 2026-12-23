@@ -42,9 +42,9 @@ export default function ArrivalsPage({
   if (!checkinV2Enabled) {
     return (
       <div className="p-20 text-center space-y-6">
-        <XCircle className="h-16 w-16 text-white/10 mx-auto" />
+        <XCircle className="h-16 w-16 text-muted-foreground dark:text-white/10 mx-auto" />
         <h1 className="text-2xl font-black text-white italic uppercase tracking-tighter">Check-in Disabled</h1>
-        <p className="text-white/20 text-[10px] font-bold uppercase tracking-widest max-w-sm mx-auto">
+        <p className="text-muted-foreground dark:text-white/20 text-[10px] font-bold uppercase tracking-widest max-w-sm mx-auto">
           Check-in reporting is currently unavailable. Enable the new check-in experience to view arrivals here.
         </p>
       </div>
@@ -57,7 +57,7 @@ export default function ArrivalsPage({
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
         <motion.div initial={{ x: -20, opacity: 0 }} animate={{ x: 0, opacity: 1 }}>
           <h1 className="text-4xl font-black text-white italic tracking-tighter uppercase leading-none">Arrivals</h1>
-          <p className="text-white/40 font-bold uppercase tracking-[0.2em] text-[10px] mt-2 italic flex items-center gap-2">
+          <p className="text-muted-foreground dark:text-white/40 font-bold uppercase tracking-[0.2em] text-[10px] mt-2 italic flex items-center gap-2">
              <Activity className="h-3 w-3 text-primary animate-pulse" />
              Real-time Arrivals Activity
           </p>
@@ -80,15 +80,15 @@ export default function ArrivalsPage({
       {/* Filter Hub */}
       <div className="flex flex-col gap-6 lg:flex-row lg:items-center justify-between">
         <div className="relative flex-1 max-w-xl group">
-          <Search className="absolute left-6 top-1/2 h-5 w-5 -translate-y-1/2 text-white/20 group-focus-within:text-primary transition-colors" />
+          <Search className="absolute left-6 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground dark:text-white/20 group-focus-within:text-primary transition-colors" />
           <Input
-            className="h-14 pl-16 pr-6 rounded-2xl bg-white/5 border-white/10 text-white font-black italic uppercase tracking-widest text-[10px] focus:ring-primary focus:border-primary transition-all"
+            className="h-14 pl-16 pr-6 rounded-2xl bg-muted/40 dark:bg-white/5 border-border dark:border-white/10 text-white font-black italic uppercase tracking-widest text-[10px] focus:ring-primary focus:border-primary transition-all"
             placeholder="Search guests, tickets, or scan data..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
-        <div className="flex flex-wrap gap-2 bg-white/5 p-1 rounded-2xl border border-white/10">
+        <div className="flex flex-wrap gap-2 bg-muted/40 dark:bg-white/5 p-1 rounded-2xl border border-border dark:border-white/10">
           {(["all", "check_in", "checkout", "invalid"] as const).map((item) => (
             <Button
               key={item}
@@ -97,7 +97,7 @@ export default function ArrivalsPage({
               onClick={() => setAction(item)}
               className={cn(
                 "h-10 px-6 rounded-xl font-black italic uppercase tracking-widest text-[9px] transition-all",
-                action === item ? "bg-primary text-white" : "text-white/40 hover:text-white hover:bg-white/5"
+                action === item ? "bg-primary text-white" : "text-muted-foreground dark:text-white/40 hover:text-white hover:bg-muted dark:hover:bg-white/5"
               )}
             >
               {item === "all" ? "All" : item.replace("_", " ")}
@@ -107,27 +107,27 @@ export default function ArrivalsPage({
       </div>
 
       {/* Log Feed */}
-      <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="rounded-[40px] bg-white/5 border border-white/10 overflow-hidden shadow-2xl">
-        <div className="grid grid-cols-12 gap-6 px-10 py-6 border-b border-white/5 bg-white/2">
-          <div className="col-span-3 text-[10px] font-black uppercase tracking-widest text-white/30">Timestamp</div>
-          <div className="col-span-2 text-[10px] font-black uppercase tracking-widest text-white/30">Action</div>
-          <div className="col-span-3 text-[10px] font-black uppercase tracking-widest text-white/30">Guest</div>
-          <div className="col-span-2 text-[10px] font-black uppercase tracking-widest text-white/30">Device</div>
-          <div className="col-span-2 text-[10px] font-black uppercase tracking-widest text-white/30 text-right">Result</div>
+      <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="rounded-[40px] bg-muted/40 dark:bg-white/5 border border-border dark:border-white/10 overflow-hidden shadow-2xl">
+        <div className="grid grid-cols-12 gap-6 px-10 py-6 border-b border-border dark:border-white/5 bg-muted/40 dark:bg-white/2">
+          <div className="col-span-3 text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-white/30">Timestamp</div>
+          <div className="col-span-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-white/30">Action</div>
+          <div className="col-span-3 text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-white/30">Guest</div>
+          <div className="col-span-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-white/30">Device</div>
+          <div className="col-span-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-white/30 text-right">Result</div>
         </div>
 
         <div className="divide-y divide-white/5">
           {isLoading ? (
             <div className="p-20 text-center space-y-4">
                <Activity className="h-10 w-10 text-primary mx-auto animate-spin" />
-               <p className="text-[10px] font-black text-white/20 uppercase tracking-widest">Loading arrivals...</p>
+               <p className="text-[10px] font-black text-muted-foreground dark:text-white/20 uppercase tracking-widest">Loading arrivals...</p>
             </div>
           ) : rows.length === 0 ? (
             <div className="p-24 text-center space-y-6">
-              <Target className="h-16 w-16 text-white/5 mx-auto" />
+              <Target className="h-16 w-16 text-muted-foreground dark:text-white/5 mx-auto" />
               <div className="space-y-1">
                 <h4 className="text-xl font-black text-white italic uppercase tracking-tighter">No Arrival Activity</h4>
-                <p className="text-white/20 text-[10px] font-bold uppercase tracking-widest">No scans match the current filter</p>
+                <p className="text-muted-foreground dark:text-white/20 text-[10px] font-bold uppercase tracking-widest">No scans match the current filter</p>
               </div>
             </div>
           ) : (
@@ -141,11 +141,11 @@ export default function ArrivalsPage({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     key={row.id} 
-                    className="grid grid-cols-12 gap-6 px-10 py-6 items-center hover:bg-white/3 transition-colors group"
+                    className="grid grid-cols-12 gap-6 px-10 py-6 items-center hover:bg-muted dark:hover:bg-white/3 transition-colors group"
                   >
                     <div className="col-span-3">
                       <p className="text-sm font-black text-white italic tracking-tighter leading-none mb-1">{format(when, "HH:mm:ss")}</p>
-                      <p className="text-[9px] font-bold text-white/20 uppercase tracking-widest">{format(when, "MMM d, yyyy")}</p>
+                      <p className="text-[9px] font-bold text-muted-foreground dark:text-white/20 uppercase tracking-widest">{format(when, "MMM d, yyyy")}</p>
                     </div>
                     <div className="col-span-2">
                       {row.scanType === "check_in" ? (
@@ -158,21 +158,21 @@ export default function ArrivalsPage({
                     </div>
                     <div className="col-span-3">
                       <div className="flex items-center gap-4">
-                        <div className="h-10 w-10 rounded-xl bg-white/5 flex items-center justify-center font-black italic text-[9px] text-white/40 border border-white/5">
+                        <div className="h-10 w-10 rounded-xl bg-muted/40 dark:bg-white/5 flex items-center justify-center font-black italic text-[9px] text-muted-foreground dark:text-white/40 border border-border dark:border-white/5">
                            {attendee[0]}
                         </div>
                         <div>
                            <p className="font-black text-white italic tracking-tight uppercase leading-none mb-1 group-hover:text-primary transition-colors">{attendee}</p>
-                           <p className="text-[9px] font-bold text-white/20 uppercase tracking-widest font-mono italic">{row.barcode ?? "NO-TICKET"}</p>
+                           <p className="text-[9px] font-bold text-muted-foreground dark:text-white/20 uppercase tracking-widest font-mono italic">{row.barcode ?? "NO-TICKET"}</p>
                         </div>
                       </div>
                     </div>
                     <div className="col-span-2">
                        <p className="text-[10px] font-black text-white italic tracking-tight uppercase leading-none mb-1">{row.deviceName || "WEB SCANNER"}</p>
-                       <p className="text-[9px] font-bold text-white/20 uppercase tracking-widest">{row.method}</p>
+                       <p className="text-[9px] font-bold text-muted-foreground dark:text-white/20 uppercase tracking-widest">{row.method}</p>
                     </div>
                     <div className="col-span-2 text-right">
-                       <p className="text-[10px] font-black text-white/40 italic uppercase tracking-tighter leading-none">{row.result || "SUCCESS"}</p>
+                       <p className="text-[10px] font-black text-muted-foreground dark:text-white/40 italic uppercase tracking-tighter leading-none">{row.result || "SUCCESS"}</p>
                     </div>
                   </motion.div>
                 );
@@ -187,13 +187,13 @@ export default function ArrivalsPage({
 
 function StatCard({ label, value, icon: Icon, color, bg, delay }: any) {
   return (
-    <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay }} className="p-8 rounded-[32px] bg-white/5 border border-white/10 group hover:bg-white/8 transition-all flex flex-col justify-center gap-4 relative overflow-hidden">
+    <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay }} className="p-8 rounded-[32px] bg-muted/40 dark:bg-white/5 border border-border dark:border-white/10 group hover:bg-muted dark:hover:bg-white/8 transition-all flex flex-col justify-center gap-4 relative overflow-hidden">
        <div className="relative z-10 space-y-4">
           <div className={cn("p-3 w-fit rounded-2xl", bg, color)}>
              <Icon className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-[10px] font-black text-white/20 uppercase tracking-widest mb-1">{label}</p>
+            <p className="text-[10px] font-black text-muted-foreground dark:text-white/20 uppercase tracking-widest mb-1">{label}</p>
             <h3 className="text-4xl font-black text-white italic tracking-tighter uppercase">{value}</h3>
           </div>
        </div>

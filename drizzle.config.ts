@@ -8,6 +8,7 @@ export default defineConfig({
   schema: "./src/server/db/schema/index.ts",
   dialect: "postgresql",
   dbCredentials: {
-    url: "postgresql://postgres:yAKSR32MoeZ6dgZC@[2406:da18:243:7423:87a6:df5f:bd5c:b49e]:5432/postgres",
+    // Never write the address here: this repository is public.
+    url: process.env.DATABASE_URL ?? "",
   },
 });

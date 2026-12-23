@@ -3,37 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import type { User } from "@supabase/supabase-js";
 import { Moon, Search, Sun, UserRound } from "lucide-react";
 import { useTheme } from "next-themes";
 import { BrandWordmark } from "@/components/brand/brand-wordmark";
-import { createClient } from "@/lib/supabase/client";
+import { useAccountIdentity } from "@/components/layout/use-account-identity";
 import { cn } from "@/lib/utils";
-
-type AccountIdentity = {
-  name: string;
-  avatarUrl: string | null;
-};
-
-function accountIdentity(user: User): AccountIdentity {
-  const metadata = user.user_metadata ?? {};
-  const name = typeof metadata.name === "string" && metadata.name.trim()
-    ? metadata.name
-    : user.email?.split("@")[0] ?? "My profile";
-  const avatarUrl = typeof metadata.avatar_url === "string"
-    ? metadata.avatar_url
-    : typeof metadata.picture === "string"
-      ? metadata.picture
-      : null;
-
-  return { name, avatarUrl };
-}
 
 export function MarketingNavbar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const lang = searchParams.get("locale") === "ar" ? "ar" : "en";
-  const [account, setAccount] = useState<AccountIdentity | null>(null);
+  const account = useAccountIdentity();
   const [mounted, setMounted] = useState(false);
   const { resolvedTheme, setTheme } = useTheme();
   const nextLang = lang === "ar" ? "en" : "ar";
@@ -47,29 +27,7 @@ export function MarketingNavbar() {
   languageParams.set("locale", nextLang);
   const languageHref = `${pathname || "/"}?${languageParams.toString()}`;
 
-  useEffect(() => {
-    setMounted(true);
-    const supabase = createClient();
-    let active = true;
-
-    supabase.auth.getUser().then(({ data }) => {
-      if (active) setAccount(data.user ? accountIdentity(data.user) : null);
-    });
-
-    try {
-      const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-        setAccount(session?.user ? accountIdentity(session.user) : null);
-      });
-      return () => {
-        active = false;
-        listener.subscription.unsubscribe();
-      };
-    } catch {
-      return () => {
-        active = false;
-      };
-    }
-  }, []);
+  useEffect(() => { setMounted(true); }, []);
 
   // Scrolling down slowly turns the clear bar solid, before the event's name reaches it.
   useEffect(() => {

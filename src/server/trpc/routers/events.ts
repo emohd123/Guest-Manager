@@ -576,4 +576,27 @@ export const eventsRouter = router({
       totalCheckIns: checkInsCount ?? 0,
     };
   }),
+
+  // Real number of events in each status, for the Reports page.
+  statusCounts: protectedProcedure.query(async ({ ctx }) => {
+    let query = ctx.supabase
+      .from("events")
+      .select("status,ends_at")
+      .eq("company_id", ctx.companyId)
+      .is("deleted_at", null);
+    query = applyEventOwnership(query, ctx);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    const counts = { published: 0, draft: 0, completed: 0, cancelled: 0 };
+    const now = Date.now();
+    for (const row of data ?? []) {
+      const status = row.status as string | null;
+      const ended = row.ends_at ? new Date(row.ends_at as string).getTime() < now : false;
+      if (status === "cancelled") counts.cancelled += 1;
+      else if (status === "completed" || (status === "published" && ended)) counts.completed += 1;
+      else if (status === "published") counts.published += 1;
+      else counts.draft += 1;
+    }
+    return counts;
+  }),
 });

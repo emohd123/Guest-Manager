@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_Arabic } from "next/font/google";
 import { ThemeProvider } from "@/providers/theme-provider";
-import { TRPCProvider } from "@/providers/trpc-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { getAppUrlObject } from "@/lib/app-urls";
 import { AppEmbedBridge } from "@/components/layout/app-embed-bridge";
@@ -17,6 +16,8 @@ const arabic = Noto_Sans_Arabic({
   variable: "--font-arabic",
   subsets: ["arabic"],
   display: "swap",
+  // Browsers fetch it when a page shows Arabic, so English visitors skip the 160 KB file.
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -44,6 +45,12 @@ export const viewport: Viewport = {
   themeColor: "#f6f7fb",
 };
 
+/**
+ * Runs before the first paint. Arabic pages get the right direction, so they don't jump from left to right.
+ * A visitor who chose Arabic before goes straight to the Arabic address of a public page, so English doesn't show first.
+ */
+const setLanguageBeforePaint = `try{var q=new URLSearchParams(location.search),l=q.get("locale");if(l==="ar"){document.documentElement.lang="ar";document.documentElement.dir="rtl"}else if(!l&&!/^\\/(dashboard|login|signup|forgot-password|checkout|checkin|staff-|rsvp|w\\/|auth)/.test(location.pathname)&&localStorage.getItem("iticket-locale")==="ar"){q.set("locale","ar");location.replace(location.pathname+"?"+q+location.hash)}}catch(e){}`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -51,13 +58,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: setLanguageBeforePaint }} />
+      </head>
       <body className={`${inter.variable} ${arabic.variable} font-sans antialiased`}>
         <ThemeProvider>
-          <TRPCProvider>
-            {children}
-            <Toaster />
-            <AppEmbedBridge />
-          </TRPCProvider>
+          {children}
+          <Toaster />
+          <AppEmbedBridge />
         </ThemeProvider>
       </body>
     </html>

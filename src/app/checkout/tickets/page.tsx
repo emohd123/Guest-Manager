@@ -6,7 +6,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, CreditCard, Ticket } from "lucide-react";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabase } from "@/lib/supabase/lazy";
 import { formatMoney } from "@/lib/marketplace";
 
 type PaymentMethod = "card" | "benefit" | "mpgs";
@@ -144,7 +144,7 @@ function TicketCheckout() {
     setCheckoutError(null);
     setSubmitting(true);
     try {
-      const supabase = createClient();
+      const supabase = await loadSupabase();
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError || !data.user) {
         window.location.assign(`/account/login?redirectTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
@@ -178,11 +178,11 @@ function TicketCheckout() {
   };
 
   if (!cartItems.length) {
-    return <main className="min-h-screen bg-zinc-50 px-4 py-24"><div className="mx-auto max-w-xl rounded-3xl border border-zinc-200 bg-white p-7 text-center shadow-sm"><Ticket className="mx-auto h-10 w-10 text-cyan-600" /><h1 className="mt-4 text-2xl font-black">{tr("No tickets selected")}</h1><button onClick={backToEvent} className="mt-5 font-bold text-cyan-700">{tr("Back to event")}</button></div></main>;
+    return <main className="min-h-screen bg-zinc-50 text-zinc-950 px-4 py-24"><div className="mx-auto max-w-xl rounded-3xl border border-zinc-200 bg-white p-7 text-center shadow-sm"><Ticket className="mx-auto h-10 w-10 text-cyan-600" /><h1 className="mt-4 text-2xl font-black">{tr("No tickets selected")}</h1><button onClick={backToEvent} className="mt-5 font-bold text-cyan-700">{tr("Back to event")}</button></div></main>;
   }
 
   return (
-    <main className="min-h-screen bg-zinc-50 px-4 py-10 sm:py-16">
+    <main className="min-h-screen bg-zinc-50 text-zinc-950 px-4 py-10 sm:py-16">
       <section className="mx-auto max-w-xl rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8">
         <button type="button" onClick={backToEvent} className="inline-flex items-center gap-2 text-sm font-black text-cyan-700 hover:text-cyan-900"><ArrowLeft className="h-4 w-4" />  {tr("Back to tickets")}</button>
         <div className="mt-6 flex items-start gap-3"><div className="rounded-2xl bg-cyan-50 p-3 text-cyan-700"><Ticket className="h-6 w-6" /></div><div><p className="text-xs font-black uppercase tracking-[.18em] text-cyan-700">{tr("Secure checkout")}</p><h1 className="mt-1 text-3xl font-black tracking-tight text-zinc-950">{tr("Confirm your tickets")}</h1><p className="mt-2 text-sm text-zinc-600">{tr("Review your order before")} {subtotal > 0 ? tr("secure payment") : tr("claiming your free tickets")}.</p></div></div>
@@ -233,5 +233,5 @@ function TicketCheckout() {
 }
 
 export default function TicketCheckoutPage() {
-  return <Suspense fallback={<main className="min-h-screen bg-zinc-50" />}><TicketCheckout /></Suspense>;
+  return <Suspense fallback={<main className="min-h-screen bg-zinc-50 text-zinc-950" />}><TicketCheckout /></Suspense>;
 }

@@ -52,3 +52,21 @@ export function parseDbTimestamp(value: string | Date | null | undefined): Date 
   const isDateTime = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(trimmed);
   return new Date(isDateTime && !hasOffset ? `${trimmed.replace(" ", "T")}Z` : trimmed);
 }
+
+/**
+ * The event's own local time, ready for date-fns `format`. Buyers abroad and our
+ * server (which runs on UTC) then print the same date and time as buyers in Bahrain.
+ */
+export function eventLocalTime(value: string | Date | null | undefined, timeZone?: string | null): Date {
+  const date = parseDbTimestamp(value);
+  if (Number.isNaN(date.getTime())) return date;
+  const options = { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23" } as const;
+  let formatter: Intl.DateTimeFormat;
+  try {
+    formatter = new Intl.DateTimeFormat("en-US", { ...options, timeZone: timeZone || "Asia/Bahrain" });
+  } catch {
+    formatter = new Intl.DateTimeFormat("en-US", { ...options, timeZone: "Asia/Bahrain" });
+  }
+  const part = Object.fromEntries(formatter.formatToParts(date).map(({ type, value: text }) => [type, Number(text)]));
+  return new Date(part.year, part.month - 1, part.day, part.hour, part.minute);
+}

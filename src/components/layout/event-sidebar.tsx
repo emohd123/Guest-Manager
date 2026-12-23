@@ -16,9 +16,7 @@ import {
   FileText,
   Settings,
   Mail,
-  List,
   Upload,
-  Megaphone,
   Paintbrush,
   ArrowLeft,
   Armchair,
@@ -62,8 +60,6 @@ const getNavigation = (eventId: string) => [
       { label: "Edit event details", href: `/dashboard/events/${eventId}/settings`, icon: Settings },
       { label: "Sent emails", href: `/dashboard/events/${eventId}/emails`, icon: Mail },
       { label: "Imports", href: `/dashboard/events/${eventId}/imports`, icon: Upload },
-      { label: "Lists", href: `/dashboard/events/${eventId}/lists`, icon: List },
-      { label: "Campaigns", href: `/dashboard/events/${eventId}/campaigns`, icon: Megaphone },
     ],
   },
 ];

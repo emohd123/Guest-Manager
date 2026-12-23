@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { Heart, MapPin, Sparkles } from "lucide-react";
 import { useMemo } from "react";
+import { Photo } from "@/components/shared/photo";
 import { useFavorites } from "@/components/marketplace/use-favorites";
 import { formatEventPrice } from "@/lib/marketplace";
+import { parseDbTimestamp } from "@/lib/timezones";
 import type { MarketplaceEvent } from "@/types/marketplace";
 
 type Props = {
@@ -21,12 +23,13 @@ function eventHref(event: MarketplaceEvent, locale: "en" | "ar") {
   return `${event.publicUrl}${separator}locale=${locale}`;
 }
 
-function eventDate(startsAt: string, locale: "en" | "ar") {
+function eventDate(startsAt: string, timeZone: string | null | undefined, locale: "en" | "ar") {
   return new Intl.DateTimeFormat(locale === "ar" ? "ar-BH" : "en-BH", {
     weekday: "short",
     day: "numeric",
     month: "short",
-  }).format(new Date(startsAt));
+    timeZone: timeZone || "Asia/Bahrain",
+  }).format(parseDbTimestamp(startsAt));
 }
 
 function eventPrice(event: MarketplaceEvent, locale: "en" | "ar") {
@@ -62,12 +65,12 @@ export function FavoritesPage({ initialEvents, locale }: Props) {
               return (
                 <article key={event.id} className="group flex min-w-0 gap-2.5 rounded-2xl border border-transparent p-1.5 transition hover:border-slate-200 hover:bg-white hover:shadow-sm dark:hover:border-slate-700 dark:hover:bg-slate-900 sm:gap-3 sm:p-2">
                   <Link href={eventHref(event, locale)} className="h-[76px] w-[76px] shrink-0 overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800 sm:h-28 sm:w-28 sm:rounded-2xl">
-                    {event.coverImageUrl ? <img src={event.coverImageUrl} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="grid h-full w-full place-items-center bg-gradient-to-br from-cyan-500/50 to-violet-600/50 text-xs font-black">iTicket</div>}
+                    {event.coverImageUrl ? <Photo src={event.coverImageUrl} sizes="200px" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="grid h-full w-full place-items-center bg-gradient-to-br from-cyan-500/50 to-violet-600/50 text-xs font-black">iTicket</div>}
                   </Link>
                   <Link href={eventHref(event, locale)} className="min-w-0 flex-1 py-1">
                     <h2 className="line-clamp-2 text-sm font-black leading-tight text-slate-950 dark:text-white sm:text-lg">{localizedTitle(event, locale)}</h2>
                     <p className={`mt-0.5 text-xs font-semibold sm:text-sm ${soldOut ? "text-rose-600 dark:text-rose-400" : "text-slate-700 dark:text-slate-200"}`}>{eventPrice(event, locale)}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">{eventDate(event.startsAt, locale)}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">{eventDate(event.startsAt, event.timezone, locale)}</p>
                     {!soldOut && <p className="mt-0.5 flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 sm:text-xs"><Sparkles className="h-3 w-3 fill-current" />{isArabic ? "تذاكر متاحة الآن" : "Tickets available"}</p>}
                     {event.venueName && <p className="mt-1 hidden min-w-0 items-center gap-1 truncate text-[11px] text-slate-500 dark:text-slate-400 sm:flex"><MapPin className="h-3 w-3 shrink-0" />{event.venueName}</p>}
                   </Link>

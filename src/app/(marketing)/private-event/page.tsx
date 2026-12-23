@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp } from "@/lib/timezones";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
 import { useEffect, useState } from "react";
@@ -10,9 +11,10 @@ import { GuestListCard, SectionTitle, type PublicGuestList } from "@/components/
 type PrivateConference = { id: string; title: string; description: string; coverImageUrl: string | null; startsAt: string; venueName: string; accessConfigured: boolean; hasEnded?: boolean };
 
 function formatConferenceDate(value: string, locale = "en") {
-  const date = new Date(value);
+  // Saved in UTC without saying so; shown in Bahrain time.
+  const date = parseDbTimestamp(value);
   if (Number.isNaN(date.getTime())) return locale === "ar" ? "يحدد التاريخ لاحقاً" : "Date to be confirmed";
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-BH" : "en-BH", { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-BH" : "en-BH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bahrain" }).format(date);
 }
 
 export default function PrivateEventPage() {

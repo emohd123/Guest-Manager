@@ -21,14 +21,14 @@ import {
   ScanLine,
   FileText,
   Mail,
-  List,
   Upload,
-  Megaphone,
   Paintbrush,
   Tag,
   Bell,
   Compass,
+  MessageSquare,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { createClient } from "@/lib/supabase/client";
@@ -48,6 +48,11 @@ const navigation = [
     label: "Events",
     href: "/dashboard/events",
     icon: CalendarDays,
+  },
+  {
+    label: "Orders",
+    href: "/dashboard/orders",
+    icon: ShoppingCart,
   },
   {
     label: "Customers",
@@ -73,6 +78,11 @@ const navigation = [
     label: "What's on in Bahrain",
     href: "/dashboard/whats-on",
     icon: Compass,
+  },
+  {
+    label: "Messages",
+    href: "/dashboard/messages",
+    icon: MessageSquare,
   },
   {
     label: "App notifications",
@@ -122,8 +132,6 @@ const getEventNavigation = (eventId: string) => [
       { label: "Edit event details", href: `/dashboard/events/${eventId}/settings`, icon: Settings },
       { label: "Sent emails", href: `/dashboard/events/${eventId}/emails`, icon: Mail },
       { label: "Imports", href: `/dashboard/events/${eventId}/imports`, icon: Upload },
-      { label: "Lists", href: `/dashboard/events/${eventId}/lists`, icon: List },
-      { label: "Campaigns", href: `/dashboard/events/${eventId}/campaigns`, icon: Megaphone },
     ],
   },
 ];
@@ -147,6 +155,21 @@ export function DashboardSidebar({ collapsed, onToggle, onEventsClick, onMobileN
     : isScoped
       ? navigation.filter((item) => item.href === "/dashboard/events")
       : navigation;
+  // Unread messages from app users, shown as a badge on "Messages".
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  useEffect(() => {
+    if (access === undefined || isScoped) return;
+    let cancelled = false;
+    fetch("/api/dashboard/messages")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!cancelled && payload) setUnreadMessages(Number(payload.unreadCount ?? 0));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [access, isScoped, pathname]);
   const handleSignOut = async () => {
     const supabase = createClient();
     await supabase.auth.signOut();
@@ -236,9 +259,19 @@ export function DashboardSidebar({ collapsed, onToggle, onEventsClick, onMobileN
                   isActive ? "text-white" : "text-muted-foreground group-hover:text-primary"
                 )} />
                 {!collapsed && <span>{item.label}</span>}
-                {isActive && !collapsed && (
+                {item.href === "/dashboard/messages" && unreadMessages > 0 ? (
+                  <span
+                    className={cn(
+                      "rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-black text-white",
+                      collapsed ? "absolute right-1 top-1" : "ml-auto"
+                    )}
+                    aria-label={`${unreadMessages} unread`}
+                  >
+                    {unreadMessages}
+                  </span>
+                ) : isActive && !collapsed ? (
                   <div className="absolute right-2 h-1.5 w-1.5 rounded-full bg-white/80" />
-                )}
+                ) : null}
               </Link>
             );
           })}

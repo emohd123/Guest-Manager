@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { hasSignInCookie, loadSupabase } from "@/lib/supabase/lazy";
 import { readStoredWalkInKey, WalkInTicketQrs, type WalkInTicket } from "@/components/public/walk-in-ticket-qrs";
 
 function BenefitResult() {
@@ -19,7 +19,8 @@ function BenefitResult() {
   // send them back to the quick-buy page instead of My Tickets / sign-in.
   const [guest, setGuest] = useState(false);
   useEffect(() => {
-    createClient().auth.getUser().then(({ data }) => setGuest(!data.user)).catch(() => undefined);
+    const signedIn = hasSignInCookie() ? loadSupabase().then((supabase) => supabase.auth.getUser()).then(({ data }) => Boolean(data.user)) : Promise.resolve(false);
+    signedIn.then((yes) => setGuest(!yes)).catch(() => undefined);
   }, []);
   // Walk-in quick buy: show the entry QR codes here, right after paying.
   const [walkInTickets, setWalkInTickets] = useState<WalkInTicket[]>([]);
@@ -49,7 +50,7 @@ function BenefitResult() {
       : "bg-rose-50 text-rose-700";
 
   return (
-    <main dir="ltr" className="min-h-screen bg-zinc-50 px-4 py-16">
+    <main dir="ltr" className="min-h-screen bg-zinc-50 text-zinc-950 px-4 py-16">
       <section className="mx-auto max-w-xl rounded-3xl border border-zinc-200 bg-white p-7 text-center shadow-sm sm:p-9">
         <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${tone}`}>
           <Icon className="h-7 w-7" />
@@ -82,7 +83,7 @@ function BenefitResult() {
 
 export default function BenefitResultPage() {
   return (
-    <Suspense fallback={<main className="min-h-screen bg-zinc-50" />}>
+    <Suspense fallback={<main className="min-h-screen bg-zinc-50 text-zinc-950" />}>
       <BenefitResult />
     </Suspense>
   );

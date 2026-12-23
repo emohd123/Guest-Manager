@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Building2,
-  CreditCard,
   Users,
   Plus,
   Mail,
@@ -62,10 +61,6 @@ export default function SettingsPage() {
             <Building2 className="h-4 w-4" />
             <span className="hidden sm:inline">Account</span>
           </TabsTrigger>
-          <TabsTrigger value="billing" className="rounded-xl px-8 py-3 font-black text-xs uppercase tracking-widest data-[state=active]:bg-primary data-[state=active]:text-white transition-all italic flex gap-2">
-            <CreditCard className="h-4 w-4" />
-            <span className="hidden sm:inline">Billing</span>
-          </TabsTrigger>
           <TabsTrigger value="team" className="rounded-xl px-8 py-3 font-black text-xs uppercase tracking-widest data-[state=active]:bg-primary data-[state=active]:text-white transition-all italic flex gap-2">
             <Users className="h-4 w-4" />
             <span className="hidden sm:inline">Team</span>
@@ -94,9 +89,6 @@ export default function SettingsPage() {
           >
             <TabsContent value="account" className="mt-0 outline-none">
               <AccountSettings />
-            </TabsContent>
-            <TabsContent value="billing" className="mt-0 outline-none">
-              <BillingSettings />
             </TabsContent>
             <TabsContent value="team" className="mt-0 outline-none">
               <TeamSettings />
@@ -382,202 +374,6 @@ function AccountSettings() {
             </Button>
           </div>
         </motion.div>
-      </div>
-    </div>
-  );
-}
-
-function BillingSettings() {
-  const { data: company } = trpc.settings.getCompany.useQuery();
-  const { data: eventStats } = trpc.events.stats.useQuery();
-
-  const checkInsUsed = eventStats?.totalCheckIns ?? 0;
-  const creditLimit = 50;
-  const creditsLeft = Math.max(0, creditLimit - checkInsUsed);
-
-  const plans = [
-    {
-      name: "Free",
-      price: 0,
-      credits: 50,
-      current: true,
-      features: [
-        "50 check-in credits",
-        "1 event",
-        "Basic check-in",
-        "CSV export",
-      ],
-    },
-    {
-      name: "Planner",
-      price: 39,
-      credits: 500,
-      current: false,
-      features: [
-        "500 check-in credits",
-        "Unlimited events",
-        "Guest import",
-        "Real-time sync",
-        "Custom branding",
-      ],
-    },
-    {
-      name: "Professional",
-      price: 79,
-      credits: 2000,
-      current: false,
-      popular: true,
-      features: [
-        "2,000 check-in credits",
-        "Unlimited events",
-        "Ticket studio",
-        "Online registration",
-        "QR/barcode scanning",
-        "Priority support",
-      ],
-    },
-    {
-      name: "Concierge",
-      price: 199,
-      credits: 10000,
-      current: false,
-      features: [
-        "10,000 check-in credits",
-        "Unlimited everything",
-        "Custom integrations",
-        "Dedicated support",
-        "SLA guarantee",
-        "White-label options",
-      ],
-    },
-  ];
-
-  return (
-    <div className="space-y-12">
-      {/* Current Usage Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="rounded-[40px] bg-white/5 border border-white/10 p-10 relative overflow-hidden"
-      >
-        <div className="relative z-10 grid gap-10 lg:grid-cols-2 items-center">
-           <div className="space-y-6">
-             <div className="flex items-center gap-4">
-                <div className="h-16 w-16 rounded-[24px] bg-primary flex items-center justify-center text-white shadow-2xl shadow-primary/40">
-                   <Zap className="h-8 w-8" />
-                </div>
-                <div>
-                   <div className="flex items-center gap-3 mb-1">
-                      <h3 className="text-3xl font-black text-white italic tracking-tighter uppercase">FREE TIER</h3>
-                      <Badge className="bg-green-500/20 text-green-400 border-none font-black text-[9px] uppercase tracking-[0.2em] px-3">ACTIVE</Badge>
-                   </div>
-                   <p className="text-white/30 font-bold uppercase tracking-widest text-[10px]">{company?.name ?? "WORKSPACE"}</p>
-                </div>
-             </div>
-             
-             <div className="space-y-2">
-                <div className="flex justify-between text-[10px] font-black uppercase tracking-widest mb-1">
-                  <span className="text-white/40">Usage</span>
-                  <span className="text-white italic">{checkInsUsed} / {creditLimit} CREDITS</span>
-                </div>
-                <div className="h-3 bg-white/5 rounded-full overflow-hidden p-1 border border-white/5">
-                  <motion.div 
-                    initial={{ width: 0 }}
-                    animate={{ width: `${(checkInsUsed / creditLimit) * 100}%` }}
-                    className="h-full bg-primary rounded-full"
-                  />
-                </div>
-             </div>
-           </div>
-
-           <div className="bg-white/3 rounded-[32px] border border-white/5 p-8 flex items-center justify-between">
-              <div>
-                <p className="text-[10px] font-black text-white/20 uppercase tracking-[0.2em] mb-2">Available Balance</p>
-                <h2 className="text-5xl font-black text-white italic tracking-tighter">{creditsLeft}</h2>
-              </div>
-              <Button className="h-16 px-8 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-black italic uppercase tracking-widest transition-all">
-                Buy Credits
-              </Button>
-           </div>
-        </div>
-        <div className="absolute -left-20 -top-20 h-64 w-64 bg-primary/5 rounded-full blur-[100px]" />
-      </motion.div>
-
-      {/* Pricing Grid */}
-      <div>
-        <div className="flex items-center justify-between mb-8 px-4">
-          <div>
-            <h3 className="text-2xl font-black text-white italic leading-none mb-2">Plans</h3>
-            <p className="text-white/30 text-[10px] font-bold uppercase tracking-widest">Choose the right plan for your team</p>
-          </div>
-        </div>
-        
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-          {plans.map((plan, i) => (
-            <motion.div
-              key={plan.name}
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: i * 0.1 }}
-              className={cn(
-                "rounded-[32px] p-8 border relative flex flex-col transition-all group hover:-translate-y-2",
-                plan.popular 
-                  ? "bg-linear-to-br from-primary/20 to-primary/5 border-primary shadow-2xl shadow-primary/10" 
-                  : plan.current 
-                    ? "bg-white/5 border-primary/20" 
-                    : "bg-white/5 border-white/10"
-              )}
-            >
-              {plan.popular && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-primary text-white text-[9px] font-black uppercase tracking-[0.2em] px-4 py-1.5 rounded-full italic shadow-xl">
-                  Most Popular
-                </div>
-              )}
-              
-              <div className="space-y-6 flex-1">
-                <div>
-                  <h4 className="text-lg font-black text-white uppercase italic tracking-tighter mb-1">{plan.name}</h4>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-4xl font-black text-white italic tracking-tighter">${plan.price}</span>
-                    <span className="text-[10px] font-bold text-white/20 uppercase">/month</span>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-white/5 border border-white/5">
-                   <p className="text-[9px] font-black text-white/40 uppercase tracking-widest mb-1">Monthly Load</p>
-                   <p className="text-sm font-black text-white italic">{plan.credits.toLocaleString()} Credits</p>
-                </div>
-
-                <ul className="space-y-4">
-                  {plan.features.map((feature) => (
-                    <li key={feature} className="flex items-start gap-3 text-xs font-bold text-white/50">
-                      <div className="h-4 w-4 rounded-full bg-primary/10 flex items-center justify-center mt-0.5 shrink-0">
-                         <Check className="h-2.5 w-2.5 text-primary" strokeWidth={4} />
-                      </div>
-                      <span className="leading-tight">{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-10">
-                <Button 
-                  disabled={plan.current}
-                  className={cn(
-                    "h-14 w-full rounded-2xl font-black italic uppercase tracking-widest transition-all",
-                    plan.current 
-                      ? "bg-white/5 text-white/20 border border-white/10" 
-                      : plan.popular 
-                        ? "bg-primary text-white shadow-2xl shadow-primary/20 hover:scale-[1.02]" 
-                        : "bg-white/10 text-white hover:bg-white/15"
-                  )}
-                >
-                  {plan.current ? "ACTIVE" : "UPGRADE"}
-                </Button>
-              </div>
-            </motion.div>
-          ))}
-        </div>
       </div>
     </div>
   );

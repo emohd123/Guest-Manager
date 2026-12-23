@@ -10,7 +10,7 @@ import { format } from "date-fns";
 import QRCode from "qrcode";
 import { Bell, CalendarDays, Download, Heart, LayoutDashboard, LogOut, MessageSquare, QrCode, ReceiptText, Ticket, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabase } from "@/lib/supabase/lazy";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/marketplace";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
@@ -66,7 +66,7 @@ export default function AccountPage() {
   const upcomingGroups = useMemo(() => groupTicketsByEvent(summary?.tickets ?? []).upcoming, [summary?.tickets]);
 
   async function signOut() {
-    await createClient().auth.signOut();
+    await (await loadSupabase()).auth.signOut();
     window.location.assign(tr.href("/"));
   }
 
@@ -121,7 +121,7 @@ export default function AccountPage() {
               </div>
             ) : null}
             <Button asChild variant="outline" className="rounded-full border-slate-200 bg-white text-slate-900 hover:bg-slate-100">
-              <Link href={tr.href("/events")}>{tr("Browse events")}</Link>
+              <Link href={tr.href("/")}>{tr("Browse events")}</Link>
             </Button>
             <Button onClick={signOut} variant="outline" className="rounded-full border-slate-200 bg-white text-slate-900 hover:bg-slate-100">
               <LogOut className="mr-2 h-4 w-4" />
@@ -218,7 +218,7 @@ export default function AccountPage() {
                  {tr("Save events from the marketplace and they will appear here on this device.")} </p>
             )}
             <Button asChild variant="outline" className="mt-5 rounded-full border-slate-200 bg-white text-slate-900 hover:bg-slate-100">
-              <Link href={tr.href("/events")}>{tr("Browse events")}</Link>
+              <Link href={tr.href("/")}>{tr("Browse events")}</Link>
             </Button>
           </div>
         </section>
@@ -328,7 +328,7 @@ export function TicketRow({ ticket }: { ticket: Record<string, any> }) {
   const tr = usePublicCopy();
   const event = ticket.events;
   const ticketType = ticket.ticket_types;
-  const url = event?.companies?.slug && event?.slug ? `/e/${event.companies.slug}/${event.slug}` : "/events";
+  const url = event?.companies?.slug && event?.slug ? `/e/${event.companies.slug}/${event.slug}` : "/";
   const publicPage = event?.settings?.publicPage ?? {};
   const eventImage = event?.cover_image_url || publicPage.coverImage || publicPage.heroImage || "";
   const venueName = publicPage.venueName || publicPage.locationText || "Venue TBA";
@@ -397,7 +397,7 @@ export function TicketRow({ ticket }: { ticket: Record<string, any> }) {
             <div><p className="text-slate-500">{tr("Status")}</p><p className="font-black">{expired ? tr("Expired") : used ? tr("Used") : tr("Available")}</p></div>
             <div><p className="text-slate-500">{tr("Price")}</p><p className="font-black">{formatMoney(Number(ticketPrice), ticketCurrency)}</p></div>
             <div><p className="text-slate-500">{tr("Ticket number")}</p><p className="truncate font-mono text-xs font-black">{ticket.barcode}</p></div>
-            {expiresAt ? <div><p className="text-slate-500">{tr("Valid until")}</p><p className="font-black">{format(new Date(expiresAt), "MMM d, yyyy - h:mm a")}</p></div> : null}
+            {expiresAt ? <div><p className="text-slate-500">{tr("Valid until")}</p><p className="font-black">{format(parseDbTimestamp(expiresAt), "MMM d, yyyy - h:mm a")}</p></div> : null}
           </div>
         </div>
         </div>
@@ -457,7 +457,7 @@ function OrderRow({ order }: { order: Record<string, any> }) {
 function NotificationRow({ notification }: { notification: Record<string, any> }) {
   const tr = usePublicCopy();
   const event = notification.events;
-  const eventUrl = event?.companies?.slug && event?.slug ? `/e/${event.companies.slug}/${event.slug}` : "/events";
+  const eventUrl = event?.companies?.slug && event?.slug ? `/e/${event.companies.slug}/${event.slug}` : "/";
 
   return (
     <div className="rounded-[1.25rem] border border-slate-200 bg-white p-4">
@@ -483,7 +483,7 @@ function NotificationRow({ notification }: { notification: Record<string, any> }
 function MessageRow({ message }: { message: Record<string, any> }) {
   const tr = usePublicCopy();
   const event = message.events;
-  const eventUrl = event?.companies?.slug && event?.slug ? `/e/${event.companies.slug}/${event.slug}` : "/events";
+  const eventUrl = event?.companies?.slug && event?.slug ? `/e/${event.companies.slug}/${event.slug}` : "/";
 
   return (
     <div className="rounded-[1.25rem] border border-slate-200 bg-white p-4">
@@ -508,7 +508,7 @@ function MessageRow({ message }: { message: Record<string, any> }) {
 }
 
 function formatOptionalDate(value: string | null | undefined) {
-  return value ? format(new Date(value), "MMM d, yyyy") : "";
+  return value ? format(parseDbTimestamp(value), "MMM d, yyyy") : "";
 }
 
 function EmptyPanel({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {

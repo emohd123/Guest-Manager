@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Photo } from "@/components/shared/photo";
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 
 type EventMediaSliderProps = {
@@ -99,8 +100,9 @@ export function EventMediaSlider({ items, title, locale, onOpen }: EventMediaSli
             {isVideo(media) ? (
               <video src={media} muted playsInline preload="metadata" className="aspect-[4/3] w-full object-cover" />
             ) : (
-              <img
+              <Photo
                 src={media}
+                sizes="(max-width: 640px) 86vw, 420px"
                 alt={`${title} ${isAr ? "صورة" : "photo"} ${index + 1}`}
                 loading={index > 1 ? "lazy" : "eager"}
                 draggable={false}

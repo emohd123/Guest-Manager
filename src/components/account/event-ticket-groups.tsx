@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { CalendarDays, ChevronRight, Download, MapPin, QrCode, Send, Ticket, X } from "lucide-react";
 import { PendingTransferBar, TransferDialog } from "@/components/account/ticket-transfer";
 import { formatMoney } from "@/lib/marketplace";
+import { Photo } from "@/components/shared/photo";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
@@ -129,7 +130,7 @@ function ticketState(ticket: AnyRecord, expiresAt: string | null): TicketState {
 
 function eventUrl(event: AnyRecord | null) {
   const company = firstRecord(event?.companies);
-  return company?.slug && event?.slug ? `/e/${company.slug}/${event.slug}` : "/events";
+  return company?.slug && event?.slug ? `/e/${company.slug}/${event.slug}` : "/";
 }
 
 function formatEventDate(value: string | null, locale: string, options: Intl.DateTimeFormatOptions) {
@@ -177,7 +178,7 @@ export function EventTicketGroups({ tickets }: { tickets: AnyRecord[] }) {
           <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
             <Ticket className="mx-auto h-8 w-8 text-slate-400" />
             <p className="mt-3 font-black text-slate-900 dark:text-white">{tr("No upcoming tickets")}</p>
-            <Link href={tr.href("/events")} className="mt-4 inline-flex rounded-full bg-slate-950 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950">
+            <Link href={tr.href("/")} className="mt-4 inline-flex rounded-full bg-slate-950 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950">
               {tr("Browse events")}
             </Link>
           </div>
@@ -323,7 +324,7 @@ function EventImage({ image, title, isPast, className }: { image: string; title:
   return (
     <div className={`relative overflow-hidden bg-slate-900 ${isPast ? "grayscale" : ""} ${className}`}>
       {image ? (
-        <img src={image} alt="" className="h-full w-full object-cover" />
+        <Photo src={image} sizes="(max-width: 640px) 70vw, 420px" className="h-full w-full object-cover" />
       ) : (
         <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-cyan-500 to-blue-700 text-5xl font-black text-white">
           {(title || "E").slice(0, 1).toUpperCase()}
@@ -468,7 +469,7 @@ function ClassicTicketCard({ ticket, event, expiresAt, onChanged }: { ticket: An
         <div className="flex items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-4">
             {eventImage ? (
-              <img src={eventImage} alt="" className="h-24 w-24 shrink-0 rounded-2xl object-cover ring-1 ring-white/15" />
+              <Photo src={eventImage} sizes="96px" className="h-24 w-24 shrink-0 rounded-2xl object-cover ring-1 ring-white/15" />
             ) : (
               <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-3xl font-black text-cyan-200">
                 {(event?.title ?? "E").slice(0, 1).toUpperCase()}

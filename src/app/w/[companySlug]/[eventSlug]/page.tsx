@@ -7,9 +7,9 @@ import { format } from "date-fns";
 import { arSA } from "date-fns/locale";
 import { Calendar, CheckCircle2, Loader2, Mail, MapPin, Minus, Plus, Ticket } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
-import { createClient } from "@/lib/supabase/client";
+import { hasSignInCookie, loadSupabase } from "@/lib/supabase/lazy";
 import { formatMoney } from "@/lib/marketplace";
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime, parseDbTimestamp } from "@/lib/timezones";
 import { readSeatsIoChartKey } from "@/lib/seatsio";
 import { newWalkInKey, WalkInTicketQrs, type WalkInTicket } from "@/components/public/walk-in-ticket-qrs";
 
@@ -125,7 +125,7 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
 
   useEffect(() => {
     // A signed-in visitor gets their email filled in; guests just type one.
-    createClient().auth.getUser().then(({ data }) => {
+    if (hasSignInCookie()) loadSupabase().then((supabase) => supabase.auth.getUser()).then(({ data }) => {
       if (data.user?.email) setEmail((current) => current || data.user!.email!);
     }).catch(() => undefined);
     fetch("/api/payments/benefit/status")
@@ -200,7 +200,7 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
     setError(null);
     setSubmitting(true);
     try {
-      const supabase = createClient();
+      const supabase = await loadSupabase();
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
       const response = await fetch("/api/orders", {
@@ -283,7 +283,7 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
   }
 
   const title = (locale === "ar" && (event.settings as any)?.publicPage?.ar?.headline) || event.title;
-  const startsAt = parseDbTimestamp(event.startsAt);
+  const startsAt = eventLocalTime(event.startsAt, event.timezone);
   const venue = (event.settings as any)?.publicPage?.venueName || (event.settings as any)?.publicPage?.locationText || "";
   const eventPage = withLocale(`/e/${companySlug}/${eventSlug}`);
 
