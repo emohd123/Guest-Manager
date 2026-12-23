@@ -1,5 +1,6 @@
-import React from "react";
-import { ActivityIndicator, StatusBar, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { StatusBar, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFonts } from "expo-font";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { NativeMarketplaceScreen } from "./src/screens/NativeMarketplaceScreen";
@@ -7,6 +8,13 @@ import { AppErrorBoundary } from "./src/ui/app-error-boundary";
 import { CustomerProvider } from "./src/features/customerContext";
 import { AppAppearanceProvider, useAppAppearance } from "./src/features/appAppearance";
 import { KeyboardLift } from "./src/ui/KeyboardLift";
+import { LAUNCH_BACKGROUND, LaunchLogo } from "./src/ui/launch/LaunchLogo";
+import { WelcomeSlides } from "./src/ui/launch/WelcomeSlides";
+import type { AppLocale } from "./src/features/nativeMarketplace";
+
+// Saved once the welcome slides were finished or skipped on this phone.
+const WELCOME_KEY = "iticket_welcome_seen_v1";
+const LOCALE_KEY = "iticket_native_locale_v1";
 
 /** Native discovery shell; transactional flows retain the production website. */
 export default function App() {
@@ -19,20 +27,46 @@ export default function App() {
     NotoArabicRegular: require("@expo-google-fonts/noto-sans-arabic/400Regular/NotoSansArabic_400Regular.ttf"),
     NotoArabicBold: require("@expo-google-fonts/noto-sans-arabic/700Bold/NotoSansArabic_700Bold.ttf"),
   });
-  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: "white", alignItems: "center", justifyContent: "center" }}><ActivityIndicator color="#0891B2" /></View>;
+  const [welcome, setWelcome] = useState<{ show: boolean; locale: AppLocale } | null>(null);
+  const [launching, setLaunching] = useState(true);
+  useEffect(() => {
+    void AsyncStorage.multiGet([WELCOME_KEY, LOCALE_KEY])
+      .then(([seen, locale]) => setWelcome({ show: !seen[1], locale: locale[1] === "ar" ? "ar" : "en" }))
+      .catch(() => setWelcome({ show: false, locale: "en" }));
+  }, []);
+  const ready = (fontsLoaded || Boolean(fontError)) && welcome !== null;
   return (
-    <SafeAreaProvider>
-      <AppErrorBoundary>
-        <AppAppearanceProvider><CustomerProvider><NativeApplication /></CustomerProvider></AppAppearanceProvider>
-      </AppErrorBoundary>
-    </SafeAreaProvider>
+    <View style={{ flex: 1, backgroundColor: LAUNCH_BACKGROUND }}>
+      {ready ? <SafeAreaProvider>
+        <AppErrorBoundary>
+          <AppAppearanceProvider><CustomerProvider><NativeApplication launching={launching} welcome={welcome} /></CustomerProvider></AppAppearanceProvider>
+        </AppErrorBoundary>
+      </SafeAreaProvider> : null}
+      {launching ? <LaunchLogo ready={ready} onDone={() => setLaunching(false)} /> : null}
+    </View>
   );
 }
 
-function NativeApplication() {
+function NativeApplication({ launching, welcome }: { launching: boolean; welcome: { show: boolean; locale: AppLocale } }) {
   const { dark } = useAppAppearance();
-  return <SafeAreaView style={{ flex: 1, backgroundColor: dark ? "#000000" : "#FFFFFF" }} edges={["top", "bottom"]}>
-    <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
-    <KeyboardLift><NativeMarketplaceScreen /></KeyboardLift>
-  </SafeAreaView>;
+  const [slides, setSlides] = useState(welcome.show);
+  const [locale, setLocale] = useState(welcome.locale);
+  const [open, setOpen] = useState(!welcome.show);
+  const [signIn, setSignIn] = useState(false);
+  function changeLocale(next: AppLocale) {
+    setLocale(next);
+    void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => undefined);
+  }
+  function finishSlides(toSignIn: boolean) {
+    setSignIn(toSignIn);
+    setOpen(true);
+    void AsyncStorage.setItem(WELCOME_KEY, "1").catch(() => undefined);
+  }
+  return <View style={{ flex: 1 }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: dark ? "#000000" : "#FFFFFF" }} edges={["top", "bottom"]}>
+      <StatusBar barStyle={dark || launching ? "light-content" : "dark-content"} />
+      {open ? <KeyboardLift><NativeMarketplaceScreen initialLocale={locale} initialScreen={signIn ? "account" : null} /></KeyboardLift> : null}
+    </SafeAreaView>
+    {slides ? <WelcomeSlides locale={locale} playing={!launching} onLocale={changeLocale} onFinish={finishSlides} onGone={() => setSlides(false)} /> : null}
+  </View>;
 }
