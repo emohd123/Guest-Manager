@@ -2,11 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 
 type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 
-/** Only same-site paths are allowed as a place to return to after sign-in. */
-export function sanitizeRedirect(value: string | null | undefined) {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
-  return value;
-}
+export { sanitizeRedirect } from "@/lib/safe-redirect";
 
 /** Buyers who ask for a dashboard page go to their account instead. */
 export async function resolvePostSignInTarget(supabase: ServerSupabase, redirectTo: string) {

@@ -3,7 +3,10 @@ export const dynamic = "force-dynamic";
 import crypto from "crypto";
 import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, ilike, sql } from "drizzle-orm";
+import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
+import { promoLimitMessage } from "@/lib/promo-limit";
+import { eventRequiresSeats } from "@/server/seat-map-required";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getStripeClient } from "@/lib/stripe";
 import { toStripeUnitAmount } from "@/lib/marketplace";
 import { getDb } from "@/server/db";
@@ -74,6 +77,9 @@ export async function POST(request: NextRequest) {
         { status: 401 },
       );
     }
+    // Every order can send emails and hold stock, so one person can't place them endlessly.
+    if (!(await withinLimit("orders", buyer ? `user:${buyer.id}` : `ip:${clientIp(request)}`, buyer ? 30 : 60, 600))) return tooMany();
+    if (walkInGuest && !(await withinLimit("orders-email", String(body.attendeeEmail).trim(), 10, 3600))) return tooMany();
     const {
       companySlug,
       eventSlug,
@@ -161,12 +167,24 @@ export async function POST(request: NextRequest) {
       ? await db.select({ id: companies.id, name: companies.name }).from(companies).where(eq(companies.slug, companySlug)).limit(1)
       : [];
     const event = requestedEventId
-      ? await db.select().from(events).where(and(eq(events.id, requestedEventId), eq(events.status, "published"))).limit(1)
+      ? await db.select().from(events).where(and(eq(events.id, requestedEventId), eq(events.status, "published"), isNull(events.deletedAt))).limit(1)
       : company[0]
-        ? await db.select().from(events).where(and(eq(events.companyId, company[0].id), eq(events.slug, eventSlug!), eq(events.status, "published"))).limit(1)
+        ? await db.select().from(events).where(and(eq(events.companyId, company[0].id), eq(events.slug, eventSlug!), eq(events.status, "published"), isNull(events.deletedAt))).limit(1)
         : [];
 
-    if (!event[0]) return NextResponse.json({ error: "Event not found" }, { status: 404 });
+    // Private events and events with their page switched off are never sold here.
+    if (!event[0] || event[0].eventType === "conference" || (event[0].settings as { publicPage?: { enabled?: boolean } } | null)?.publicPage?.enabled === false) {
+      return NextResponse.json({ error: "Event not found" }, { status: 404 });
+    }
+    // Seat map events cost what the chosen seats cost. Without held seats the
+    // order would fall back to the ticket type's own price, often 0.
+    const seating = await eventRequiresSeats(db, event[0].id, event[0].settings);
+    if ((seating === "own" && !seatHoldToken) || (seating === "seats.io" && !selectedSeatIds?.length)) {
+      return NextResponse.json({ error: "Please choose your seats on the seat map first." }, { status: 400 });
+    }
+    if (seating !== "seats.io" && selectedSeatIds?.length && !seatHoldToken) {
+      return NextResponse.json({ error: "Your seat hold expired. Please select your seats again." }, { status: 409 });
+    }
     const resolvedCompany = company[0]
       ? company[0]
       : (await db.select({ id: companies.id, name: companies.name }).from(companies).where(eq(companies.id, event[0].companyId)).limit(1))[0];
@@ -234,8 +252,10 @@ export async function POST(request: NextRequest) {
       cartItems
         .reduce((itemsByTicketType, item) => {
           const quantity = normalizeQuantity(item.quantity) ?? 0;
-          const existing = itemsByTicketType.get(item.ticketTypeId);
-          itemsByTicketType.set(item.ticketTypeId, {
+          // Seats of one ticket type can have different prices: keep those apart.
+          const key = selectedSeatIds?.length ? `${item.ticketTypeId}:${item.price}` : item.ticketTypeId;
+          const existing = itemsByTicketType.get(key);
+          itemsByTicketType.set(key, {
             ...item,
             quantity: (existing?.quantity ?? 0) + quantity,
           });
@@ -406,10 +426,10 @@ export async function POST(request: NextRequest) {
         );
     let appliedPromo: typeof promotions.$inferSelect | null = null;
     if (promoCode?.trim()) {
-      const promoRows = await db.select().from(promotions).where(and(eq(promotions.companyId, resolvedCompany.id), eq(promotions.eventId, event[0].id), ilike(promotions.code, promoCode.trim()), eq(promotions.isActive, true))).limit(1);
+      const promoRows = await db.select().from(promotions).where(and(eq(promotions.companyId, resolvedCompany.id), eq(promotions.eventId, event[0].id), sql`upper(${promotions.code}) = ${promoCode.trim().toUpperCase()}`, eq(promotions.isActive, true))).limit(1);
       const promo = promoRows[0];
       if (!promo || (promo.startsAt && promo.startsAt > now) || (promo.endsAt && promo.endsAt < now)) throw new CheckoutValidationError("This promo code is not active.");
-      if (promo.maxUses != null && requestedQuantity > promo.maxUses) throw new CheckoutValidationError(`This promo code is limited to ${promo.maxUses} tickets.`);
+      if (promo.maxUses != null && requestedQuantity > promo.maxUses - (promo.currentUses ?? 0)) throw new CheckoutValidationError(promoLimitMessage(promo.maxUses, promo.currentUses));
       appliedPromo = promo;
     }
     const discountPercentage = appliedPromo?.discountType === "percentage" ? Math.min(100, Math.max(0, Number(appliedPromo.value))) : 0;
@@ -627,6 +647,19 @@ export async function POST(request: NextRequest) {
         })
         .returning();
       orderId = order.id;
+
+      if (appliedPromo) {
+        // Counted together with the order, so the ticket limit holds even when many people buy at once.
+        const [counted] = await tx
+          .update(promotions)
+          .set({ currentUses: sql`coalesce(${promotions.currentUses}, 0) + ${requestedQuantity}` })
+          .where(and(
+            eq(promotions.id, appliedPromo.id),
+            sql`(${promotions.maxUses} IS NULL OR coalesce(${promotions.currentUses}, 0) + ${requestedQuantity} <= ${promotions.maxUses})`,
+          ))
+          .returning({ id: promotions.id });
+        if (!counted) throw new CheckoutValidationError(promoLimitMessage(appliedPromo.maxUses, appliedPromo.maxUses));
+      }
 
       await tx.insert(orderItems).values(
         normalizedCartItems.map((item) => ({

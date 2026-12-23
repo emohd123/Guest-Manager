@@ -29,13 +29,13 @@ export function generateAccessCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
   for (let i = 0; i < 6; i += 1) {
-    code += chars[Math.floor(Math.random() * chars.length)];
+    code += chars[crypto.randomInt(chars.length)];
   }
   return code;
 }
 
 export function generatePin() {
-  const value = Math.floor(Math.random() * 10000);
+  const value = crypto.randomInt(10000);
   return value.toString().padStart(4, "0");
 }
 

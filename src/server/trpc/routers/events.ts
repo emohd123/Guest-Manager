@@ -1,3 +1,4 @@
+import { attendeeConferenceSettings } from "@/lib/conference-speaker";
 import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../index";
 import { nanoid } from "nanoid";
@@ -68,6 +69,23 @@ function mapEvent(row: EventRow, companySlug?: string | null) {
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
     companySlug: companySlug ?? null,
+  };
+}
+
+/**
+ * What anyone may read about a published event. The rest of the row holds
+ * attendee chats, push devices and the event's private codes.
+ */
+function mapPublicEvent(row: EventRow, companySlug?: string | null) {
+  const settings = row.settings && typeof row.settings === "object" ? (row.settings as Record<string, any>) : {};
+  const { eventApp, ...shown } = settings;
+  return {
+    ...mapEvent(row, companySlug),
+    settings: eventApp && typeof eventApp === "object" ? { ...shown, eventApp: attendeeConferenceSettings(eventApp) } : shown,
+    metadata: null,
+    visitorCode: null,
+    createdBy: null,
+    customerCompanyId: null,
   };
 }
 
@@ -474,7 +492,7 @@ export const eventsRouter = router({
         return null;
       }
 
-      return mapEvent(data as EventRow, company.slug);
+      return mapPublicEvent(data as EventRow, company.slug);
     }),
 
   relatedByCompany: publicProcedure
@@ -500,7 +518,7 @@ export const eventsRouter = router({
         .order("starts_at", { ascending: true })
         .limit(input.limit);
       if (error) throw new Error(error.message);
-      return (data ?? []).map((row) => mapEvent(row as EventRow, company.slug));
+      return (data ?? []).map((row) => mapPublicEvent(row as EventRow, company.slug));
     }),
 
   relatedByCategory: publicProcedure
@@ -524,7 +542,7 @@ export const eventsRouter = router({
         : { data: [], error: null };
       if (companiesError) throw new Error(companiesError.message);
       const slugs = new Map((companies ?? []).map((company) => [company.id, company.slug]));
-      return (data ?? []).map((row) => mapEvent(row as EventRow, slugs.get(row.company_id) ?? null));
+      return (data ?? []).map((row) => mapPublicEvent(row as EventRow, slugs.get(row.company_id) ?? null));
     }),
 
   stats: protectedProcedure.query(async ({ ctx }) => {

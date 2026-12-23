@@ -2,17 +2,14 @@ import { NextRequest } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { createClient } from "@supabase/supabase-js";
 import { getDb } from "@/server/db";
-import { devices, users } from "@/server/db/schema";
+import { devices } from "@/server/db/schema";
 import { verifyDeviceToken, type DeviceTokenClaims } from "./crypto";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
+import { loadStaffAccess, staffCanUseEvent, type StaffAccess } from "@/server/auth/staff-access";
 
 type Db = ReturnType<typeof getDb>;
 
-export type StaffAuth = {
-  kind: "staff";
-  userId: string;
-  companyId: string;
-};
+export type StaffAuth = StaffAccess & { kind: "staff" };
 
 export type DeviceAuth = {
   kind: "device";
@@ -47,7 +44,8 @@ export async function validateDeviceToken(db: Db, token: string) {
   return device ? claims : null;
 }
 
-export async function validateStaffToken(db: Db, token: string) {
+/** Signed-in accounts with dashboard access. Check `staffCanUseEvent` before showing an event. */
+export async function validateStaffToken(token: string) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anon) return null;
@@ -56,20 +54,10 @@ export async function validateStaffToken(db: Db, token: string) {
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user) return null;
 
-  const [appUser] = await db
-    .select({ id: users.id, companyId: users.companyId })
-    .from(users)
-    .where(eq(users.id, data.user.id))
-    .limit(1);
-
-  if (!appUser?.companyId) return null;
-  return {
-    userId: appUser.id,
-    companyId: appUser.companyId,
-  };
+  return loadStaffAccess(data.user.id);
 }
 
-export async function authenticateMobileRequest(db: Db, request: NextRequest): Promise<MobileAuth> {
+export async function authenticateMobileRequest(db: Db, request: NextRequest, eventId: string): Promise<MobileAuth> {
   const token = getBearerToken(request);
   if (!token) throw new Error("Missing bearer token");
 
@@ -78,8 +66,8 @@ export async function authenticateMobileRequest(db: Db, request: NextRequest): P
     return { kind: "device", claims: deviceClaims };
   }
 
-  const staff = await validateStaffToken(db, token);
-  if (staff) {
+  const staff = await validateStaffToken(token);
+  if (staff && (await staffCanUseEvent(staff, eventId))) {
     return { kind: "staff", ...staff };
   }
 
@@ -87,7 +75,7 @@ export async function authenticateMobileRequest(db: Db, request: NextRequest): P
 }
 
 /** Serverless-safe authentication for the critical scan endpoint. */
-export async function authenticateMobileScanRequest(request: NextRequest): Promise<MobileAuth> {
+export async function authenticateMobileScanRequest(request: NextRequest, eventId: string): Promise<MobileAuth> {
   const token = getBearerToken(request);
   if (!token) throw new Error("Missing bearer token");
   const supabase = createSupabaseAdminClient();
@@ -107,14 +95,8 @@ export async function authenticateMobileScanRequest(request: NextRequest): Promi
 
   const { data: authData, error: authError } = await supabase.auth.getUser(token);
   if (!authError && authData.user) {
-    const { data: appUser, error: userError } = await supabase
-      .from("users")
-      .select("id,company_id")
-      .eq("id", authData.user.id)
-      .maybeSingle();
-    if (!userError && appUser?.company_id) {
-      return { kind: "staff", userId: appUser.id, companyId: appUser.company_id };
-    }
+    const staff = await loadStaffAccess(authData.user.id);
+    if (staff && (await staffCanUseEvent(staff, eventId))) return { kind: "staff", ...staff };
   }
 
   throw new Error("Invalid authentication token");

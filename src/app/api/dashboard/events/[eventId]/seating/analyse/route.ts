@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
+import { loadStaffAccess, staffCanUseEvent } from "@/server/auth/staff-access";
 
 const blockSchema = z.object({
   name: z.string().min(1).max(80),
@@ -73,17 +73,11 @@ export async function POST(
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-    const appUser = await ensureAppUserForAuthUser(supabase, user);
-    if (!appUser?.companyId)
+    const staff = await loadStaffAccess(user.id);
+    if (!staff)
       return Response.json({ error: "Unauthorized" }, { status: 403 });
     const { eventId } = await params;
-    const { data: event } = await supabase
-      .from("events")
-      .select("id")
-      .eq("id", eventId)
-      .eq("company_id", appUser.companyId)
-      .maybeSingle();
-    if (!event)
+    if (!(await staffCanUseEvent(staff, eventId)))
       return Response.json({ error: "Event not found" }, { status: 404 });
     const input = z
       .object({

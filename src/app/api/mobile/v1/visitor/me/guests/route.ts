@@ -56,7 +56,9 @@ export async function GET(request: NextRequest) {
       supabase
         .from("guests")
         .select("id,event_id,first_name,last_name,rsvp_status,rsvp_at,created_at")
+        // Only the caller's own places: other guests' names are private.
         .eq("event_id", primaryGuest.event_id)
+        .eq("email", email)
         .order("created_at", { ascending: true })
         .limit(100),
       supabase.from("events").select("id,title").eq("id", primaryGuest.event_id).maybeSingle(),

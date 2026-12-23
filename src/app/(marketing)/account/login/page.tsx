@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { AuthCard, AuthMessage, authInputClass, authPrimaryButtonClass } from "@/components/auth/auth-card";
 import { PasswordInput } from "@/components/auth/password-input";
 import { cn } from "@/lib/utils";
+import { sanitizeRedirect } from "@/lib/safe-redirect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -30,13 +31,13 @@ function BuyerLoginPageContent() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [messageTone, setMessageTone] = useState<"info" | "error" | "success">("info");
-  const postLoginRedirect = tr.href(searchParams.get("redirectTo") || "/account");
+  const postLoginRedirect = tr.href(sanitizeRedirect(searchParams.get("redirectTo")) ?? "/account");
 
   useEffect(() => {
     createClient().auth.getUser().then(({ data }) => {
       const user = data.user;
       if (user) {
-        const redirectTo = searchParams.get("redirectTo");
+        const redirectTo = sanitizeRedirect(searchParams.get("redirectTo"));
         if (redirectTo) {
           window.location.replace(redirectTo);
           return;

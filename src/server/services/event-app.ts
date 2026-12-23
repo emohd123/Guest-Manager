@@ -32,6 +32,8 @@ type EventRow = {
   settings: Record<string, any> | null;
   metadata: Record<string, any> | null;
   venue_id: string | null;
+  status: string | null;
+  event_type: string | null;
 };
 
 type EventSessionRow = {
@@ -429,7 +431,7 @@ async function getEventById(eventId: string, companyId?: string | null) {
   let query = supabase
     .from("events")
     .select(
-      "id,company_id,title,description,short_description,cover_image_url,starts_at,ends_at,visitor_code,settings,metadata,venue_id",
+      "id,company_id,title,description,short_description,cover_image_url,starts_at,ends_at,visitor_code,settings,metadata,venue_id,status,event_type",
     )
     .eq("id", eventId);
 

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { User } from "@supabase/supabase-js";
+import { matchEmail } from "@/server/email-match";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { sendReceiveEmailCode } from "@/lib/transfer-emails";
 
@@ -54,7 +55,8 @@ export async function startReceiveEmail(user: User, rawEmail: string) {
   if (email === user.email?.toLowerCase()) throw new ReceiveEmailError("Tickets sent to this email already reach your account.");
 
   const admin = createSupabaseAdminClient();
-  const { data: owner } = await admin.from("users").select("id").ilike("email", email).neq("id", user.id).maybeSingle();
+  const { data: owners } = await matchEmail(admin.from("users").select("id").neq("id", user.id), "email", email).limit(1);
+  const owner = owners?.[0];
   if (owner) throw new ReceiveEmailError("This email already has its own iTicket account. Sign in with it to see tickets sent to it.", 409);
 
   const previous = (user.app_metadata as Record<string, unknown> | undefined)?.transferEmailPending as Pending | undefined;

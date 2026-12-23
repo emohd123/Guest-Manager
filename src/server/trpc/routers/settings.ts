@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { router, protectedProcedure, dashboardAdminProcedure } from "../index";
+import { matchEmail } from "@/server/email-match";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { isOrganizerAccess, ORGANIZER_PERMISSION } from "@/lib/dashboard-access";
 
@@ -179,7 +180,7 @@ export const settingsRouter = router({
         const { data: existing } = await admin.from("users").select("customer_company_id").eq("id", input.userId).maybeSingle();
         customerCompanyId = existing?.customer_company_id ?? null;
         if (!customerCompanyId && payload.email) {
-          const { data: match } = await admin.from("customer_companies").select("id").eq("owner_company_id", ctx.companyId).ilike("email", payload.email).is("deleted_at", null).limit(1).maybeSingle();
+          const { data: match } = await matchEmail(admin.from("customer_companies").select("id").eq("owner_company_id", ctx.companyId), "email", payload.email).is("deleted_at", null).limit(1).maybeSingle();
           customerCompanyId = match?.id ?? null;
         }
         if (!customerCompanyId) {

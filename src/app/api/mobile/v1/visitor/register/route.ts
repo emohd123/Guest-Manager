@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError } from "../../utils";
+import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
 import { createClient } from "@supabase/supabase-js";
 
 const bodySchema = z.object({
@@ -16,6 +17,7 @@ export async function POST(request: NextRequest) {
   try {
     const parsed = bodySchema.parse(await request.json());
 
+    if (!(await withinLimit("register", clientIp(request), 40, 3600)) || !(await withinLimit("register-email", parsed.email, 5, 3600))) return tooMany();
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,

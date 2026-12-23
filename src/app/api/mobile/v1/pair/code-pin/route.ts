@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { pairWithCodePinSupabase } from "@/server/services/checkin/pairing-service-supabase";
+import { tooMany, withinLimit } from "@/server/rate-limit";
 import { ensureMobileV2Enabled, getRequestIp, jsonError } from "../../utils";
 
 const bodySchema = z.object({
@@ -25,6 +26,8 @@ export async function POST(request: NextRequest) {
     ensureMobileV2Enabled();
     const parsed = bodySchema.parse(await request.json());
     const ip = getRequestIp(request);
+
+    if (!(await withinLimit("pair-code", parsed.accessCode.trim(), 60, 600)) || !(await withinLimit("pair-ip", ip, 60, 600))) return tooMany();
 
     const result = await pairWithCodePinSupabase({
       code: parsed.accessCode.trim().toUpperCase(),

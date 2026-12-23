@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
+import { loadStaffAccess, staffCanUseEvent } from "@/server/auth/staff-access";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +12,9 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const appUser = await ensureAppUserForAuthUser(supabase, user);
-  if (!appUser?.companyId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  const { data: event } = await supabase.from("events").select("id").eq("id", eventId).eq("company_id", appUser.companyId).maybeSingle();
-  if (!event) return NextResponse.json({ error: "Event not found" }, { status: 404 });
+  const staff = await loadStaffAccess(user.id);
+  if (!staff) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await staffCanUseEvent(staff, eventId))) return NextResponse.json({ error: "Event not found" }, { status: 404 });
   const response = await fetch("https://api-eu.seatsio.net/charts?limit=20", {
     headers: { Authorization: `Basic ${Buffer.from(`${secret}:`).toString("base64")}` },
     cache: "no-store",

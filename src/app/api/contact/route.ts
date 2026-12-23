@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
 import { sendContactMessage } from "@/lib/contact-email";
 
 const schema = z.object({
@@ -14,17 +15,6 @@ const schema = z.object({
   website: z.string().optional().default(""), // hidden field: bots fill it, people don't
 });
 
-// Small per-server limit so the form can't be used to flood the inbox.
-const recent = new Map<string, number[]>();
-function tooMany(ip: string) {
-  const now = Date.now();
-  const list = (recent.get(ip) ?? []).filter((time) => now - time < 10 * 60 * 1000);
-  list.push(now);
-  recent.set(ip, list);
-  if (recent.size > 5000) recent.clear();
-  return list.length > 5;
-}
-
 /** Contact form: emails the message to the iTicket inbox with Reply-To set to the sender. */
 export async function POST(request: NextRequest) {
   const parsed = schema.safeParse(await request.json().catch(() => ({})));
@@ -34,9 +24,9 @@ export async function POST(request: NextRequest) {
   const data = parsed.data;
   if (data.website) return NextResponse.json({ ok: true });
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (tooMany(ip)) {
-    return NextResponse.json({ error: "You've sent several messages already. Please try again in a few minutes." }, { status: 429 });
+  // So the form can't be used to flood the inbox.
+  if (!(await withinLimit("contact", clientIp(request), 5, 600))) {
+    return tooMany("You've sent several messages already. Please try again in a few minutes.");
   }
 
   try {

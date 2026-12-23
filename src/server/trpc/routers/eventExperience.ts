@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../index";
+import { attendeeConferenceSettings, withoutSpeakerCredentials } from "@/lib/conference-speaker";
 import {
   deleteEventSession,
   getEventExperience,
@@ -153,11 +154,16 @@ export const eventExperienceRouter = router({
 
   publicSummary: publicProcedure
     .input(z.object({ eventId: z.string().uuid() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const experience = await getEventExperience(input.eventId);
+      // Anyone can call this: only published public events (or the company's
+      // own preview), without the codes speakers sign in with.
+      const { company_id: companyId, status, event_type: eventType, settings } = experience.event;
+      const ownPreview = Boolean(ctx.companyId) && ctx.companyId === companyId;
+      if (!ownPreview && (status !== "published" || eventType === "conference" || settings?.publicPage?.enabled === false)) throw new Error("Event not found");
       return {
-        settings: experience.settings,
-        sessions: experience.sessions,
+        settings: attendeeConferenceSettings(experience.settings),
+        sessions: withoutSpeakerCredentials(experience.sessions),
         networkingSummary: experience.networkingSummary,
       };
     }),

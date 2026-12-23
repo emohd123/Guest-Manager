@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
+import { matchEmail, quoteFilterValue } from "@/server/email-match";
 import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
 import { incomingTransfers, outgoingTransfers, transfersEnabled } from "@/server/services/ticket-transfers";
 import { isPrivateRelayEmail, receiveEmailOf } from "@/server/services/receive-email";
@@ -25,22 +26,13 @@ export async function GET(request: NextRequest) {
   // Start loading tickets, orders and messages now, while the account checks
   // below run, instead of waiting for them one after another.
   const listsPromise = Promise.all([
-    admin
-      .from("orders")
-      .select("id,order_number,status,email,name,total,currency,completed_at,created_at,events(id,title,slug,starts_at,ends_at,cover_image_url,settings,companies(slug,name))")
-      .ilike("email", email)
+    matchEmail(admin.from("orders").select("id,order_number,status,email,name,total,currency,completed_at,created_at,events(id,title,slug,starts_at,ends_at,cover_image_url,settings,companies(slug,name))"), "email", email)
       .order("created_at", { ascending: false })
       .limit(50),
-    admin
-      .from("tickets")
-      .select("id,barcode,status,attendee_name,attendee_email,checked_in,metadata,created_at,events(id,title,slug,starts_at,ends_at,cover_image_url,settings,companies(slug,name)),ticket_types(name,currency,price)")
-      .ilike("attendee_email", email)
+    matchEmail(admin.from("tickets").select("id,barcode,status,attendee_name,attendee_email,checked_in,metadata,created_at,events(id,title,slug,starts_at,ends_at,cover_image_url,settings,companies(slug,name)),ticket_types(name,currency,price)"), "attendee_email", email)
       .order("created_at", { ascending: false })
       .limit(100),
-    admin
-      .from("visitor_messages")
-      .select("id,event_id,subject,body,admin_reply,replied_at,created_at,events(id,title,slug,companies(slug,name))")
-      .ilike("guest_email", email)
+    matchEmail(admin.from("visitor_messages").select("id,event_id,subject,body,admin_reply,replied_at,created_at,events(id,title,slug,companies(slug,name))"), "guest_email", email)
       .order("created_at", { ascending: false })
       .limit(50),
   ]);
@@ -75,10 +67,7 @@ export async function GET(request: NextRequest) {
   // can still offer the read-only company dashboard immediately.
   let linkedCustomerCompany: { id: string; owner_company_id: string } | null = null;
   if (!adminProfile?.customer_company_id) {
-    const { data: customerCompany } = await admin
-      .from("customer_companies")
-      .select("id,owner_company_id")
-      .ilike("email", email)
+    const { data: customerCompany } = await matchEmail(admin.from("customer_companies").select("id,owner_company_id"), "email", email)
       .is("deleted_at", null)
       .maybeSingle();
     linkedCustomerCompany = customerCompany ?? null;
@@ -108,7 +97,7 @@ export async function GET(request: NextRequest) {
       .from("visitor_notifications")
       .select("id,event_id,recipient_email,title,body,type,is_read,created_at,events(id,title,slug,companies(slug,name))")
       .in("event_id", attendedEventIds)
-      .or(`recipient_email.eq.${email},recipient_email.is.null`)
+      .or(`recipient_email.eq.${quoteFilterValue(email)},recipient_email.is.null`)
       .order("created_at", { ascending: false })
       .limit(50);
     notifications = response.data ?? [];

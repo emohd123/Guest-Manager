@@ -4,6 +4,7 @@ export const runtime = "nodejs";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient as createSupabaseServerClient } from "@/lib/supabase/server";
+import { loadStaffAccess, staffCanUseEvent } from "@/server/auth/staff-access";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { getBearerToken, processScanWorkflowSupabase } from "@/server/services/checkin";
 
@@ -55,12 +56,8 @@ export async function POST(
       return errorResponse("Your session expired. Sign in again.", 401, requestId);
     }
 
-    const { data: appUser, error: userError } = await admin
-      .from("users")
-      .select("id,company_id")
-      .eq("id", authUserId)
-      .maybeSingle();
-    if (userError || !appUser?.company_id) {
+    const staff = await loadStaffAccess(authUserId);
+    if (!staff) {
       return errorResponse("This account does not have scanner access.", 403, requestId);
     }
 
@@ -68,11 +65,11 @@ export async function POST(
       .from("events")
       .select("id")
       .eq("id", eventId)
-      .eq("company_id", appUser.company_id)
+      .eq("company_id", staff.companyId)
       .is("deleted_at", null)
       .maybeSingle();
-    if (eventError || !event) {
-      return errorResponse("This event is not assigned to your company.", 403, requestId);
+    if (eventError || !event || !(await staffCanUseEvent(staff, eventId))) {
+      return errorResponse("This event is not assigned to your account.", 403, requestId);
     }
 
     const result = await processScanWorkflowSupabase({
@@ -82,8 +79,8 @@ export async function POST(
       method: "scan",
       clientMutationId: parsed.data.clientMutationId,
       actor: {
-        companyId: appUser.company_id,
-        userId: appUser.id,
+        companyId: staff.companyId,
+        userId: staff.userId,
         // The company browser scanner is authenticated as a staff user, not as
         // a paired hardware device. Never persist its local browser label as a
         // devices.id foreign key; paired native scanners use the mobile route.

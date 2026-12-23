@@ -29,7 +29,7 @@ export async function POST(
     const { eventId } = await params;
     const body = bodySchema.parse(await request.json());
     const db = getDb();
-    const auth = await authenticateMobileRequest(db, request);
+    const auth = await authenticateMobileRequest(db, request, eventId);
 
     if (auth.kind === "device" && auth.claims.eventId !== eventId) {
       return jsonError("Device token cannot access another event", 403, "forbidden");

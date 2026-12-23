@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { tooMany, withinLimit } from "@/server/rate-limit";
 import { confirmReceiveEmail, ReceiveEmailError, removeReceiveEmail, startReceiveEmail } from "@/server/services/receive-email";
 
 async function currentUser(request: NextRequest) {
@@ -23,6 +24,7 @@ export async function POST(request: NextRequest) {
   try {
     const user = await currentUser(request);
     const body = await request.json().catch(() => ({}));
+    if (!(await withinLimit(typeof body?.code === "string" ? "receive-check" : "receive-send", user.id, typeof body?.code === "string" ? 20 : 6, 3600))) return tooMany();
     if (typeof body?.code === "string") return NextResponse.json(await confirmReceiveEmail(user, body.code));
     return NextResponse.json(await startReceiveEmail(user, String(body?.email ?? "")));
   } catch (error) {

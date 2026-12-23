@@ -11,7 +11,7 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 255 }).unique().notNull(),
   name: varchar("name", { length: 255 }),
   avatarUrl: text("avatar_url"),
-  role: userRoleEnum("role").default("owner").notNull(),
+  role: userRoleEnum("role").default("staff").notNull(),
   emailVerified: boolean("email_verified").default(false),
   dashboardAccess: varchar("dashboard_access", { length: 16 }).default("none").notNull(),
   dashboardPermissions: jsonb("dashboard_permissions").$type<string[]>().default([]).notNull(),

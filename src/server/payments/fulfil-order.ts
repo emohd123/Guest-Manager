@@ -3,7 +3,7 @@ import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { format } from "date-fns";
 import { getDb } from "@/server/db";
-import { events, guests, orderItems, orders, tickets, ticketTypes } from "@/server/db/schema";
+import { events, guests, orderItems, orders, promotions, tickets, ticketTypes } from "@/server/db/schema";
 import { sendRegistrationConfirmation } from "@/lib/resend";
 import { generateAndSendTicket } from "@/server/actions/generateAndSendTicket";
 
@@ -149,6 +149,14 @@ export async function fulfilPaidOrder({
         .returning({ id: orders.id });
       if (!claimed[0]) return;
       fulfilled = true;
+
+      if (metadata.checkout.promoCode) {
+        // Already paid, so count the tickets but never refuse them.
+        await tx
+          .update(promotions)
+          .set({ currentUses: sql`coalesce(${promotions.currentUses}, 0) + ${cartItems.reduce((sum, item) => sum + item.quantity, 0)}` })
+          .where(and(eq(promotions.eventId, eventId), eq(promotions.code, metadata.checkout.promoCode)));
+      }
 
       const discountFactor = 1 - (metadata.checkout.discountPercentage || 0) / 100;
       await tx.insert(orderItems).values(

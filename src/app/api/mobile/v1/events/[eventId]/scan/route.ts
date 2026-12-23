@@ -23,7 +23,7 @@ export async function POST(
     ensureMobileV2Enabled();
     const { eventId } = await params;
     const body = bodySchema.parse(await request.json());
-    const auth = await authenticateMobileScanRequest(request);
+    const auth = await authenticateMobileScanRequest(request, eventId);
     const supabase = createSupabaseAdminClient();
 
     if (auth.kind === "device" && auth.claims.eventId !== eventId) {
