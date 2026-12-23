@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Eye, Map as MapIcon, RotateCw } from "lucide-react";
+import { seatingName, seatingText } from "@/lib/seating-copy";
 import { tableBody, type GlyphShape } from "@/components/seating/TableGlyph";
 import { lookOf, type RoomLook, type SeatStyle } from "@/lib/seating-builder";
 import { loadFurniture, loadHallLight, loadParquet, type FurnitureKind } from "@/components/seating/real-furniture";
@@ -33,6 +34,7 @@ export type HallView3DProps = {
   onHover?: (sectionId: string | null, seatId: string | null, at?: { x: number; y: number }) => void;
   /** Compact controls for small previews. */
   compact?: boolean;
+  locale?: string;
   /** Called when this device cannot draw 3D, so the page can show the flat map. */
   onUnsupported?: () => void;
   /** Rows that go up like stairs: section name -> cm per row and start height (cm). */
@@ -860,7 +862,9 @@ export default function HallView3D({
   rises = null,
   seatStyles = null,
   look: lookInput = null,
+  locale,
 }: HallView3DProps) {
+  const t = (text: string) => seatingText(text, locale);
   const mountRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [mode, setMode] = useState<"overview" | "seat">("overview");
@@ -1628,11 +1632,12 @@ export default function HallView3D({
         controls.maxPolarAngle = Math.PI * 0.75;
         controls.rotateSpeed = -0.35;
       });
+      const comma = locale === "ar" ? "،" : ",";
       const where = tables[chair.sectionName]
         ? chair.whole
-          ? chair.sectionName
-          : `${chair.sectionName} · Seat ${chair.seatLabel}`
-        : `${chair.sectionName} · Row ${chair.rowLabel}, Seat ${chair.seatLabel}`;
+          ? seatingName(chair.sectionName, locale)
+          : `${seatingName(chair.sectionName, locale)} · ${t("Seat")} ${chair.seatLabel}`
+        : `${seatingName(chair.sectionName, locale)} · ${t("Row")} ${chair.rowLabel}${comma} ${t("Seat")} ${chair.seatLabel}`;
       return where;
     };
 
@@ -1849,7 +1854,7 @@ export default function HallView3D({
     // Rebuild only when the room itself changes; picks are painted below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections, labels, tables, backgroundUrl, compact, JSON.stringify(rises ?? {}), JSON.stringify(seatStyles ?? {}), JSON.stringify(lookInput ?? {})]);
+  }, [sections, labels, tables, backgroundUrl, compact, locale, JSON.stringify(rises ?? {}), JSON.stringify(seatStyles ?? {}), JSON.stringify(lookInput ?? {})]);
 
   useEffect(() => {
     selectedRef.current = new Set(selectedSeatIds);
@@ -1861,7 +1866,7 @@ export default function HallView3D({
   if (failed) {
     return (
       <div className="grid h-full place-items-center bg-slate-900 p-6 text-center text-sm font-bold text-slate-300">
-        3D view is not supported on this device. Use the map view instead.
+        {t("3D view is not supported on this device. Use the map view instead.")}
       </div>
     );
   }
@@ -1881,7 +1886,7 @@ export default function HallView3D({
             }}
             className={`${pill} pointer-events-auto bg-white/95 text-slate-900 hover:bg-white`}
           >
-            <MapIcon className="h-3.5 w-3.5" /> Back to the whole room
+            <MapIcon className="h-3.5 w-3.5" /> {t("Back to the whole room")}
           </button>
         ) : (
           <>
@@ -1898,9 +1903,9 @@ export default function HallView3D({
                 }
               }}
               className={`${pill} pointer-events-auto ${lastPicked ? "bg-cyan-400 text-slate-950 hover:bg-cyan-300" : "cursor-not-allowed bg-white/15 text-white/60"}`}
-              title={lastPicked ? "See the view from your seat" : "Pick a seat or table first"}
+              title={t(lastPicked ? "See the view from your seat" : "Pick a seat or table first")}
             >
-              <Eye className="h-3.5 w-3.5" /> {lastPicked ? "View from my seat" : "Pick a seat to see its view"}
+              <Eye className="h-3.5 w-3.5" /> {t(lastPicked ? "View from my seat" : "Pick a seat to see its view")}
             </button>
             <button
               type="button"
@@ -1910,9 +1915,9 @@ export default function HallView3D({
                 api.current?.overview();
               }}
               className={`${pill} pointer-events-auto bg-white/15 text-white hover:bg-white/25`}
-              title="Show the whole room again"
+              title={t("Show the whole room again")}
             >
-              <MapIcon className="h-3.5 w-3.5" /> Whole room
+              <MapIcon className="h-3.5 w-3.5" /> {t("Whole room")}
             </button>
             <button
               type="button"
@@ -1923,19 +1928,19 @@ export default function HallView3D({
               }}
               className={`${pill} pointer-events-auto ${spinning ? "bg-white text-slate-900" : "bg-white/15 text-white hover:bg-white/25"}`}
             >
-              <RotateCw className="h-3.5 w-3.5" /> {spinning ? "Stop tour" : "Tour"}
+              <RotateCw className="h-3.5 w-3.5" /> {t(spinning ? "Stop tour" : "Tour")}
             </button>
           </>
         )}
       </div>
       {mode === "seat" && seatCaption ? (
         <div className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-xs font-black text-white backdrop-blur">
-          Your view from {seatCaption} · drag to look around
+          {t("Your view from")} {seatCaption} · {t("drag to look around")}
         </div>
       ) : null}
       {mode === "overview" && !compact ? (
         <div className="pointer-events-none absolute bottom-14 left-3 z-10 hidden rounded-xl bg-black/45 px-3 py-2 text-[10px] font-bold leading-4 text-white/80 backdrop-blur sm:block">
-          Drag to turn · scroll or pinch to zoom · right-drag to move
+          {t("Drag to turn · scroll or pinch to zoom · right-drag to move")}
         </div>
       ) : null}
     </div>
