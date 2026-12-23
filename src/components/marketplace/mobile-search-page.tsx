@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { Heart, MapPin, Search, Sparkles, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { WhatsOnSection } from "@/components/marketplace/whats-on-section";
 import { formatEventPrice } from "@/lib/marketplace";
+import { matchesSearch, matchesWhatsOn, type WhatsOnItem } from "@/lib/whats-on";
 import type { MarketplaceEvent } from "@/types/marketplace";
 
 type Props = {
@@ -50,17 +52,14 @@ export function MobileSearchPage({ initialEvents, locale, mode = "search", initi
   }, []);
 
   const results = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase();
     const source = mode === "favorites" ? initialEvents.filter((event) => saved?.includes(event.id)) : initialEvents;
-    if (!normalized) return source;
-    return source.filter((event) => {
-      const searchable = [event.title, event.titleAr, event.category, event.venueName, event.locationText, event.companyName]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase();
-      return searchable.includes(normalized);
-    });
+    if (!query.trim()) return source;
+    return source.filter((event) => matchesSearch([event.title, event.titleAr, event.category, event.venueName, event.locationText, event.companyName], query));
   }, [initialEvents, mode, query, saved]);
+  // Events by other organizers, listed under the ones sold on iTicket.
+  const [guide, setGuide] = useState<WhatsOnItem[] | null>(null);
+  const guideLoaded = useCallback((items: WhatsOnItem[]) => setGuide(items), []);
+  const guideCount = mode === "search" ? (guide ?? []).filter((item) => matchesWhatsOn(item, { query })).length : 0;
 
   function toggleSaved(id: string) {
     setSaved((current) => {
@@ -96,7 +95,7 @@ export function MobileSearchPage({ initialEvents, locale, mode = "search", initi
         <section className="mt-3 sm:mt-5">
           <div className="mb-2.5 flex items-end justify-between sm:mb-4">
             <h1 className="text-xl font-black tracking-tight sm:text-3xl">{mode === "favorites" ? (isArabic ? "المفضلة" : "Favourite events") : query ? (isArabic ? "نتائج البحث" : "Search results") : (isArabic ? "الأكثر رواجاً" : "Popular")}</h1>
-            <span className="pb-0.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">{results.length}</span>
+            <span className="pb-0.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">{results.length + guideCount}</span>
           </div>
 
           <div className="grid gap-1.5 sm:grid-cols-2 sm:gap-3">
@@ -121,9 +120,10 @@ export function MobileSearchPage({ initialEvents, locale, mode = "search", initi
                 </article>
               );
             })}
-            {!results.length && <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 sm:col-span-2">{mode === "favorites" ? (isArabic ? "لم تحفظ أي فعالية بعد." : "You have not saved any events yet.") : (isArabic ? "لم نجد فعاليات مطابقة. جرب كلمة بحث أخرى." : "No matching events yet. Try another search.")}</div>}
+            {!results.length && !guideCount && (mode === "favorites" || guide) && <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 sm:col-span-2">{mode === "favorites" ? (isArabic ? "لم تحفظ أي فعالية بعد." : "You have not saved any events yet.") : (isArabic ? "لم نجد فعاليات مطابقة. جرب كلمة بحث أخرى." : "No matching events yet. Try another search.")}</div>}
           </div>
         </section>
+        {mode === "search" ? <div className="mt-6"><WhatsOnSection locale={locale} query={query} onLoaded={guideLoaded} /></div> : null}
       </div>
     </div>
   );
