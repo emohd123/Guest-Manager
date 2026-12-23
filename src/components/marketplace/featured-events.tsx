@@ -104,16 +104,16 @@ function Slide({ featured, locale, first, saved, onSave, onGuide }: { featured: 
   const card = useRef<HTMLElement>(null);
   const poster = useRef<HTMLImageElement>(null);
   const [fills, setFills] = useState(false);
-  const [sharpWidth, setSharpWidth] = useState<number>();
+  const [size, setSize] = useState<{ width: number; ratio: number }>();
   // An upright picture fills a phone, but only when it is big enough to stay sharp there.
-  // Every other picture shows whole, and on a computer never larger than its real size.
+  // Every other picture shows whole, and on a computer never much larger than its real size.
   const measure = useCallback(() => {
     const image = poster.current;
     if (!image?.naturalWidth || !card.current) return;
     const { naturalWidth: width, naturalHeight: height } = image;
     const stretch = Math.max(card.current.clientWidth / width, card.current.clientHeight / height) * window.devicePixelRatio;
     setFills(width / height < 0.9 && stretch <= MAX_STRETCH);
-    setSharpWidth(Math.round(width * Math.min(1, MAX_STRETCH / window.devicePixelRatio)));
+    setSize({ width, ratio: width / height });
   }, []);
   useEffect(() => {
     measure();
@@ -136,20 +136,20 @@ function Slide({ featured, locale, first, saved, onSave, onGuide }: { featured: 
       {fills ? <img src={featured.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover lg:hidden" /> : null}
       <div className={cn("absolute inset-0", fills && "hidden lg:block")}>
         <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl" />
-        <div className="absolute inset-x-0 bottom-[270px] top-[60px] flex items-center lg:bottom-14 lg:end-20 lg:start-[44%] lg:top-24 lg:z-10 lg:justify-end">
-          <div className="relative max-h-full w-full lg:h-full lg:w-auto lg:max-w-full">
+        <div className="absolute inset-x-0 bottom-[270px] top-[60px] flex justify-center [container-type:size] items-center lg:bottom-0 lg:end-0 lg:start-[33%] lg:top-[72px] lg:justify-end">
+          <div className="featured-poster relative shrink-0" style={size ? { "--width": `${size.width * MAX_STRETCH}px`, "--ratio": size.ratio } as React.CSSProperties : undefined}>
             {/* Soft mirrored copies above and under the poster carry its colours on. */}
-            <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-x-0 bottom-[calc(100%-6px)] w-full -scale-y-100 blur-md lg:hidden" />
-            <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-x-0 top-[calc(100%-6px)] w-full -scale-y-100 blur-md lg:hidden" />
-            <img ref={poster} onLoad={measure} src={featured.imageUrl} alt="" loading={loading} fetchPriority={first ? "high" : undefined} style={{ "--sharp-width": sharpWidth ? `${sharpWidth}px` : "100%" } as React.CSSProperties} className="relative mx-auto block max-h-full w-full object-contain lg:h-full lg:w-auto lg:max-w-[min(100%,var(--sharp-width))]" />
+            <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-x-0 bottom-[calc(100%-6px)] w-full -scale-y-100 blur-md" />
+            <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-x-0 top-[calc(100%-6px)] w-full -scale-y-100 blur-md" />
+            <img ref={poster} onLoad={measure} src={featured.imageUrl} alt="" loading={loading} fetchPriority={first ? "high" : undefined} className="relative block w-full" />
           </div>
         </div>
       </div>
-      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,8,20,0.6)_0%,rgba(5,8,20,0)_20%,rgba(5,8,20,0)_48%,rgba(5,8,20,0.8)_74%,rgba(5,8,20,0.94)_100%)]" />
-      <div className="absolute inset-0 hidden bg-gradient-to-r from-[#050814]/85 via-[#050814]/35 to-transparent rtl:bg-gradient-to-l lg:block" />
-      <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-11 sm:px-8 lg:bottom-auto lg:top-1/2 lg:max-w-[44%] lg:-translate-y-1/2 lg:pb-0 lg:pe-8 lg:ps-20">
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,8,20,0.6)_0%,rgba(5,8,20,0)_20%,rgba(5,8,20,0)_48%,rgba(5,8,20,0.8)_74%,rgba(5,8,20,0.94)_100%)] lg:bg-[linear-gradient(180deg,rgba(5,8,20,0.55)_0%,rgba(5,8,20,0)_16%,rgba(5,8,20,0)_90%,rgba(5,8,20,0.55)_100%)]" />
+      <div className="absolute inset-0 hidden bg-gradient-to-r from-[#050814]/90 from-10% via-[#050814]/45 via-35% to-transparent to-55% rtl:bg-gradient-to-l lg:block" />
+      <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-11 sm:px-8 lg:bottom-auto lg:top-1/2 lg:max-w-[37%] lg:-translate-y-1/2 lg:pb-0 lg:pe-0 lg:ps-20">
         {category ? <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold backdrop-blur-sm lg:text-sm">{category}</span> : null}
-        <h2 className="mt-2 line-clamp-3 text-[31px] font-black leading-[1.16] tracking-tight rtl:leading-[1.45] lg:text-5xl">{title}</h2>
+        <h2 className="mt-2 line-clamp-3 text-[31px] font-black leading-[1.16] tracking-tight rtl:leading-[1.45] lg:text-4xl xl:text-5xl">{title}</h2>
         <p className="mt-2 flex items-center gap-2 text-sm font-bold text-slate-200 lg:text-base"><CalendarDays className="h-4 w-4 shrink-0 text-cyan-200" /><span suppressHydrationWarning>{date}</span></p>
         <p className="mt-1.5 flex items-center gap-2 text-sm font-bold text-slate-200 lg:text-base"><MapPin className="h-4 w-4 shrink-0 text-cyan-200" /><span className="line-clamp-1">{venue}</span></p>
         <div className="mt-4 flex items-center gap-2.5 lg:mt-6">

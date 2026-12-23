@@ -566,3 +566,18 @@ html:has([data-featured-hero]) .home-bar:not([data-solid]) .home-bar-button {
   background-color: rgba(15, 23, 42, 0.45);
   color: #ffffff;
 }
+
+/* A featured picture is shown whole and as large as its space allows. On a computer it is not
+   stretched much past its real size, and its inner side melts into the background. */
+.featured-poster {
+  width: min(100cqw, 100cqh * var(--ratio, 1.78));
+}
+@media (min-width: 1024px) {
+  .featured-poster {
+    width: min(100cqw, 100cqh * var(--ratio, 1.78), var(--width, 100cqw));
+    mask-image: linear-gradient(to right, transparent, #000 14%);
+  }
+  [dir="rtl"] .featured-poster {
+    mask-image: linear-gradient(to left, transparent, #000 14%);
+  }
+}
