@@ -9,7 +9,7 @@ import { Calendar, CheckCircle2, Loader2, Mail, MapPin, Minus, Plus, Ticket } fr
 import { trpc } from "@/lib/trpc/client";
 import { hasSignInCookie, loadSupabase } from "@/lib/supabase/lazy";
 import { formatMoney } from "@/lib/marketplace";
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime, parseDbTimestamp } from "@/lib/timezones";
 import { readSeatsIoChartKey } from "@/lib/seatsio";
 import { newWalkInKey, WalkInTicketQrs, type WalkInTicket } from "@/components/public/walk-in-ticket-qrs";
 
@@ -283,7 +283,7 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
   }
 
   const title = (locale === "ar" && (event.settings as any)?.publicPage?.ar?.headline) || event.title;
-  const startsAt = parseDbTimestamp(event.startsAt);
+  const startsAt = eventLocalTime(event.startsAt, event.timezone);
   const venue = (event.settings as any)?.publicPage?.venueName || (event.settings as any)?.publicPage?.locationText || "";
   const eventPage = withLocale(`/e/${companySlug}/${eventSlug}`);
 

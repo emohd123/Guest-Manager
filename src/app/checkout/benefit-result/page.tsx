@@ -50,7 +50,7 @@ function BenefitResult() {
       : "bg-rose-50 text-rose-700";
 
   return (
-    <main dir="ltr" className="min-h-screen bg-zinc-50 px-4 py-16">
+    <main dir="ltr" className="min-h-screen bg-zinc-50 text-zinc-950 px-4 py-16">
       <section className="mx-auto max-w-xl rounded-3xl border border-zinc-200 bg-white p-7 text-center shadow-sm sm:p-9">
         <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${tone}`}>
           <Icon className="h-7 w-7" />
@@ -83,7 +83,7 @@ function BenefitResult() {
 
 export default function BenefitResultPage() {
   return (
-    <Suspense fallback={<main className="min-h-screen bg-zinc-50" />}>
+    <Suspense fallback={<main className="min-h-screen bg-zinc-50 text-zinc-950" />}>
       <BenefitResult />
     </Suspense>
   );
