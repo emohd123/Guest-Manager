@@ -33,8 +33,8 @@ function ResetPasswordContent() {
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
-    if (password.length < 6) {
-      setError(tr("Password must be at least 6 characters."));
+    if (password.length < 8) {
+      setError(tr("Password must be at least 8 characters."));
       return;
     }
     if (password !== confirmPassword) {
@@ -100,11 +100,11 @@ function ResetPasswordContent() {
             value={password}
             onChange={setPassword}
             autoComplete="new-password"
-            minLength={6}
+            minLength={8}
             showLabel={tr("Show password")}
             hideLabel={tr("Hide password")}
           />
-          <p className="text-xs text-slate-500 dark:text-white/50">{tr("At least 6 characters.")}</p>
+          <p className="text-xs text-slate-500 dark:text-white/50">{tr("At least 8 characters.")}</p>
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirm-new-password">{tr("Confirm password")}</Label>
@@ -113,7 +113,7 @@ function ResetPasswordContent() {
             value={confirmPassword}
             onChange={setConfirmPassword}
             autoComplete="new-password"
-            minLength={6}
+            minLength={8}
             showLabel={tr("Show password")}
             hideLabel={tr("Hide password")}
           />

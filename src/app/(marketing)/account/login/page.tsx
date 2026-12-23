@@ -263,12 +263,12 @@ function BuyerLoginPageContent() {
             value={password}
             onChange={setPassword}
             autoComplete={isSignup ? "new-password" : "current-password"}
-            minLength={6}
+            minLength={isSignup ? 8 : 6}
             showLabel={tr("Show password")}
             hideLabel={tr("Hide password")}
           />
           {isSignup ? (
-            <p className="text-xs text-slate-500 dark:text-white/50">{tr("At least 6 characters.")}</p>
+            <p className="text-xs text-slate-500 dark:text-white/50">{tr("At least 8 characters.")}</p>
           ) : null}
         </div>
         {isSignup ? (
@@ -279,7 +279,7 @@ function BuyerLoginPageContent() {
               value={confirmPassword}
               onChange={setConfirmPassword}
               autoComplete="new-password"
-              minLength={6}
+              minLength={8}
               showLabel={tr("Show password")}
               hideLabel={tr("Hide password")}
             />
@@ -363,7 +363,7 @@ function friendlyAuthError(raw: string, tr: (text: string) => string) {
     return tr("This email already has an account. Sign in instead, or reset your password.");
   }
   if (text.includes("rate limit") || text.includes("too many")) return tr("Too many attempts. Please wait a few minutes and try again.");
-  if (text.includes("password should be")) return tr("Password must be at least 6 characters.");
+  if (text.includes("password should be")) return tr("Password must be at least 8 characters.");
   return raw;
 }
 
