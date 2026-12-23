@@ -10,6 +10,7 @@ import { BrandWordmark } from "../ui/BrandWordmark";
 import { NativeDiscoveryHeader } from "../ui/NativeDiscoveryHeader";
 import { DiscoveryShelves } from "../ui/DiscoveryShelves";
 import { filterWhatsOn, WhatsOnSection, useWhatsOn } from "../ui/WhatsOnSection";
+import { CategoryCircles, homeCategories } from "../ui/CategoryCircles";
 import { SearchHeader } from "../ui/SearchHeader";
 import { discoveryMatches, filterCount, noFilters, type SearchFilters } from "../features/discoveryFilters";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -241,7 +242,7 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
       onRefresh={() => void load(true)}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={<View style={tab === "saved" ? { paddingHorizontal: 16 } : undefined}>
-        {tab === "home" ? <NativeDiscoveryHeader events={events} locale={locale} onOpen={setSelected} /> : tab === "search" ? <SearchHeader events={events} guide={whatsOn} locale={locale} query={query} onQuery={setQuery} filters={filters} onFilters={setFilters} found={listed.length + guideResults.length} loading={busy} /> : <Text style={[s.title, textDirection]}>{rtl ? "المفضلة" : "Favourite"}</Text>}
+        {tab === "home" ? <View style={{ gap: 14 }}><NativeDiscoveryHeader events={events} locale={locale} onOpen={setSelected} /><CategoryCircles locale={locale} categories={homeCategories(events, whatsOn.seasons, locale)} onPress={openSearch} /></View> : tab === "search" ? <SearchHeader events={events} guide={whatsOn} locale={locale} query={query} onQuery={setQuery} filters={filters} onFilters={setFilters} found={listed.length + guideResults.length} loading={busy} /> : <Text style={[s.title, textDirection]}>{rtl ? "المفضلة" : "Favourite"}</Text>}
         {error ? <View accessibilityRole="alert" style={s.notice}><Text style={[s.body, textDirection]}>{c.error}</Text><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => void load()}><Text style={s.link}>{c.retry}</Text></Pressable></View> : null}
         {storageError ? <Text accessibilityRole="alert" style={s.meta}>{rtl ? "تعذر حفظ التفضيلات على الجهاز" : "Preferences could not be saved on this device."}</Text> : null}
       </View>}
