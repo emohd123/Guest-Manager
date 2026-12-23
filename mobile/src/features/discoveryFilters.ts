@@ -49,11 +49,14 @@ export function bahrainDate(value: Date) {
   const parts = new Intl.DateTimeFormat("en", { timeZone: "Asia/Bahrain", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
   return ["year", "month", "day"].map((key) => parts.find((part) => part.type === key)?.value).join("-");
 }
+/** Turns "today" and "tomorrow" into the day itself. */
+export function chosenDay(day: string, now = new Date()) {
+  return day === "today" ? bahrainDate(now) : day === "tomorrow" ? bahrainDate(new Date(now.getTime() + 86400000)) : day;
+}
 export function discoveryMatches(event: DiscoverEvent, category: string, day: string, now = new Date()) {
   if (category && eventCategoryKey(event) !== category.toLowerCase()) return false;
   if (!day) return true;
   const date = new Date(event.startsAt);
   if (!Number.isFinite(date.getTime())) return false;
-  const expected = day === "today" ? bahrainDate(now) : day === "tomorrow" ? bahrainDate(new Date(now.getTime() + 86400000)) : day;
-  return bahrainDate(date) === expected;
+  return bahrainDate(date) === chosenDay(day, now);
 }

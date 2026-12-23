@@ -28,12 +28,21 @@ export function eventTitle(event: DiscoverEvent, locale: AppLocale) {
   return locale === "ar" ? event.titleAr || event.title : event.title;
 }
 
+/** Lower case, without accents, Arabic vowel marks or punctuation, so "barcelo" finds "Barceló" and "new years" finds "New Year's". */
+export function searchable(text: string) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640'’‘`]/g, "").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").toLowerCase().trim();
+}
+
+/** True when every typed word is somewhere in the texts. */
+export function matchesSearch(texts: Array<string | null | undefined>, query: string) {
+  const text = searchable(texts.filter(Boolean).join(" "));
+  return searchable(query).split(" ").every((word) => text.includes(word));
+}
+
 export function filterEvents(events: DiscoverEvent[], query: string, saved?: string[]) {
-  const needle = query.trim().toLocaleLowerCase();
   return events.filter((event) => (!saved || saved.includes(event.id)) &&
-    (!needle || [event.title, event.titleAr, event.venueName, event.venueNameAr,
-      event.companyName, event.category, event.categoryAr, event.locationText]
-      .some((value) => value?.toLocaleLowerCase().includes(needle))));
+    (!query.trim() || matchesSearch([event.title, event.titleAr, event.venueName, event.venueNameAr,
+      event.companyName, event.category, event.categoryAr, event.locationText], query)));
 }
 
 // All embedded pages stay on the configured iTicket origin. A discovery response
