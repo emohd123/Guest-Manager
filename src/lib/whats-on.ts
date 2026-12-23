@@ -181,6 +181,12 @@ export const defaultWhatsOnItems: WhatsOnItem[] = [
   { ...alDana, id: "naika-2027", title: "Naïka", titleAr: "نايكا", from: "2027-03-26", to: "2027-03-26", venue: "The Desert Garden, Beyon Al Dana", venueAr: "ذا ديزرت غاردن، بيون الدانة", url: "https://www.beyonaldana.com.bh/event/naika/", imageUrl: "/whats-on/naika.jpg", imageCredit: "Beyon Al Dana Amphitheatre" },
 ];
 
+/** Pictures in public/whats-on without writing on them. The app may crop these to fill the whole screen; it shows every other one whole. */
+const photosWithoutWriting = new Set(["aali-mall", "ajwa", "autumn", "darts", "farmers", "garden", "gp", "hawa", "heritage", "mouj", "muharraq", "nye-address", "nye-celebrate", "xmas-hawar"]);
+export function isPhotoWithoutWriting(item: Pick<WhatsOnItem, "imageUrl">) {
+  return photosWithoutWriting.has(/\/whats-on\/([\w-]+)\.jpg$/.exec(item.imageUrl)?.[1] ?? "");
+}
+
 /** Today's date in Bahrain, YYYY-MM-DD. */
 export function bahrainToday(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
