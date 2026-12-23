@@ -4,6 +4,8 @@ import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, Status
 // Same colour as the phone's own launch screen, so the logo comes alive in place.
 export const LAUNCH_BACKGROUND = "#0A1020";
 const native = Platform.OS !== "web";
+// Every step takes this share of its designed time. 1 plays the opening in about 2.4 seconds, 0.5 in about 1.2.
+const PACE = 0.5;
 
 const MARK = 172;
 // The logo's perforation, measured on the 512px artwork: it leans 14 degrees and
@@ -61,12 +63,12 @@ export function LaunchLogo({ ready, onDone }: { ready: boolean; onDone: () => vo
     if (started.current) return;
     started.current = true;
     const run = (value: Animated.Value, toValue: number, duration: number, easing: (n: number) => number, delay = 0) =>
-      Animated.timing(value, { toValue, duration, delay, easing, useNativeDriver: native });
+      Animated.timing(value, { toValue, duration: duration * PACE, delay: delay * PACE, easing, useNativeDriver: native });
     void AccessibilityInfo.isReduceMotionEnabled().catch(() => false).then((reduce) => {
       calm.current = reduce;
       intro.current = reduce
         // No flip or tear for people who turned motion off: the logo, then a fade.
-        ? Animated.sequence([Animated.parallel([run(jump, 1, 1, Easing.linear), run(word, 1, 250, Easing.linear)]), Animated.delay(500)])
+        ? Animated.sequence([Animated.parallel([run(jump, 1, 1, Easing.linear), run(word, 1, 250, Easing.linear)]), Animated.delay(500 * PACE)])
         : Animated.sequence([
           run(jump, 1, 780, Easing.linear),
           Animated.parallel([
@@ -93,11 +95,11 @@ export function LaunchLogo({ ready, onDone }: { ready: boolean; onDone: () => vo
     if (!played || !ready) return;
     setTearing(true);
     const exit = calm.current
-      ? Animated.timing(fade, { toValue: 0, duration: 260, useNativeDriver: native })
+      ? Animated.timing(fade, { toValue: 0, duration: 260 * PACE, useNativeDriver: native })
       : Animated.sequence([
         // A small tug first, then it gives.
-        Animated.timing(tear, { toValue: 0.03, duration: 150, easing: Easing.out(Easing.quad), useNativeDriver: native }),
-        Animated.timing(tear, { toValue: 1, duration: 520, easing: Easing.in(Easing.cubic), useNativeDriver: native }),
+        Animated.timing(tear, { toValue: 0.03, duration: 150 * PACE, easing: Easing.out(Easing.quad), useNativeDriver: native }),
+        Animated.timing(tear, { toValue: 1, duration: 520 * PACE, easing: Easing.in(Easing.cubic), useNativeDriver: native }),
       ]);
     exit.start(({ finished }) => { if (finished) done.current(); });
     return () => exit.stop();
