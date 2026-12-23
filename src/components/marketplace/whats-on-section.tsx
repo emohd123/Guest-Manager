@@ -1,55 +1,41 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, ChevronRight, Clock, ExternalLink, MapPin, PlusCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { withPublicLocale, type LocaleCode } from "@/lib/marketplace";
-import { matchesWhatsOn, splitWhatsOn, whatsOnCategories, whatsOnDates, whatsOnDay, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
+import { searchHref } from "@/lib/discovery-filters";
+import { splitWhatsOn, whatsOnCategoryLabel, whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "@/lib/whats-on";
 
 const copy = {
   en: {
-    title: "What's on in Bahrain", now: "This week", later: "Coming up", free: "Free entry",
+    title: "What's on in Bahrain", now: "This week", later: "Coming up", free: "Free entry", all: "View all",
     illustration: "Illustration photo", noTime: "See the event page for times", open: "Open event page", organizer: "Organizing an event?", list: "List it and sell tickets on iTicket",
     note: "This event is not organized or sold by iTicket.",
   },
   ar: {
-    title: "ماذا يحدث في البحرين", now: "هذا الأسبوع", later: "قريبًا", free: "دخول مجاني",
+    title: "ماذا يحدث في البحرين", now: "هذا الأسبوع", later: "قريبًا", free: "دخول مجاني", all: "عرض الكل",
     illustration: "صورة توضيحية", noTime: "الوقت على صفحة الفعالية", open: "افتح صفحة الفعالية", organizer: "هل تنظم فعالية؟", list: "أضفها وبِع تذاكرها على iTicket",
     note: "هذه الفعالية ليست من تنظيم iTicket ولا تُباع تذاكرها هنا.",
   },
 };
 
-export function WhatsOnSection({ locale, category = "", query = "", day = "", onLoaded }: { locale: LocaleCode; category?: string; query?: string; day?: string; onLoaded: (items: WhatsOnItem[], seasons: SeasonalCategory[]) => void }) {
-  const [items, setItems] = useState<WhatsOnItem[]>([]);
-  const [seasons, setSeasons] = useState<SeasonalCategory[]>([]);
-  const [open, setOpen] = useState<WhatsOnItem | null>(null);
+/** The home page rows of events by other organizers. */
+export function WhatsOnSection({ locale, guide, onOpen }: { locale: LocaleCode; guide: WhatsOnGuide; onOpen: (item: WhatsOnItem) => void }) {
+  const { items, seasons } = guide;
   const t = copy[locale];
   const ar = locale === "ar";
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/mobile/v1/whats-on", { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : { items: [] }))
-      .then((data: { items?: WhatsOnItem[]; seasons?: SeasonalCategory[] }) => { setItems(data.items ?? []); setSeasons(data.seasons ?? []); onLoaded(data.items ?? [], data.seasons ?? []); })
-      .catch(() => { if (!controller.signal.aborted) onLoaded([], []); });
-    return () => controller.abort();
-  }, [onLoaded]);
-
-  const visible = items.filter((item) => matchesWhatsOn(item, { category, query, day }));
-  if (!visible.length) return null;
-  // A search or a chosen day shows one list of everything that fits.
-  const filtered = !!query.trim() || !!day;
-  // The guide's own categories get a row each, so they don't crowd out the rest. A chosen one lists all its events together.
-  const chosen = seasons.find((season) => season.slug === category);
-  const seasonRows = filtered ? [] : chosen ? [{ season: chosen, items: visible }] : seasons.map((season) => ({ season, items: visible.filter((item) => item.category === season.slug) })).filter((row) => row.items.length);
-  const { now, later } = splitWhatsOn(chosen || filtered ? [] : visible.filter((item) => !seasons.some((season) => season.slug === item.category)));
+  if (!items.length) return null;
+  // The guide's own categories get a row each, so they don't crowd out the rest.
+  const seasonRows = seasons.map((season) => ({ season, items: items.filter((item) => item.category === season.slug) })).filter((row) => row.items.length);
+  const { now, later } = splitWhatsOn(items.filter((item) => !seasons.some((season) => season.slug === item.category)));
   const name = (item: WhatsOnItem) => (ar && item.titleAr) || item.title;
   const place = (item: WhatsOnItem) => (ar && item.venueAr) || item.venue;
-  const label = (item: WhatsOnItem) => { const found = whatsOnCategories.find((entry) => entry.slug === item.category); return ar ? found?.labelAr : found?.label; };
+  const label = (item: WhatsOnItem) => whatsOnCategoryLabel(item, locale);
+  const rowStyle = "scrollbar-hide -mx-4 grid auto-cols-[minmax(250px,290px)] grid-flow-col justify-start gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0";
 
   const card = (item: WhatsOnItem, seasonal = false) => (
-    <button key={item.id} type="button" onClick={() => setOpen(item)} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-start transition hover:border-blue-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-800 dark:bg-slate-900">
+    <button key={item.id} type="button" onClick={() => onOpen(item)} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-start transition hover:border-blue-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-800 dark:bg-slate-900">
         <span className="relative block aspect-video w-full shrink-0 bg-slate-900">
           <img src={item.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
           <span className="absolute start-3 top-3 flex gap-2">
@@ -60,7 +46,7 @@ export function WhatsOnSection({ locale, category = "", query = "", day = "", on
         </span>
         <span className="block space-y-1 p-4">
           <span className="line-clamp-2 text-base font-black leading-6 text-slate-950 dark:text-white">{name(item)}</span>
-          <span className="block text-xs font-bold text-cyan-700 dark:text-cyan-300">{whatsOnDates(item, locale)}</span>
+          <span suppressHydrationWarning className="block text-xs font-bold text-cyan-700 dark:text-cyan-300">{whatsOnDates(item, locale)}</span>
           <span className="line-clamp-1 text-xs text-slate-600 dark:text-slate-300">{place(item)}</span>
         </span>
     </button>
@@ -70,23 +56,20 @@ export function WhatsOnSection({ locale, category = "", query = "", day = "", on
     <section aria-labelledby="whats-on-title" className="mb-20">
       <h2 id="whats-on-title" className="text-2xl font-black tracking-tight sm:text-4xl">{t.title}</h2>
 
-      {filtered ? <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visible.map((item) => card(item))}</div> : null}
-
       {seasonRows.map(({ season, items: events }) => (
         <div key={season.slug}>
-          <h3 className="mb-3 mt-7 text-base font-black">{ar ? season.labelAr : season.label}</h3>
-          <div className={category ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "scrollbar-hide -mx-4 grid auto-cols-[minmax(250px,290px)] grid-flow-col justify-start gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0"}>
-            {events.map((item) => card(item, true))}
+          <div className="mb-3 mt-7 flex items-center justify-between gap-4">
+            <h3 className="text-base font-black">{ar ? season.labelAr : season.label}</h3>
+            <Link href={searchHref(locale, { category: season.slug })} aria-label={`${t.all}: ${ar ? season.labelAr : season.label}`} className="flex min-h-9 shrink-0 items-center gap-1 text-sm font-bold text-cyan-700 hover:text-cyan-600 dark:text-cyan-300">{t.all}<ChevronRight className="h-4 w-4 rtl:rotate-180" /></Link>
           </div>
+          <div className={rowStyle}>{events.map((item) => card(item, true))}</div>
         </div>
       ))}
 
       {now.length ? (
         <>
           <h3 className="mb-3 mt-7 text-base font-black">{t.now}</h3>
-          <div className="scrollbar-hide -mx-4 grid auto-cols-[minmax(250px,290px)] grid-flow-col justify-start gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
-            {now.map((item) => card(item))}
-          </div>
+          <div className={rowStyle}>{now.map((item) => card(item))}</div>
         </>
       ) : null}
 
@@ -95,10 +78,10 @@ export function WhatsOnSection({ locale, category = "", query = "", day = "", on
           <h3 className="mb-3 mt-7 text-base font-black">{t.later}</h3>
           <div className="grid gap-3 md:grid-cols-2">
             {later.map((item) => (
-              <button key={item.id} type="button" onClick={() => setOpen(item)} className="flex items-stretch overflow-hidden rounded-2xl border border-slate-200 bg-white text-start transition hover:border-blue-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-800 dark:bg-slate-900">
+              <button key={item.id} type="button" onClick={() => onOpen(item)} className="flex items-stretch overflow-hidden rounded-2xl border border-slate-200 bg-white text-start transition hover:border-blue-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-800 dark:bg-slate-900">
                 <span className="flex w-16 shrink-0 flex-col items-center justify-center bg-slate-100 py-3 dark:bg-slate-800">
-                  <span className="text-xl font-black">{whatsOnDay(item.from, locale, { day: "numeric" })}</span>
-                  <span className="text-xs text-slate-600 dark:text-slate-300">{whatsOnDay(item.from, locale, { month: "short" })}</span>
+                  <span suppressHydrationWarning className="text-xl font-black">{whatsOnDay(item.from, locale, { day: "numeric" })}</span>
+                  <span suppressHydrationWarning className="text-xs text-slate-600 dark:text-slate-300">{whatsOnDay(item.from, locale, { month: "short" })}</span>
                 </span>
                 <span className="min-w-0 flex-1 self-center px-4 py-3">
                   <span className="line-clamp-2 text-sm font-black leading-5">{name(item)}</span>
@@ -116,31 +99,38 @@ export function WhatsOnSection({ locale, category = "", query = "", day = "", on
         <span className="flex-1"><span className="block text-sm font-black">{t.organizer}</span><span className="block text-xs text-slate-600 dark:text-slate-300">{t.list}</span></span>
         <ChevronRight className="h-5 w-5 text-slate-500 rtl:rotate-180" />
       </Link>
-
-      <Dialog open={!!open} onOpenChange={(next) => { if (!next) setOpen(null); }}>
-        <DialogContent dir={ar ? "rtl" : "ltr"} className="z-[100] [&>button:last-child]:rounded-full [&>button:last-child]:bg-white [&>button:last-child]:p-1.5 [&>button:last-child]:text-slate-900 [&>button:last-child]:opacity-100 max-h-[92svh] gap-0 overflow-y-auto border-slate-200 bg-white p-0 text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-white sm:max-w-lg">
-          {open ? (
-            <>
-              <div className="relative aspect-video bg-slate-900">
-                <img src={open.imageUrl} alt="" className="h-full w-full object-cover" />
-              </div>
-              {!open.officialImage || open.imageCredit ? <p className="px-6 pt-3 text-xs text-slate-600 dark:text-slate-400">{[open.officialImage ? "" : t.illustration, open.imageCredit].filter(Boolean).join(" · ")}</p> : null}
-              <div className="space-y-4 p-6 pt-4">
-                <p className="text-xs font-black text-cyan-700 dark:text-cyan-300">{label(open)}{open.free ? ` · ${t.free}` : ""}</p>
-                <DialogTitle className="text-start text-2xl font-black leading-tight">{name(open)}</DialogTitle>
-                <Row icon={CalendarDays}>{whatsOnDates(open, locale)}</Row>
-                <Row icon={Clock}>{(ar && open.hoursAr) || open.hours || t.noTime}</Row>
-                <Row icon={MapPin}>{place(open)}</Row>
-                <DialogDescription className="rounded-xl bg-slate-100 p-4 text-start text-xs leading-5 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
-                  {t.note}
-                </DialogDescription>
-                <a href={open.url} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-blue-600 px-6 text-sm font-black text-white transition hover:bg-blue-700">{t.open}<ExternalLink className="h-4 w-4" /></a>
-              </div>
-            </>
-          ) : null}
-        </DialogContent>
-      </Dialog>
     </section>
+  );
+}
+
+/** Everything about one event by another organizer, with a link to its own page. */
+export function WhatsOnDetails({ locale, item, onClose }: { locale: LocaleCode; item: WhatsOnItem | null; onClose: () => void }) {
+  const t = copy[locale];
+  const ar = locale === "ar";
+  return (
+    <Dialog open={!!item} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent dir={ar ? "rtl" : "ltr"} className="z-[100] [&>button:last-child]:rounded-full [&>button:last-child]:bg-white [&>button:last-child]:p-1.5 [&>button:last-child]:text-slate-900 [&>button:last-child]:opacity-100 max-h-[92svh] gap-0 overflow-y-auto border-slate-200 bg-white p-0 text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-white sm:max-w-lg">
+        {item ? (
+          <>
+            <div className="relative aspect-video bg-slate-900">
+              <img src={item.imageUrl} alt="" className="h-full w-full object-cover" />
+            </div>
+            {!item.officialImage || item.imageCredit ? <p className="px-6 pt-3 text-xs text-slate-600 dark:text-slate-400">{[item.officialImage ? "" : t.illustration, item.imageCredit].filter(Boolean).join(" · ")}</p> : null}
+            <div className="space-y-4 p-6 pt-4">
+              <p className="text-xs font-black text-cyan-700 dark:text-cyan-300">{whatsOnCategoryLabel(item, locale)}{item.free ? ` · ${t.free}` : ""}</p>
+              <DialogTitle className="text-start text-2xl font-black leading-tight">{(ar && item.titleAr) || item.title}</DialogTitle>
+              <Row icon={CalendarDays}>{whatsOnDates(item, locale)}</Row>
+              <Row icon={Clock}>{(ar && item.hoursAr) || item.hours || t.noTime}</Row>
+              <Row icon={MapPin}>{(ar && item.venueAr) || item.venue}</Row>
+              <DialogDescription className="rounded-xl bg-slate-100 p-4 text-start text-xs leading-5 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                {t.note}
+              </DialogDescription>
+              <a href={item.url} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-blue-600 px-6 text-sm font-black text-white transition hover:bg-blue-700">{t.open}<ExternalLink className="h-4 w-4" /></a>
+            </div>
+          </>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 

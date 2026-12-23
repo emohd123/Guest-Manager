@@ -1,9 +1,10 @@
-import { getAppUrl } from "@/lib/app-urls";
 import { MarketplaceClient } from "@/components/marketplace/marketplace-client";
-import { eventCategories } from "@/lib/marketplace";
+import { eventCategories, normalizeLocale } from "@/lib/marketplace";
+import { searchHref } from "@/lib/discovery-filters";
+import { discoverEvents, whatsOnGuide } from "@/server/public-events";
 import type { MarketplaceDiscoveryResponse, MarketplaceEvent } from "@/types/marketplace";
 import { headers } from "next/headers";
-import { normalizeLocale } from "@/lib/marketplace";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -110,26 +111,19 @@ function localPreviewData(): MarketplaceDiscoveryResponse {
 }
 
 async function getMarketplaceData(locale: string): Promise<MarketplaceDiscoveryResponse> {
+  const data = await discoverEvents(locale, 24);
+  if (data.events.length) return data;
   const requestHeaders = await headers();
   const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
-  const protocol = requestHeaders.get("x-forwarded-proto") ?? "http";
-  const origin = host ? `${protocol}://${host}` : getAppUrl();
   const isLocalPreview = host?.startsWith("localhost") || host?.startsWith("127.0.0.1");
-  const response = await fetch(`${origin}/api/events/discover?limit=24&locale=${locale}`, {
-    next: { revalidate: 30, tags: ["public-events"] },
-  });
-
-  if (!response.ok) {
-    return isLocalPreview ? localPreviewData() : { events: [], categories: [], total: 0 };
-  }
-
-  const data = (await response.json()) as MarketplaceDiscoveryResponse;
-  return isLocalPreview && data.events.length === 0 ? localPreviewData() : data;
+  return isLocalPreview ? localPreviewData() : data;
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = await searchParams;
   const locale = normalizeLocale(params.locale);
-  const data = await getMarketplaceData(locale);
-  return <MarketplaceClient initialData={data} initialLocale={locale} initialQuery={params.q ?? ""} mode="home" />;
+  // Searching moved to its own page. Old links to a search on the home page still work.
+  if (params.q?.trim()) redirect(searchHref(locale, {}, params.q));
+  const [data, guide] = await Promise.all([getMarketplaceData(locale), whatsOnGuide()]);
+  return <MarketplaceClient data={data} guide={guide} locale={locale} />;
 }

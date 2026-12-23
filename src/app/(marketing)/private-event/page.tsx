@@ -4,8 +4,8 @@ import { usePublicCopy } from "@/lib/use-public-copy";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, ClipboardList, LockKeyhole, MapPin, Plus, ShieldCheck } from "lucide-react";
-import { GuestListCard, type PublicGuestList } from "@/components/guest-lists/shared";
+import { CalendarDays, ClipboardList, MapPin, Plus } from "lucide-react";
+import { GuestListCard, SectionTitle, type PublicGuestList } from "@/components/guest-lists/shared";
 
 type PrivateConference = { id: string; title: string; description: string; coverImageUrl: string | null; startsAt: string; venueName: string; accessConfigured: boolean; hasEnded?: boolean };
 
@@ -19,7 +19,8 @@ export default function PrivateEventPage() {
   const tr = usePublicCopy();
   const [conferences, setConferences] = useState<PrivateConference[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [guestLists, setGuestLists] = useState<PublicGuestList[]>([]);
+  // null until the lists have loaded
+  const [guestLists, setGuestLists] = useState<PublicGuestList[] | null>(null);
   const [canHost, setCanHost] = useState(false);
   const [hasHostedLists, setHasHostedLists] = useState(false);
 
@@ -29,11 +30,11 @@ export default function PrivateEventPage() {
       .then(async (response) => response.ok ? (await response.json()) as { conferences?: PrivateConference[] } : { conferences: [] })
       .then((payload) => setConferences(payload.conferences ?? []))
       .catch(() => undefined)
-      .finally(() => setIsLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
     void fetch("/api/guest-lists", { signal: controller.signal })
       .then(async (response) => response.ok ? (await response.json()) as { guestLists?: PublicGuestList[] } : { guestLists: [] })
       .then((payload) => setGuestLists(payload.guestLists ?? []))
-      .catch(() => undefined);
+      .catch(() => { if (!controller.signal.aborted) setGuestLists([]); });
     void fetch("/api/guest-lists/mine", { signal: controller.signal })
       .then(async (response) => response.ok ? (await response.json()) as { canHost?: boolean; guestLists?: unknown[] } : null)
       .then((payload) => { setCanHost(Boolean(payload?.canHost)); setHasHostedLists((payload?.guestLists?.length ?? 0) > 0); })
@@ -41,55 +42,70 @@ export default function PrivateEventPage() {
     return () => controller.abort();
   }, []);
 
-  return (
-    <main className="min-h-screen bg-slate-50 px-4 py-16 text-slate-900 dark:bg-[#080b12] dark:text-white sm:px-6 sm:py-20">
-      <section className="mx-auto max-w-6xl overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl shadow-slate-200/70 dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/25">
-        <div className="relative overflow-hidden bg-[radial-gradient(circle_at_20%_0%,rgba(34,211,238,0.25),transparent_37%),linear-gradient(135deg,#13263b,#090c14_66%,#151222)] px-6 py-10 text-white sm:px-10 sm:py-14">
-          <div className="absolute -right-20 -top-16 h-64 w-64 rounded-full bg-cyan-300/15 blur-3xl" />
-          <div className="relative max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-cyan-200/30 bg-cyan-300/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.18em] text-cyan-100"><ShieldCheck className="h-4 w-4" />  {tr("Private conferences")}</span>
-            <h1 className="mt-5 text-3xl font-black tracking-tight sm:text-5xl">{tr("Your private event space")}</h1>
-            <p className="mt-4 max-w-xl text-base leading-7 text-slate-200 sm:text-lg">{tr("Choose your conference first. Its access page will securely ask for the attendee name and code supplied by that organiser.")}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4 dark:border-white/10 sm:px-10">
-          <p className="text-sm text-slate-600 dark:text-slate-300"><span className="font-bold text-slate-900 dark:text-white">{tr("Private access")}</span>  {tr("is kept separate for every conference.")}</p>
-          <span className="rounded-full bg-cyan-50 px-3 py-1.5 text-sm font-bold text-cyan-800 dark:bg-cyan-300/10 dark:text-cyan-100">{conferences.length}  {tr("available")}</span>
-        </div>
-      </section>
+  const lists = guestLists ?? [];
+  const isHost = canHost || hasHostedLists;
+  const loading = isLoading || guestLists === null;
+  const cards = "mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3";
+  const pill = "inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-5 text-sm font-black transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 sm:flex-none";
 
-      {guestLists.length > 0 || canHost || hasHostedLists ? (
-        <section className="mx-auto mt-10 max-w-6xl">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div><p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-700 dark:text-cyan-300">{tr("Guest lists")}</p><h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">{tr("Join a guest list")}</h2></div>
-            {canHost || hasHostedLists ? (
-              <div className="flex flex-wrap gap-2">
-                <Link href={tr.href("/private-event/guest-lists")} className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold dark:border-white/10 dark:bg-white/[0.04]"><ClipboardList className="h-4 w-4" />{tr("My guest lists")}</Link>
-                {canHost ? <Link href={tr.href("/private-event/guest-lists/new")} className="inline-flex h-11 items-center gap-2 rounded-xl bg-cyan-300 px-4 text-sm font-black text-slate-950 hover:bg-cyan-200"><Plus className="h-4 w-4" />{tr("Create guest list")}</Link> : null}
+  return (
+    <main className="min-h-screen bg-white px-4 pb-28 pt-[4.5rem] text-slate-900 dark:bg-[#080b12] dark:text-white sm:px-6 sm:pt-24">
+      <div className="mx-auto max-w-6xl space-y-8 sm:space-y-12">
+        <section className="relative overflow-hidden rounded-[30px] bg-[linear-gradient(135deg,#0E7490,#0B1A1F_50%,#05070B)] px-6 py-8 text-white sm:px-12 sm:py-14">
+          <div aria-hidden className="absolute -end-10 -top-16 h-52 w-52 rounded-full bg-cyan-400/15 sm:h-80 sm:w-80" />
+          <div className="relative">
+            <p className="text-xs font-black uppercase tracking-[0.22em] text-cyan-300">{tr("Private events")}</p>
+            <h1 className="mt-2.5 text-3xl font-black tracking-tight sm:text-5xl">{tr("Exclusive access")}</h1>
+            <p className="mt-2.5 text-[15px] leading-6 text-slate-200/85 sm:text-lg">{tr("Guest lists and invite-only events.")}</p>
+          </div>
+        </section>
+
+        {lists.length > 0 || isHost ? (
+          <section>
+            <SectionTitle title={tr("Guest lists")} count={lists.length ? `${lists.length.toLocaleString(tr.locale === "ar" ? "ar-BH" : "en-BH")} ${tr("open")}` : ""} />
+            {isHost ? (
+              <div className="mt-5 flex gap-2">
+                <Link href={tr.href("/private-event/guest-lists")} className={`${pill} border border-cyan-600/30 text-cyan-700 hover:bg-cyan-50 dark:border-cyan-300/30 dark:text-cyan-300 dark:hover:bg-cyan-300/10`}><ClipboardList className="h-4 w-4" />{tr("My lists")}</Link>
+                {canHost ? <Link href={tr.href("/private-event/guest-lists/new")} className={`${pill} bg-gradient-to-br from-cyan-600 to-cyan-700 text-white hover:from-cyan-700`}><Plus className="h-4 w-4" />{tr("New list")}</Link> : null}
               </div>
             ) : null}
-          </div>
-          {guestLists.length > 0 ? (
-            <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {guestLists.map((list) => <GuestListCard key={list.code} list={list} tr={tr} href={tr.href(`/guest-list/${list.code}`)} />)}
-            </div>
-          ) : <div className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-500 dark:border-white/15 dark:bg-white/[0.03] dark:text-slate-400">{tr("No guest lists are open right now.")}</div>}
-        </section>
-      ) : null}
+            {lists.length > 0
+              ? <div className={cards}>{lists.map((list) => <GuestListCard key={list.code} list={list} tr={tr} href={tr.href(`/guest-list/${list.code}`)} />)}</div>
+              : guestLists ? <p className="mt-5 text-sm text-slate-600 dark:text-slate-300">{tr("No guest lists are open right now.")}</p> : null}
+          </section>
+        ) : null}
 
-      <section className="mx-auto mt-10 max-w-6xl">
-        <div className="flex items-end justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-700 dark:text-cyan-300">{tr("Choose a conference")}</p><h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">{tr("Available private events")}</h2></div></div>
-        {isLoading ? <div className="mt-6 grid gap-5 md:grid-cols-2"><div className="h-80 animate-pulse rounded-3xl bg-slate-200 dark:bg-white/10" /><div className="h-80 animate-pulse rounded-3xl bg-slate-200 dark:bg-white/10" /></div> : conferences.length > 0 ? (
-          <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {conferences.map((conference) => (
-              <article key={conference.id} className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-200/60 transition hover:-translate-y-1 hover:shadow-xl dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/20">
-                <div className="relative h-44 bg-slate-900 bg-cover bg-center" style={conference.coverImageUrl ? { backgroundImage: `linear-gradient(180deg, rgba(8,8,8,0.02), rgba(8,8,8,0.65)), url(${conference.coverImageUrl})` } : undefined}><div className="absolute inset-x-0 bottom-0 p-4"><span className="inline-flex items-center gap-2 rounded-full bg-black/45 px-3 py-1.5 text-xs font-bold text-white backdrop-blur"><LockKeyhole className="h-3.5 w-3.5 text-cyan-200" />  {tr("Private event")}</span></div></div>
-                <div className="p-5"><p className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-200"><CalendarDays className="h-4 w-4" /> {formatConferenceDate(conference.startsAt, tr.locale)}</p><h3 className="mt-3 text-xl font-black leading-tight">{conference.title}</h3><p className="mt-2 line-clamp-2 min-h-12 text-sm leading-6 text-slate-600 dark:text-slate-300">{conference.description}</p><p className="mt-4 flex min-h-5 items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><MapPin className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" /> <span className="truncate">{conference.venueName}</span></p>{conference.accessConfigured && !conference.hasEnded ? <Link href={tr.href(`/private-event/access/${conference.id}`)} className="mt-6 flex h-11 items-center justify-center gap-2 rounded-xl bg-cyan-300 px-4 text-sm font-black text-slate-950 transition hover:bg-cyan-200">{tr("Open access page")} <ArrowRight className="h-4 w-4" /></Link> : <p className="mt-6 flex h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-500 dark:border-white/10 dark:text-slate-400">{conference.hasEnded ? tr("Conference ended") : tr("Access code pending")}</p>}</div>
-              </article>
-            ))}
-          </div>
-        ) : <div className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center text-sm text-slate-500 dark:border-white/15 dark:bg-white/[0.03] dark:text-slate-400">{tr("No private conferences are available right now.")}</div>}
-      </section>
+        {conferences.length > 0 ? (
+          <section>
+            <SectionTitle title={tr("Conferences")} />
+            <div className={cards}>
+              {conferences.map((conference) => (
+                <article key={conference.id} className="flex flex-col overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_8px_18px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-[#11131a] dark:shadow-none">
+                  {conference.coverImageUrl ? <img src={conference.coverImageUrl} alt="" loading="lazy" className="h-48 w-full object-cover" /> : null}
+                  <div className="flex flex-1 flex-col gap-2.5 p-5">
+                    <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-700 dark:text-cyan-300">{formatConferenceDate(conference.startsAt, tr.locale)}</p>
+                    <h3 className="text-[22px] font-black leading-7 tracking-tight">{conference.title}</h3>
+                    {conference.description ? <p className="line-clamp-2 text-sm leading-6 text-slate-600 dark:text-slate-300">{conference.description}</p> : null}
+                    {conference.venueName ? <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><MapPin className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" /><span className="truncate">{conference.venueName}</span></p> : null}
+                    <div className="mt-auto pt-3">
+                      {conference.accessConfigured && !conference.hasEnded
+                        ? <Link href={tr.href(`/private-event/access/${conference.id}`)} className={`${pill} w-full bg-gradient-to-br from-cyan-600 to-cyan-700 text-white hover:from-cyan-700`}>{tr("Enter with your code")}</Link>
+                        : <p className="flex h-11 items-center justify-center rounded-full border border-slate-200 px-4 text-sm font-bold text-slate-600 dark:border-white/10 dark:text-slate-400">{conference.hasEnded ? tr("Ended") : tr("Opening soon")}</p>}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {loading && !lists.length && !conferences.length ? (
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3"><div className="h-96 animate-pulse rounded-[28px] bg-slate-100 dark:bg-white/10" /><div className="hidden h-96 animate-pulse rounded-[28px] bg-slate-100 dark:bg-white/10 md:block" /></div>
+        ) : null}
+        {!loading && !lists.length && !conferences.length && !isHost ? (
+          <div className="flex flex-col items-center gap-3 py-8 text-center text-slate-600 dark:text-slate-300"><CalendarDays className="h-7 w-7 text-cyan-700 dark:text-cyan-300" /><p className="text-[15px]">{tr("Nothing open right now. New private events will show up here.")}</p></div>
+        ) : null}
+      </div>
     </main>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, Clock3, Gift, Instagram, KeyRound, MapPin, Navigation, Play, UserRound, Users } from "lucide-react";
+import { ArrowRight, Gift, Instagram, KeyRound, Lock, MapPin, Navigation, Play, Star, UserRound } from "lucide-react";
 
 export type PublicGuestList = {
   /** "code" = guests need the host's access code */
@@ -131,41 +131,62 @@ export function ByLine({ name, tr, className = "" }: { name: string; tr: Transla
   return <p className={`flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 ${className}`}><UserRound className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300" /><span className="truncate">{tr("By")} <span className="font-black text-slate-800 dark:text-slate-100">{name}</span></span></p>;
 }
 
-export function VideoBadge({ tr }: { tr: Translate }) {
-  return <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-xs font-black text-white backdrop-blur"><Play className="h-3 w-3 fill-current" />{tr("Video")}</span>;
-}
-
 /** The host's video, played inline with the picture as its cover. */
 export function GuestListVideo({ src, poster, className = "" }: { src: string; poster?: string | null; className?: string }) {
   return <video src={src} poster={poster ?? undefined} controls playsInline preload="metadata" className={`block max-h-[75vh] w-full rounded-2xl bg-black ${className}`} />;
 }
 
-export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestList; href: string; tr: Translate; footer?: React.ReactNode }) {
+/** Section heading on the private events page: title, a thin accent line and an optional count. */
+export function SectionTitle({ title, count }: { title: string; count?: string }) {
   return (
-    <article className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-200/60 transition hover:-translate-y-1 hover:shadow-xl dark:border-white/10 dark:bg-[#11131a] dark:shadow-black/20">
-      <Link href={href} className="block">
-        {(() => {
-          const overlay = (
-            <>
-              <div className="absolute start-4 top-4 flex gap-2"><StateBadge state={list.state} tr={tr} />{list.audience === "female" ? <LadiesBadge tr={tr} /> : null}{list.accessMode === "code" ? <CodeBadge tr={tr} /> : null}{list.videoUrl ? <VideoBadge tr={tr} /> : null}</div>
-              {list.benefit ? <div className="absolute inset-x-0 bottom-0 p-4"><span className="inline-flex max-w-full items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-bold text-white backdrop-blur"><Gift className="h-3.5 w-3.5 shrink-0 text-cyan-200" /><span className="truncate">{list.benefit}</span></span></div> : null}
-            </>
-          );
-          return list.imageUrl ? <FullPicture src={list.imageUrl} className="h-56">{overlay}</FullPicture> : <div className="relative h-44 bg-gradient-to-br from-[#13263b] to-[#151222]">{overlay}</div>;
-        })()}
-        <div className="p-5">
-          {list.startsAt ? <p className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-200"><CalendarDays className="h-4 w-4" /> {formatWhen(list.startsAt, tr.locale)}</p> : null}
-          <h3 className="mt-2 text-xl font-black leading-tight">{list.title}</h3>
-          {list.venue ? <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><MapPin className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" /><span className="truncate">{list.venue}</span></p> : null}
-          <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-slate-500 dark:text-slate-400">
-            <span className="flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5" />{tr("Closes")} {formatWhen(list.closesAt, tr.locale)}</span>
-            {list.state === "open" && !list.locked && spotsText(list, tr) ? <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{spotsText(list, tr)}</span> : null}
-          </div>
-          {list.byName ? <ByLine name={list.byName} tr={tr} className="mt-2" /> : null}
+    <div>
+      <div className="flex items-end justify-between gap-3">
+        <h2 className="text-2xl font-black tracking-tight sm:text-3xl">{title}</h2>
+        {count ? <p className="pb-1 text-sm font-black text-cyan-700 dark:text-cyan-300">{count}</p> : null}
+      </div>
+      <div aria-hidden className="mt-2 h-0.5 w-16 rounded-full bg-gradient-to-r from-cyan-600 to-transparent rtl:bg-gradient-to-l" />
+    </div>
+  );
+}
+
+/** Small see-through label on the picture. */
+function GlassChip({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <span className={`inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#080a10]/60 px-2.5 py-1 text-[11px] font-extrabold text-white backdrop-blur ${className}`}>{children}</span>;
+}
+
+/** Guest list card: the full poster, then the name, date and the few details guests need. */
+export function GuestListCard({ list, href, tr, footer }: { list: PublicGuestList; href: string; tr: Translate; footer?: string }) {
+  const state = { open: { label: <span className="capitalize">{tr("open")}</span>, dot: "bg-emerald-400" }, full: { label: tr("Full"), dot: "bg-amber-400" }, closed: { label: tr("Closed"), dot: "bg-slate-400" } }[list.state];
+  const note = footer || (list.state === "open" && !list.locked ? spotsText(list, tr) : "");
+  const icon = "h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300";
+  return (
+    <Link href={href} className="group flex flex-col overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_8px_18px_rgba(0,0,0,0.08)] transition hover:-translate-y-1 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 dark:border-white/10 dark:bg-[#11131a] dark:shadow-none">
+      <div className="relative h-60 shrink-0">
+        {list.imageUrl
+          ? <FullPicture src={list.imageUrl} className="h-full" />
+          : <div className="flex h-full items-center justify-center bg-[linear-gradient(135deg,#0E7490,#0B1A1F_50%,#05070B)]"><Star className="h-9 w-9 text-white/35" /></div>}
+        <div className="absolute inset-x-3.5 top-3.5 flex flex-wrap gap-1.5">
+          <GlassChip><span className={`h-1.5 w-1.5 rounded-full ${state.dot}`} />{state.label}</GlassChip>
+          {list.audience === "female" ? <GlassChip className="!text-pink-200">{tr("Ladies only")}</GlassChip> : null}
+          {list.accessMode === "code" ? <GlassChip><Lock className="h-3 w-3" />{tr("Code")}</GlassChip> : null}
+          {list.videoUrl ? <GlassChip><Play className="h-3 w-3" />{tr("Video")}</GlassChip> : null}
         </div>
-      </Link>
-      {footer ? <div className="border-t border-slate-200 px-5 py-3 dark:border-white/10">{footer}</div> : null}
-    </article>
+      </div>
+      <div className="flex flex-1 flex-col gap-2.5 px-5 pb-5 pt-4">
+        {list.startsAt ? <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-700 dark:text-cyan-300">{formatWhen(list.startsAt, tr.locale)}</p> : null}
+        <h3 className="line-clamp-2 text-[22px] font-black leading-7 tracking-tight">{list.title}</h3>
+        {list.venue ? <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><MapPin className={icon} /><span className="truncate">{list.venue}</span></p> : null}
+        {list.byName ? <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><UserRound className={icon} /><span className="truncate">{tr("By")} <span className="font-extrabold text-slate-900 dark:text-white">{list.byName}</span></span></p> : null}
+        {list.benefit ? <p className="flex max-w-full items-center gap-2 self-start rounded-[14px] bg-cyan-600/10 px-3 py-2 text-[13px] font-extrabold dark:bg-cyan-300/10"><Gift className={icon} /><span className="truncate">{list.benefit}</span></p> : null}
+        <div className="mt-auto flex items-center gap-3 border-t border-slate-200 pt-3.5 dark:border-white/10">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-slate-600 dark:text-slate-400">{tr("Closes")} {formatWhen(list.closesAt, tr.locale)}</p>
+            {note ? <p className={`mt-0.5 text-[13px] font-extrabold ${footer ? "text-cyan-700 dark:text-cyan-300" : ""}`}>{note}</p> : null}
+          </div>
+          <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-600 to-cyan-700 text-white transition group-hover:scale-105"><ArrowRight className="h-[18px] w-[18px] rtl:rotate-180" /></span>
+        </div>
+      </div>
+    </Link>
   );
 }
 

@@ -36,6 +36,9 @@ export type WhatsOnItem = {
   repeatsAr?: string;
 };
 
+/** What the public pages show: the current events and the guide's own categories that have any. */
+export type WhatsOnGuide = { items: WhatsOnItem[]; seasons: SeasonalCategory[] };
+
 export type WhatsOnSettings = { enabled: boolean; items: WhatsOnItem[] };
 
 /** Categories only this guide has. Each one gets its own row, and shows only while it has events. */
@@ -81,16 +84,6 @@ export function isOnDay(item: Pick<WhatsOnItem, "from" | "to" | "hours" | "repea
   const last = WEEKDAYS.indexOf(found?.[3] ?? "");
   if (last < 0) return weekday === first;
   return found?.[2] === "to" ? (weekday - first + 7) % 7 <= (last - first + 7) % 7 : weekday === first || weekday === last;
-}
-
-export type WhatsOnFilter = { category?: string; query?: string; /** "today", "tomorrow" or YYYY-MM-DD. */ day?: string };
-
-export function matchesWhatsOn(item: WhatsOnItem, { category, query, day }: WhatsOnFilter) {
-  if (category && !isInCategory(item, category)) return false;
-  if (day && !isOnDay(item, day === "today" ? bahrainToday() : day === "tomorrow" ? addDays(bahrainToday(), 1) : day)) return false;
-  if (!query?.trim()) return true;
-  const labels = whatsOnCategories.filter((entry) => isInCategory(item, entry.slug)).flatMap((entry) => [entry.label, entry.labelAr]);
-  return matchesSearch([item.title, item.titleAr, item.venue, item.venueAr, item.repeats, item.repeatsAr, item.imageCredit, ...labels], query);
 }
 
 /** The guide's own categories that have events right now. */
@@ -196,6 +189,12 @@ export function addDays(day: string, days: number) {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+}
+
+/** The name of an event's main category. */
+export function whatsOnCategoryLabel(item: Pick<WhatsOnItem, "category">, locale: string) {
+  const found = whatsOnCategories.find((entry) => entry.slug === item.category);
+  return locale === "ar" ? found?.labelAr : found?.label;
 }
 
 /** Events that have not ended: those already running, then the soonest. Ties keep their order in the list. */

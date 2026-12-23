@@ -1,0 +1,168 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { CalendarDays, ChevronLeft, ChevronRight, Heart, MapPin } from "lucide-react";
+import { useFavorites } from "@/components/marketplace/use-favorites";
+import { formatEventPrice, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
+import { parseDbTimestamp } from "@/lib/timezones";
+import { cn } from "@/lib/utils";
+import { bahrainToday, whatsOnCategoryLabel, whatsOnDates, type WhatsOnGuide, type WhatsOnItem } from "@/lib/whats-on";
+import type { MarketplaceEvent } from "@/types/marketplace";
+
+const LIMIT = 6;
+const SECONDS_EACH = 9;
+/** How far a picture may be stretched, in real screen pixels, before it looks soft. The app uses the same number. */
+const MAX_STRETCH = 1.35;
+
+/** A big card on the home page: an event sold on iTicket, or one from the What's on guide. */
+export type FeaturedEvent = { id: string; imageUrl: string } & ({ kind: "event"; event: MarketplaceEvent } | { kind: "guide"; item: WhatsOnItem });
+
+/** Events sold on iTicket come first. Free places go to the guide, one from each category in turn. */
+export function featuredEvents(events: MarketplaceEvent[], guide: WhatsOnGuide): FeaturedEvent[] {
+  const picks: FeaturedEvent[] = [];
+  for (const event of events) if (event.coverImageUrl && picks.length < LIMIT) picks.push({ kind: "event", id: event.id, imageUrl: event.coverImageUrl, event });
+  const today = bahrainToday();
+  const groups = new Map<string, WhatsOnItem[]>();
+  for (const item of guide.items) {
+    if (item.to < today || item.repeats || !item.officialImage || !item.imageUrl) continue;
+    groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
+  }
+  // In each category, events still to start go before the ones already running for weeks.
+  const queues = [...groups.values()].map((items) => [...items].sort((a, b) => Number(a.from < today) - Number(b.from < today) || a.from.localeCompare(b.from)));
+  for (let round = 0; picks.length < LIMIT && queues.some((queue) => queue[round]); round += 1) {
+    for (const queue of queues) {
+      const item = queue[round];
+      if (item && picks.length < LIMIT) picks.push({ kind: "guide", id: item.id, imageUrl: item.imageUrl, item });
+    }
+  }
+  return picks;
+}
+
+/** The big pictures at the very top of the home page, behind the site's bar. Swipe sideways, or wait for the next one. */
+export function FeaturedEvents({ items, locale, onGuide }: { items: FeaturedEvent[]; locale: LocaleCode; onGuide: (item: WhatsOnItem) => void }) {
+  const ar = locale === "ar";
+  const rail = useRef<HTMLDivElement>(null);
+  const held = useRef(false);
+  const [index, setIndex] = useState(0);
+  const { saved, toggle } = useFavorites();
+
+  const show = useCallback((position: number) => {
+    const element = rail.current;
+    if (!element) return;
+    const next = (position + items.length) % items.length;
+    // In Arabic the row runs to the left, where scroll positions are negative.
+    element.scrollTo({ left: next * element.clientWidth * (ar ? -1 : 1), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [ar, items.length]);
+
+  useEffect(() => {
+    if (items.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(() => { if (!held.current && !document.hidden) show(index + 1); }, SECONDS_EACH * 1000);
+    return () => window.clearInterval(timer);
+  }, [index, items.length, show]);
+
+  const hold = () => { held.current = true; };
+  const release = () => { held.current = false; };
+  const arrow = "absolute top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-slate-900/45 text-white backdrop-blur transition hover:bg-slate-900/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex";
+
+  return (
+    <section
+      data-featured-hero
+      aria-roledescription="carousel"
+      aria-label={ar ? "فعاليات مميزة" : "Featured events"}
+      className="relative h-[max(520px,calc(100svh-225px))] w-full bg-[#0B1120] lg:h-[clamp(520px,calc(100svh-235px),900px)]"
+      onTouchStart={hold} onTouchEnd={release} onTouchCancel={release}
+      onMouseEnter={hold} onMouseLeave={release}
+      onFocus={hold} onBlur={release}
+    >
+      <div
+        ref={rail}
+        className="scrollbar-hide flex h-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain"
+        onScroll={(event) => setIndex(Math.min(items.length - 1, Math.round(Math.abs(event.currentTarget.scrollLeft) / Math.max(1, event.currentTarget.clientWidth))))}
+      >
+        {items.map((item, position) => (
+          <Slide key={item.id} featured={item} locale={locale} first={position === 0} saved={saved.includes(item.id)} onSave={() => toggle(item.id)} onGuide={onGuide} />
+        ))}
+      </div>
+      {items.length > 1 ? (
+        <>
+          <button type="button" aria-label={ar ? "السابق" : "Previous event"} onClick={() => show(index - 1)} className={cn(arrow, "start-4")}><ChevronLeft className="h-5 w-5 rtl:rotate-180" /></button>
+          <button type="button" aria-label={ar ? "التالي" : "Next event"} onClick={() => show(index + 1)} className={cn(arrow, "end-4")}><ChevronRight className="h-5 w-5 rtl:rotate-180" /></button>
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[18px] z-20 flex justify-center gap-1.5">
+            {items.map((item, position) => <span key={item.id} className={cn("h-1.5 rounded-full transition-all duration-300", position === index ? "w-[22px] bg-white" : "w-1.5 bg-white/40")} />)}
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function Slide({ featured, locale, first, saved, onSave, onGuide }: { featured: FeaturedEvent; locale: LocaleCode; first: boolean; saved: boolean; onSave: () => void; onGuide: (item: WhatsOnItem) => void }) {
+  const ar = locale === "ar";
+  const own = featured.kind === "event" ? featured.event : null;
+  const item = featured.kind === "guide" ? featured.item : null;
+  const card = useRef<HTMLElement>(null);
+  const poster = useRef<HTMLImageElement>(null);
+  const [fills, setFills] = useState(false);
+  const [sharpWidth, setSharpWidth] = useState<number>();
+  // An upright picture fills a phone, but only when it is big enough to stay sharp there.
+  // Every other picture shows whole, and on a computer never larger than its real size.
+  const measure = useCallback(() => {
+    const image = poster.current;
+    if (!image?.naturalWidth || !card.current) return;
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const stretch = Math.max(card.current.clientWidth / width, card.current.clientHeight / height) * window.devicePixelRatio;
+    setFills(width / height < 0.9 && stretch <= MAX_STRETCH);
+    setSharpWidth(Math.round(width * Math.min(1, MAX_STRETCH / window.devicePixelRatio)));
+  }, []);
+  useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [measure]);
+
+  const title = own ? (ar && own.titleAr) || own.title : item ? (ar && item.titleAr) || item.title : "";
+  const date = own
+    ? parseDbTimestamp(own.startsAt).toLocaleString(ar ? "ar-BH" : "en-GB", { timeZone: own.timezone || "Asia/Bahrain", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })
+    : item ? whatsOnDates(item, locale) : "";
+  const venue = own ? own.venueName || own.locationText || (ar ? "البحرين" : "Bahrain") : item ? (ar && item.venueAr) || item.venue : "";
+  const category = own ? whatsOnCategoryLabel({ category: own.categorySlug ?? "" }, locale) || own.category : item ? whatsOnCategoryLabel(item, locale) : "";
+
+  const button = "flex min-h-[50px] flex-1 items-center justify-center rounded-full bg-white px-6 text-[15px] font-black text-slate-900 transition after:absolute after:inset-0 hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:max-w-xs";
+  const loading = first ? "eager" as const : "lazy" as const;
+
+  return (
+    <article ref={card} aria-roledescription="slide" className="relative isolate h-full w-full shrink-0 snap-start snap-always overflow-hidden text-white">
+      {fills ? <img src={featured.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover lg:hidden" /> : null}
+      <div className={cn("absolute inset-0", fills && "hidden lg:block")}>
+        <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl" />
+        <div className="absolute inset-x-0 bottom-[270px] top-[60px] flex items-center lg:bottom-14 lg:end-20 lg:start-[44%] lg:top-24 lg:z-10 lg:justify-end">
+          <div className="relative max-h-full w-full lg:h-full lg:w-auto lg:max-w-full">
+            {/* Soft mirrored copies above and under the poster carry its colours on. */}
+            <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-x-0 bottom-[calc(100%-6px)] w-full -scale-y-100 blur-md lg:hidden" />
+            <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-x-0 top-[calc(100%-6px)] w-full -scale-y-100 blur-md lg:hidden" />
+            <img ref={poster} onLoad={measure} src={featured.imageUrl} alt="" loading={loading} fetchPriority={first ? "high" : undefined} style={{ "--sharp-width": sharpWidth ? `${sharpWidth}px` : "100%" } as React.CSSProperties} className="relative mx-auto block max-h-full w-full object-contain lg:h-full lg:w-auto lg:max-w-[min(100%,var(--sharp-width))]" />
+          </div>
+        </div>
+      </div>
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,8,20,0.6)_0%,rgba(5,8,20,0)_20%,rgba(5,8,20,0)_48%,rgba(5,8,20,0.8)_74%,rgba(5,8,20,0.94)_100%)]" />
+      <div className="absolute inset-0 hidden bg-gradient-to-r from-[#050814]/85 via-[#050814]/35 to-transparent rtl:bg-gradient-to-l lg:block" />
+      <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-11 sm:px-8 lg:bottom-auto lg:top-1/2 lg:max-w-[44%] lg:-translate-y-1/2 lg:pb-0 lg:pe-8 lg:ps-20">
+        {category ? <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold backdrop-blur-sm lg:text-sm">{category}</span> : null}
+        <h2 className="mt-2 line-clamp-3 text-[31px] font-black leading-[1.16] tracking-tight rtl:leading-[1.45] lg:text-5xl">{title}</h2>
+        <p className="mt-2 flex items-center gap-2 text-sm font-bold text-slate-200 lg:text-base"><CalendarDays className="h-4 w-4 shrink-0 text-cyan-200" /><span suppressHydrationWarning>{date}</span></p>
+        <p className="mt-1.5 flex items-center gap-2 text-sm font-bold text-slate-200 lg:text-base"><MapPin className="h-4 w-4 shrink-0 text-cyan-200" /><span className="line-clamp-1">{venue}</span></p>
+        <div className="mt-4 flex items-center gap-2.5 lg:mt-6">
+          {own
+            ? <Link href={withPublicLocale(own.publicUrl, locale)} className={button}>{ar ? "احجز تذكرتك" : "Get tickets"} · {formatEventPrice(own, locale)}</Link>
+            : item ? <button type="button" onClick={() => onGuide(item)} className={button}>{ar ? "عرض الفعالية" : "See event"}</button> : null}
+          {own ? (
+            <button type="button" aria-pressed={saved} aria-label={ar ? "حفظ الفعالية" : "Save event"} onClick={onSave} className="relative z-10 flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-slate-900/45 transition hover:bg-slate-900/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              <Heart className={cn("h-5 w-5", saved && "fill-pink-400 text-pink-400")} />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
