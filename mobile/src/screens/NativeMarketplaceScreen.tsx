@@ -36,11 +36,11 @@ const copy = {
   ar: { home: "اكتشف", search: "بحث", saved: "المحفوظات", tickets: "تذاكري", conference: "المؤتمرات", account: "حسابي", headline: "تجربتك الرائعة القادمة", subtitle: "اكتشف الفعاليات واصنع الذكريات", placeholder: "ابحث عن الفعاليات أو الأماكن أو الفنانين", empty: "لم يتم العثور على فعاليات", emptySaved: "احفظ فعالية لتجدها هنا لاحقاً", retry: "حاول مرة أخرى", error: "تعذر تحديث الفعاليات. يرجى المحاولة مجدداً", back: "رجوع", details: "تفاصيل الفعالية والتذاكر", about: "عن الفعالية", share: "مشاركة الفعالية", save: "حفظ الفعالية", unsave: "إزالة من المحفوظات", close: "إغلاق الصفحة", language: "English", unavailable: "سيتم الإعلان عن الموعد" },
 };
 
-export function NativeMarketplaceScreen() {
+export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = null }: { initialLocale?: AppLocale; initialScreen?: "account" | null }) {
   const appearance = useAppAppearance();
   const s = appearance.dark ? darkStyles : baseStyles;
   const customer = useCustomer();
-  const [locale, setLocale] = useState<AppLocale>("en");
+  const [locale, setLocale] = useState<AppLocale>(initialLocale);
   const [tab, setTab] = useState<Tab>("home");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -51,7 +51,7 @@ export function NativeMarketplaceScreen() {
   const [cartDrafts, setCartDrafts] = useState<Record<string, Record<string, number>>>({});
   const [webUrl, setWebUrl] = useState<string | null>(null);
   const [webToken, setWebToken] = useState<string | null>(null);
-  const [screen, setScreen] = useState<"account" | "wallet" | "conference" | "staff" | "organizer" | null>(null);
+  const [screen, setScreen] = useState<"account" | "wallet" | "conference" | "staff" | "organizer" | null>(initialScreen);
   // Set when an organiser opens the door scanner from one of their events.
   const [scannerEventId, setScannerEventId] = useState<string | null>(null);
   // Other ways into the scanner (Profile > Staff scanner) use the event code.
