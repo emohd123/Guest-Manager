@@ -1,33 +1,14 @@
 import React, { useRef, useState } from "react";
-import { Image, Modal, Pressable, ScrollView, Switch, View } from "react-native";
+import { Modal, Pressable, ScrollView, Switch, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { Text, TextInput } from "./typography";
+import { CategoryCircles, type CategoryCircle } from "./CategoryCircles";
 import { filterWhatsOn } from "./WhatsOnSection";
 import { useAppAppearance } from "../features/appAppearance";
 import { bahrainDate, discoveryMatches, filterCount, homeCategorySections, noFilters, type SearchFilters } from "../features/discoveryFilters";
 import { filterEvents, type AppLocale } from "../features/nativeMarketplace";
 import { whatsOnDay, type WhatsOnGuide } from "../features/whatsOn";
 import type { DiscoverEvent } from "../types";
-
-// Same Unsplash photos as the website's category circles
-// (CATEGORY_BUBBLE_PHOTO_IDS / CATEGORY_IMAGE_IDS in marketplace-client.tsx).
-const categoryPhotoIds: Record<string, string> = {
-  "": "1459749411175-04bf5292ceea",
-  concerts: "1470229722913-7c0e2dbbafd3",
-  comedy: "1516280440614-37939bbacd81",
-  theatre: "1503095396549-807759245b35",
-  sports: "1574629810360-7efbbe195018",
-  nightlife: "1514525253161-7a46d19cd819",
-  dining: "1517248135467-4c7edcad34c4",
-  family: "1502086223501-7ea6ecd79368",
-  exhibitions: "1531058020387-3be344556be6",
-  attractions: "1513889961551-628c1e5e2ee9",
-};
-
-function categoryPhoto(value: string) {
-  const id = categoryPhotoIds[value] ?? categoryPhotoIds.concerts;
-  return `https://images.unsplash.com/photo-${id}?w=192&h=192&fit=crop&auto=format&q=75`;
-}
 
 const dayChoices = [
   ["today", "Today", "اليوم"], ["tomorrow", "Tomorrow", "غدًا"], ["weekend", "This weekend", "نهاية الأسبوع"], ["week", "Next 7 days", "الأيام السبعة القادمة"],
@@ -43,7 +24,7 @@ export function SearchHeader({ events, guide, locale, query, onQuery, filters, o
   const ar = locale === "ar";
   const [sheet, setSheet] = useState(false);
   const [calendar, setCalendar] = useState(false);
-  const dayRail = useRef<ScrollView>(null), categoryRail = useRef<ScrollView>(null);
+  const dayRail = useRef<ScrollView>(null);
   const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
   const fg = dark ? "#F1F5F9" : "#101B32", muted = dark ? "#A4B4CB" : "#53647A", accent = dark ? "#67E8F9" : "#007F99";
   const line = dark ? "#292929" : "#E2E8F0", surface = dark ? "#161616" : "#EEF2FF", page = dark ? "#111111" : "#FFFFFF";
@@ -56,7 +37,7 @@ export function SearchHeader({ events, guide, locale, query, onQuery, filters, o
     const others = { ...filters, category };
     return filterEvents(events, query).filter((event) => discoveryMatches(event, others)).length + filterWhatsOn(guide, others, query).length;
   };
-  const categories: { key: string; title: string; photo?: string; count: number }[] = [
+  const categories: (CategoryCircle & { count: number })[] = [
     ...guide.seasons.map((season) => ({ key: season.slug, title: ar ? season.labelAr : season.label, photo: season.imageUrl })),
     ...homeCategorySections(events, locale).filter((item) => !guide.seasons.some((season) => season.slug === item.key)),
   ].map((item) => ({ ...item, count: countIn(item.key) })).filter((item) => item.count || item.key === filters.category);
@@ -93,12 +74,7 @@ export function SearchHeader({ events, guide, locale, query, onQuery, filters, o
       {days(true)}
       {chip("free", ar ? "دخول مجاني" : "Free entry", filters.free, () => set({ free: !filters.free }))}
     </ScrollView>
-    {categories.length ? <ScrollView key={`categories-${locale}`} ref={categoryRail} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (ar) categoryRail.current?.scrollToEnd({ animated: false }); }} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ flexDirection: row, gap: 8, paddingHorizontal: 12 }}>
-      {[{ key: "", title: ar ? "الكل" : "All", photo: undefined }, ...categories].map(({ key, title, photo }) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: key === filters.category }} onPress={() => set({ category: key })} style={{ width: 76, alignItems: "center", gap: 6 }}>
-        <View style={{ width: 58, height: 58, borderRadius: 29, padding: 2, borderWidth: 3, borderColor: filters.category === key ? "#2563EB" : "transparent" }}><View style={{ flex: 1, borderRadius: 999, overflow: "hidden", backgroundColor: dark ? "#344352" : "#E2E8F0" }}><Image accessible={false} source={{ uri: photo ?? categoryPhoto(key) }} resizeMode="cover" style={{ width: "100%", height: "100%" }} /></View></View>
-        <Text numberOfLines={3} style={{ color: fg, fontSize: 10, lineHeight: 16, fontWeight: "700", textAlign: "center" }}>{title}</Text>
-      </Pressable>)}
-    </ScrollView> : null}
+    {categories.length ? <CategoryCircles locale={locale} categories={categories} selected={filters.category} onPress={(category) => set({ category })} /> : null}
     <View style={{ flexDirection: row, alignItems: "center", justifyContent: "space-between", minHeight: 36, paddingHorizontal: 16 }}>
       <Text accessibilityLiveRegion="polite" style={{ color: muted, fontSize: 13, lineHeight: 20, fontWeight: "700" }}>{loading && !found ? " " : foundText}</Text>
       {count ? <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onFilters(noFilters)}><Text style={{ color: accent, fontSize: 13, lineHeight: 20, fontWeight: "700" }}>{ar ? "مسح عوامل التصفية" : "Clear filters"}</Text></Pressable> : null}
