@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Heart, MapPin, Search, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { formatMoney } from "@/lib/marketplace";
+import { formatEventPrice } from "@/lib/marketplace";
 import type { MarketplaceEvent } from "@/types/marketplace";
 
 type Props = {
@@ -33,7 +33,7 @@ function eventDate(startsAt: string, locale: "en" | "ar") {
 function eventPrice(event: MarketplaceEvent, locale: "en" | "ar") {
   if (!event.hasTickets || event.availableTicketCount <= 0) return locale === "ar" ? "نفدت التذاكر" : "Sold out";
   if (event.minPrice === null || event.minPrice <= 0) return locale === "ar" ? "مجاني" : "Free";
-  return formatMoney(event.minPrice, event.currency || "BHD", locale);
+  return formatEventPrice(event, locale);
 }
 
 export function MobileSearchPage({ initialEvents, locale, mode = "search", initialQuery = "" }: Props) {

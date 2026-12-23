@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { jsonError } from "../../utils";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
+import { cardPriceRange, readSeatMapPrices } from "@/server/event-card-prices";
 import { getLocalizedText } from "@/lib/marketplace";
 
 type EventRow = {
@@ -203,6 +204,7 @@ export async function GET() {
       { data: venuesData, error: venuesError },
       { data: ticketTypesData, error: ticketsError },
       { data: sessionsData },
+      seatMapPrices,
     ] =
       await Promise.all([
         supabase.from("companies").select("id,name,slug").in("id", companyIds),
@@ -221,6 +223,7 @@ export async function GET() {
           .from("event_sessions")
           .select("id,event_id,title,starts_at,ends_at,location,sort_order")
           .in("event_id", eventIds),
+        readSeatMapPrices(supabase, eventIds),
       ]);
 
     const sessionsByEvent = new Map<string, SessionRow[]>();
@@ -272,8 +275,7 @@ export async function GET() {
         const category = event.category_id ? categoryMap.get(event.category_id) : undefined;
         const venue = event.venue_id ? venueMap.get(event.venue_id) : undefined;
         const tickets = ticketsByEvent.get(event.id) ?? [];
-        const prices = tickets.map((ticket) => publicPage.isPaidEvent === false ? 0 : (ticket.price ?? 0));
-        const minPrice = prices.length > 0 ? Math.min(...prices) : null;
+        const { minPrice, maxPrice } = cardPriceRange(event.settings, tickets, seatMapPrices.get(event.id));
         const currency = tickets.find((ticket) => ticket.currency)?.currency ?? "BHD";
         const availableTicketCount = tickets.filter((ticket) => {
           if (!ticket.quantity_total) return true;
@@ -327,6 +329,7 @@ export async function GET() {
           hasTickets: availableTicketCount > 0,
           availableTicketCount,
           minPrice,
+          maxPrice,
           currency,
           ticketTypes: tickets.map((ticket) => ({
             id: ticket.id,

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Sparkles, Send, X, BadgeCheck } from "lucide-react";
-import { formatMoney, type LocaleCode } from "@/lib/marketplace";
+import { formatEventPrice, type LocaleCode } from "@/lib/marketplace";
 import { StarBorder } from "@/components/visual/reactbits";
 import type { MarketplaceEvent } from "@/types/marketplace";
 
@@ -213,7 +213,7 @@ export function AiConcierge({ locale }: { locale: LocaleCode }) {
                               {ar && event.titleAr ? event.titleAr : event.title}
                             </span>
                             <span className="block text-[11px] font-bold text-blue-600">
-                              {formatMoney(event.minPrice, event.currency, locale)}
+                              {formatEventPrice(event, locale)}
                             </span>
                           </span>
                           <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[10px] font-black text-black">
