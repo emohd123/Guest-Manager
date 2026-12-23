@@ -9,6 +9,8 @@ export type WhatsOnItem = {
   url: string; imageUrl: string; imageCredit: string;
   /** False when the picture only illustrates the event. */
   officialImage: boolean;
+  /** The picture has no writing on it, so it can be cropped to fill the whole screen. */
+  photo?: boolean;
   checked: string;
   /** A second category that also lists the event, such as a Christmas brunch under Brunches. */
   alsoCategory?: string;

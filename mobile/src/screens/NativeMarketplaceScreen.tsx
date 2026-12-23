@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, FlatList, Image, Pressable, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, BackHandler, FlatList, Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
 import { NativePolicyScreen } from "./NativePolicyScreen";
 import { NativeOrganizerScreen } from "./NativeOrganizerScreen";
@@ -7,9 +8,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text, TextInput } from "../ui/typography";
 import { BrandWordmark } from "../ui/BrandWordmark";
-import { NativeDiscoveryHeader } from "../ui/NativeDiscoveryHeader";
+import { FeaturedEvents, featuredEvents } from "../ui/FeaturedEvents";
 import { DiscoveryShelves } from "../ui/DiscoveryShelves";
-import { filterWhatsOn, WhatsOnSection, useWhatsOn } from "../ui/WhatsOnSection";
+import { filterWhatsOn, WhatsOnDetails, WhatsOnSection, useWhatsOn } from "../ui/WhatsOnSection";
 import { CategoryCircles, homeCategories } from "../ui/CategoryCircles";
 import { SearchHeader } from "../ui/SearchHeader";
 import { discoveryMatches, filterCount, noFilters, type SearchFilters } from "../features/discoveryFilters";
@@ -17,6 +18,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetchDiscoverEvents } from "../api/mobileClient";
 import { getApiBaseUrl } from "../config";
 import { appPageUrl, eventPrice, eventTitle, filterEvents, nativeEventDate, type AppLocale } from "../features/nativeMarketplace";
+import type { WhatsOnItem } from "../features/whatsOn";
 import type { DiscoverEvent } from "../types";
 import { PublicWebsiteScreen } from "./PublicWebsiteScreen";
 import { NativeAccountScreen } from "./NativeAccountScreen";
@@ -38,7 +40,10 @@ const copy = {
   ar: { home: "اكتشف", search: "بحث", saved: "المحفوظات", tickets: "تذاكري", conference: "المؤتمرات", account: "حسابي", headline: "تجربتك الرائعة القادمة", subtitle: "اكتشف الفعاليات واصنع الذكريات", placeholder: "ابحث عن الفعاليات أو الأماكن أو الفنانين", empty: "لم يتم العثور على فعاليات", emptySaved: "احفظ فعالية لتجدها هنا لاحقاً", retry: "حاول مرة أخرى", error: "تعذر تحديث الفعاليات. يرجى المحاولة مجدداً", back: "رجوع", details: "تفاصيل الفعالية والتذاكر", about: "عن الفعالية", share: "مشاركة الفعالية", save: "حفظ الفعالية", unsave: "إزالة من المحفوظات", close: "إغلاق الصفحة", language: "English", unavailable: "سيتم الإعلان عن الموعد" },
 };
 
-export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = null }: { initialLocale?: AppLocale; initialScreen?: "account" | null }) {
+/** Where the screen starts: below the clock, or behind it with a picture or a plain bar under the clock. */
+export type TopArea = "below" | "picture" | "bar";
+
+export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = null, onTopArea }: { initialLocale?: AppLocale; initialScreen?: "account" | null; onTopArea: (value: TopArea) => void }) {
   const appearance = useAppAppearance();
   const s = appearance.dark ? darkStyles : baseStyles;
   const customer = useCustomer();
@@ -49,6 +54,11 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
   const [events, setEvents] = useState<DiscoverEvent[]>([]);
   const [saved, setSaved] = useState<string[]>([]);
   const [selected, setSelected] = useState<DiscoverEvent | null>(null);
+  const [guideEvent, setGuideEvent] = useState<WhatsOnItem | null>(null);
+  const insets = useSafeAreaInsets();
+  const windowHeight = useWindowDimensions().height;
+  const [rootHeight, setRootHeight] = useState(windowHeight - insets.bottom);
+  const [scrolled, setScrolled] = useState(false);
   const [cartDrafts, setCartDrafts] = useState<Record<string, Record<string, number>>>({});
   const [webUrl, setWebUrl] = useState<string | null>(null);
   const [webToken, setWebToken] = useState<string | null>(null);
@@ -204,6 +214,15 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
   // Search also covers the events by other organizers, listed under the ones sold on iTicket.
   const guideResults = tab === "search" ? filterWhatsOn(whatsOn, filters, query) : [];
 
+  // The featured cards take the screen above the tab bar, down to the category circles.
+  const featured = featuredEvents(events, whatsOn);
+  const onHome = tab === "home" && !selected && !screen && !webUrl;
+  const immersive = onHome && featured.length > 0;
+  const heroHeight = Math.max(520, rootHeight - 62 - 118);
+  const topArea = !immersive ? "below" : scrolled ? "bar" : "picture";
+  useLayoutEffect(() => { onTopArea(topArea); }, [onTopArea, topArea]);
+  useEffect(() => { if (!onHome) setScrolled(false); }, [onHome]);
+
   function openSearch(category: string) { setQuery(""); setFilters({ ...noFilters, category }); setTab("search"); }
 
   if (webUrl && ["/terms-of-service", "/refund-policy", "/privacy-policy"].includes(new URL(webUrl).pathname)) return <NativePolicyScreen policy={new URL(webUrl).pathname === "/privacy-policy" ? "privacy" : new URL(webUrl).pathname === "/refund-policy" ? "refund" : "terms"} locale={locale} onBack={() => setWebUrl(null)} />;
@@ -221,33 +240,42 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
     <MarketplaceDock s={s} rtl={rtl} active="tickets" onNavigate={navigateDock} />
   </View>;
 
-  return <View style={s.root}>
-    <View style={s.header}>
+  const switchLanguage = () => {
+    const next = locale === "en" ? "ar" : "en";
+    setLocale(next);
+    void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true));
+  };
+  const onPicture = topArea === "picture";
+  const roundButton = onPicture ? { ...baseStyles.circleButton, width: 40, height: 40, backgroundColor: "#0F172A73", borderColor: "#FFFFFF40" } : [s.circleButton, { width: 40, height: 40 }];
+  const roundIcon = onPicture ? "#FFFFFF" : s.link.color;
+
+  return <View style={s.root} onLayout={(event) => { if (onHome) setRootHeight(event.nativeEvent.layout.height + (immersive ? 0 : insets.top)); }}>
+    {immersive ? null : <View style={s.header}>
       {selected ? <Pressable accessibilityRole="button" style={s.smallButton} onPress={() => setSelected(null)}><Text style={s.link}>‹ {c.back}</Text></Pressable> : <BrandWordmark />}
       <View style={s.row}>
         <Pressable accessibilityRole="button" accessibilityLabel={locale === "ar" ? "تبديل الوضع الفاتح والداكن" : "Toggle light and dark mode"} style={s.circleButton} onPress={appearance.toggle}><Feather name={appearance.dark ? "sun" : "moon"} size={17} color={s.link.color} /></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={c.account} style={customer.session ? s.circleButton : s.loginButton} onPress={() => openPage("/account")}>{customer.session ? <Text style={s.link}>{customer.session.name?.slice(0, 1).toUpperCase() || "M"}</Text> : <><Feather name="user" size={16} color="white" /><Text style={{ color: "white", fontSize: 12, fontWeight: "900" }}>{rtl ? "دخول" : "Login"}</Text></>}</Pressable>
-        <Pressable accessibilityRole="button" style={s.smallButton} onPress={() => {
-          const next = locale === "en" ? "ar" : "en";
-          setLocale(next);
-          void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true));
-        }}><Text style={[s.link, { fontSize: 12 }]}>{c.language}</Text></Pressable>
+        <Pressable accessibilityRole="button" style={s.smallButton} onPress={switchLanguage}><Text style={[s.link, { fontSize: 12 }]}>{c.language}</Text></Pressable>
       </View>
-    </View>
+    </View>}
     {selected ? <NativeEventScreen key={selected.id} event={selected} locale={locale} saved={saved.includes(selected.id)} onSave={() => void toggleSaved(selected.id)} onSignIn={() => setScreen("account")} onTickets={(eventId) => { if (eventId) { setWalletEventId(eventId); setSelected(null); } else setWalletEventId(null); setScreen("wallet"); }} onOpenPage={openPage} relatedEvents={events.filter((event) => event.id !== selected.id && event.companyName === selected.companyName).slice(0, 3)} onSelectRelated={setSelected} quantities={cartDrafts[selected.id] || {}} onQuantitiesChange={(next) => setCartDrafts((previous) => ({ ...previous, [selected.id]: next }))} /> : <FlatList
+      key={tab}
       data={listed}
       keyExtractor={(item) => item.id}
-      contentContainerStyle={s.content}
+      contentContainerStyle={[s.content, immersive && { paddingTop: 0 }]}
+      onScroll={immersive ? (event) => setScrolled(event.nativeEvent.contentOffset.y > heroHeight - insets.top - 60) : undefined}
+      scrollEventThrottle={32}
+      progressViewOffset={immersive ? insets.top + 60 : 0}
       refreshing={busy}
       onRefresh={() => void load(true)}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={<View style={tab === "saved" ? { paddingHorizontal: 16 } : undefined}>
-        {tab === "home" ? <View style={{ gap: 14 }}><NativeDiscoveryHeader events={events} locale={locale} onOpen={setSelected} /><CategoryCircles locale={locale} categories={homeCategories(events, whatsOn.seasons, locale)} onPress={openSearch} /></View> : tab === "search" ? <SearchHeader events={events} guide={whatsOn} locale={locale} query={query} onQuery={setQuery} filters={filters} onFilters={setFilters} found={listed.length + guideResults.length} loading={busy} /> : <Text style={[s.title, textDirection]}>{rtl ? "المفضلة" : "Favourite"}</Text>}
+        {tab === "home" ? <View style={{ gap: 14 }}>{immersive ? <FeaturedEvents items={featured} guide={whatsOn} locale={locale} height={heroHeight} top={insets.top + 60} saved={saved} onSave={(id) => void toggleSaved(id)} onEvent={setSelected} onGuide={setGuideEvent} /> : null}<CategoryCircles locale={locale} categories={homeCategories(events, whatsOn.seasons, locale)} onPress={openSearch} /></View> : tab === "search" ? <SearchHeader events={events} guide={whatsOn} locale={locale} query={query} onQuery={setQuery} filters={filters} onFilters={setFilters} found={listed.length + guideResults.length} loading={busy} /> : <Text style={[s.title, textDirection]}>{rtl ? "المفضلة" : "Favourite"}</Text>}
         {error ? <View accessibilityRole="alert" style={s.notice}><Text style={[s.body, textDirection]}>{c.error}</Text><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => void load()}><Text style={s.link}>{c.retry}</Text></Pressable></View> : null}
         {storageError ? <Text accessibilityRole="alert" style={s.meta}>{rtl ? "تعذر حفظ التفضيلات على الجهاز" : "Preferences could not be saved on this device."}</Text> : null}
       </View>}
-      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length ? <DiscoveryShelves events={events} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={openSearch} /> : null}<WhatsOnSection guide={whatsOn} locale={locale} refreshing={busy} showEmpty={!events.length} onViewAll={openSearch} onListEvent={() => openPage("/contact?service=ticketing-services")} /></View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : guideResults.length ? null : <View style={{ paddingHorizontal: 16, gap: 14, alignItems: rtl ? "flex-end" : "flex-start" }}><Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>{tab === "search" && (query || filterCount(filters)) ? <Pressable accessibilityRole="button" onPress={() => openSearch("")} style={s.smallButton}><Text style={s.link}>{rtl ? "عرض جميع الفعاليات" : "Show all events"}</Text></Pressable> : null}</View>}
-      ListFooterComponent={guideResults.length ? <WhatsOnSection guide={whatsOn} locale={locale} results={guideResults} refreshing={busy} showEmpty={false} /> : null}
+      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length ? <DiscoveryShelves events={events} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={openSearch} /> : null}<WhatsOnSection onOpen={setGuideEvent} guide={whatsOn} locale={locale} refreshing={busy} showEmpty={!events.length} onViewAll={openSearch} onListEvent={() => openPage("/contact?service=ticketing-services")} /></View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : guideResults.length ? null : <View style={{ paddingHorizontal: 16, gap: 14, alignItems: rtl ? "flex-end" : "flex-start" }}><Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>{tab === "search" && (query || filterCount(filters)) ? <Pressable accessibilityRole="button" onPress={() => openSearch("")} style={s.smallButton}><Text style={s.link}>{rtl ? "عرض جميع الفعاليات" : "Show all events"}</Text></Pressable> : null}</View>}
+      ListFooterComponent={guideResults.length ? <WhatsOnSection onOpen={setGuideEvent} guide={whatsOn} locale={locale} results={guideResults} refreshing={busy} showEmpty={false} /> : null}
       renderItem={({ item }) => <View style={s.card}>
         <Pressable accessibilityRole="button" accessibilityLabel={eventTitle(item, locale)} onPress={() => setSelected(item)}>
           <View style={s.cover}>
@@ -268,6 +296,15 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
         <Pressable accessibilityRole="button" accessibilityLabel={saved.includes(item.id) ? c.unsave : c.save} accessibilityState={{ selected: saved.includes(item.id) }} style={s.heart} onPress={() => void toggleSaved(item.id)}><Feather name="heart" size={20} color={saved.includes(item.id) ? "#DB2777" : "#475569"} /></Pressable>
       </View>}
     />}
+    {immersive ? <View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: insets.top + 8, paddingBottom: 8, paddingHorizontal: 14, flexDirection: rtl ? "row-reverse" : "row", alignItems: "center", justifyContent: "space-between" }, !onPicture && { backgroundColor: s.root.backgroundColor, borderBottomWidth: 1, borderColor: s.header.borderColor }]}>
+      <BrandWordmark onPicture={onPicture} />
+      <View style={[s.row, { gap: 8 }, rtl && s.reverse]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={rtl ? "تبديل الوضع الفاتح والداكن" : "Toggle light and dark mode"} style={roundButton} onPress={appearance.toggle}><Feather name={appearance.dark ? "sun" : "moon"} size={17} color={roundIcon} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={c.language} style={roundButton} onPress={switchLanguage}><Text style={{ color: roundIcon, fontSize: rtl ? 12 : 17, lineHeight: rtl ? 18 : 27, fontWeight: "700" }}>{rtl ? "EN" : "ع"}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={customer.session ? c.account : rtl ? "دخول" : "Login"} style={roundButton} onPress={() => openPage("/account")}>{customer.session ? <Text style={{ color: roundIcon, fontSize: 15, fontWeight: "900" }}>{customer.session.name?.slice(0, 1).toUpperCase() || "M"}</Text> : <Feather name="user" size={18} color={roundIcon} />}</Pressable>
+      </View>
+    </View> : null}
+    <WhatsOnDetails guide={whatsOn} item={guideEvent} locale={locale} onClose={() => setGuideEvent(null)} />
     <MarketplaceDock s={s} rtl={rtl} active={selected ? null : tab} onNavigate={navigateDock} />
   </View>;
 }

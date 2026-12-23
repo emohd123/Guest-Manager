@@ -2,8 +2,8 @@ import React, { useEffect, useState } from "react";
 import { StatusBar, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFonts } from "expo-font";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { NativeMarketplaceScreen } from "./src/screens/NativeMarketplaceScreen";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { NativeMarketplaceScreen, type TopArea } from "./src/screens/NativeMarketplaceScreen";
 import { AppErrorBoundary } from "./src/ui/app-error-boundary";
 import { CustomerProvider } from "./src/features/customerContext";
 import { AppAppearanceProvider, useAppAppearance } from "./src/features/appAppearance";
@@ -49,6 +49,8 @@ export default function App() {
 
 function NativeApplication({ launching, welcome }: { launching: boolean; welcome: { show: boolean; locale: AppLocale } }) {
   const { dark } = useAppAppearance();
+  const insets = useSafeAreaInsets();
+  const [top, setTop] = useState<TopArea>("below");
   const [slides, setSlides] = useState(welcome.show);
   const [locale, setLocale] = useState(welcome.locale);
   const [open, setOpen] = useState(!welcome.show);
@@ -63,10 +65,10 @@ function NativeApplication({ launching, welcome }: { launching: boolean; welcome
     void AsyncStorage.setItem(WELCOME_KEY, "1").catch(() => undefined);
   }
   return <View style={{ flex: 1 }}>
-    <SafeAreaView style={{ flex: 1, backgroundColor: dark ? "#000000" : "#FFFFFF" }} edges={["top", "bottom"]}>
-      <StatusBar barStyle={dark || launching ? "light-content" : "dark-content"} />
-      {open ? <KeyboardLift><NativeMarketplaceScreen initialLocale={locale} initialScreen={signIn ? "account" : null} /></KeyboardLift> : null}
-    </SafeAreaView>
+    <View style={{ flex: 1, backgroundColor: dark ? "#000000" : "#FFFFFF", paddingTop: top === "below" ? insets.top : 0, paddingBottom: insets.bottom }}>
+      <StatusBar translucent backgroundColor="transparent" barStyle={dark || launching || top === "picture" ? "light-content" : "dark-content"} />
+      {open ? <KeyboardLift><NativeMarketplaceScreen onTopArea={setTop} initialLocale={locale} initialScreen={signIn ? "account" : null} /></KeyboardLift> : null}
+    </View>
     {slides ? <WelcomeSlides locale={locale} playing={!launching} onLocale={changeLocale} onFinish={finishSlides} onGone={() => setSlides(false)} /> : null}
   </View>;
 }
