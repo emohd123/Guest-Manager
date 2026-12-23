@@ -13,7 +13,8 @@ import { DiscoveryShelves } from "../ui/DiscoveryShelves";
 import { filterWhatsOn, WhatsOnDetails, WhatsOnSection, useWhatsOn } from "../ui/WhatsOnSection";
 import { CategoryCircles, homeCategories } from "../ui/CategoryCircles";
 import { SearchHeader } from "../ui/SearchHeader";
-import { discoveryMatches, filterCount, noFilters, type SearchFilters } from "../features/discoveryFilters";
+import { EventTimeline } from "../ui/EventTimeline";
+import { chosenDays, discoveryMatches, filterCount, isWeek, noFilters, type SearchFilters } from "../features/discoveryFilters";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetchDiscoverEvents } from "../api/mobileClient";
 import { getApiBaseUrl } from "../config";
@@ -223,6 +224,9 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
   useLayoutEffect(() => { onTopArea(topArea); }, [onTopArea, topArea]);
   useEffect(() => { if (!onHome) setScrolled(false); }, [onHome]);
 
+  // "This week" and "Next week" show everything on a line of dates instead of a list.
+  const week = tab === "search" && isWeek(filters.day) ? chosenDays(filters.day) : null;
+
   function openSearch(category: string) { setQuery(""); setFilters({ ...noFilters, category }); setTab("search"); }
 
   if (webUrl && ["/terms-of-service", "/refund-policy", "/privacy-policy"].includes(new URL(webUrl).pathname)) return <NativePolicyScreen policy={new URL(webUrl).pathname === "/privacy-policy" ? "privacy" : new URL(webUrl).pathname === "/refund-policy" ? "refund" : "terms"} locale={locale} onBack={() => setWebUrl(null)} />;
@@ -260,7 +264,7 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
     </View>}
     {selected ? <NativeEventScreen key={selected.id} event={selected} locale={locale} saved={saved.includes(selected.id)} onSave={() => void toggleSaved(selected.id)} onSignIn={() => setScreen("account")} onTickets={(eventId) => { if (eventId) { setWalletEventId(eventId); setSelected(null); } else setWalletEventId(null); setScreen("wallet"); }} onOpenPage={openPage} relatedEvents={events.filter((event) => event.id !== selected.id && event.companyName === selected.companyName).slice(0, 3)} onSelectRelated={setSelected} quantities={cartDrafts[selected.id] || {}} onQuantitiesChange={(next) => setCartDrafts((previous) => ({ ...previous, [selected.id]: next }))} /> : <FlatList
       key={tab}
-      data={listed}
+      data={week ? [] : listed}
       keyExtractor={(item) => item.id}
       contentContainerStyle={[s.content, immersive && { paddingTop: 0 }]}
       onScroll={immersive ? (event) => setScrolled(event.nativeEvent.contentOffset.y > heroHeight - insets.top - 60) : undefined}
@@ -274,8 +278,8 @@ export function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = 
         {error ? <View accessibilityRole="alert" style={s.notice}><Text style={[s.body, textDirection]}>{c.error}</Text><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => void load()}><Text style={s.link}>{c.retry}</Text></Pressable></View> : null}
         {storageError ? <Text accessibilityRole="alert" style={s.meta}>{rtl ? "تعذر حفظ التفضيلات على الجهاز" : "Preferences could not be saved on this device."}</Text> : null}
       </View>}
-      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length ? <DiscoveryShelves events={events} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={openSearch} /> : null}<WhatsOnSection onOpen={setGuideEvent} guide={whatsOn} locale={locale} refreshing={busy} showEmpty={!events.length} onViewAll={openSearch} onListEvent={() => openPage("/contact?service=ticketing-services")} /></View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : guideResults.length ? null : <View style={{ paddingHorizontal: 16, gap: 14, alignItems: rtl ? "flex-end" : "flex-start" }}><Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>{tab === "search" && (query || filterCount(filters)) ? <Pressable accessibilityRole="button" onPress={() => openSearch("")} style={s.smallButton}><Text style={s.link}>{rtl ? "عرض جميع الفعاليات" : "Show all events"}</Text></Pressable> : null}</View>}
-      ListFooterComponent={guideResults.length ? <WhatsOnSection onOpen={setGuideEvent} guide={whatsOn} locale={locale} results={guideResults} refreshing={busy} showEmpty={false} /> : null}
+      ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length ? <DiscoveryShelves events={events} locale={locale} saved={saved} onSave={(id) => void toggleSaved(id)} onOpen={setSelected} onViewAll={openSearch} /> : null}<WhatsOnSection onOpen={setGuideEvent} guide={whatsOn} locale={locale} refreshing={busy} showEmpty={!events.length} onViewAll={openSearch} onListEvent={() => openPage("/contact?service=ticketing-services")} /></View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : listed.length + guideResults.length ? null : <View style={{ paddingHorizontal: 16, gap: 14, alignItems: rtl ? "flex-end" : "flex-start" }}><Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>{tab === "search" && (query || filterCount(filters)) ? <Pressable accessibilityRole="button" onPress={() => openSearch("")} style={s.smallButton}><Text style={s.link}>{rtl ? "عرض جميع الفعاليات" : "Show all events"}</Text></Pressable> : null}</View>}
+      ListFooterComponent={week ? listed.length + guideResults.length ? <EventTimeline days={week} events={listed} items={guideResults} locale={locale} onEvent={setSelected} onGuide={setGuideEvent} /> : null : guideResults.length ? <WhatsOnSection onOpen={setGuideEvent} guide={whatsOn} locale={locale} results={guideResults} refreshing={busy} showEmpty={false} /> : null}
       renderItem={({ item }) => <View style={s.card}>
         <Pressable accessibilityRole="button" accessibilityLabel={eventTitle(item, locale)} onPress={() => setSelected(item)}>
           <View style={s.cover}>

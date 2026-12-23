@@ -3,6 +3,7 @@ import { FlatList, Image, Linking, Modal, Pressable, ScrollView, View, useWindow
 import Feather from "@expo/vector-icons/Feather";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Text } from "./typography";
+import { EventRow } from "./EventTimeline";
 import { useAppAppearance } from "../features/appAppearance";
 import { bahrainDate, chosenDays, discoveryCategories, type SearchFilters } from "../features/discoveryFilters";
 import { matchesSearch, type AppLocale } from "../features/nativeMarketplace";
@@ -106,14 +107,7 @@ export function WhatsOnSection({ guide, locale, results, refreshing, showEmpty, 
     <View style={{ paddingHorizontal: 16, marginBottom: 14, gap: 3 }}>
       <Text accessibilityRole="header" style={{ color: fg, fontSize: 19, lineHeight: 27, fontWeight: "800", textAlign: align }}>{ar ? "ماذا يحدث في البحرين" : "What's on in Bahrain"}</Text>
     </View>
-    {results ? <View style={{ paddingHorizontal: 16, gap: 9 }}>{items.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onOpen(item)} style={{ flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 84 }}>
-      <View style={{ width: 112, alignSelf: "stretch", backgroundColor: block }}><Image source={{ uri: item.imageUrl }} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} resizeMode="cover" /></View>
-      <View style={{ flex: 1, paddingHorizontal: 11, paddingVertical: 9, gap: 2 }}>
-        <Text numberOfLines={2} style={{ color: fg, fontSize: 13, lineHeight: 20, fontWeight: "700", textAlign: align }}>{title(item)}</Text>
-        <Text numberOfLines={1} style={{ color: accent, fontSize: 11, lineHeight: 17, fontWeight: "700", textAlign: align }}>{whatsOnDates(item, locale)}</Text>
-        <Text numberOfLines={1} style={{ color: muted, fontSize: 11, lineHeight: 17, textAlign: align }}>{venue(item)}</Text>
-      </View>
-    </Pressable>)}</View> : null}
+    {results ? <View style={{ paddingHorizontal: 16, gap: 9 }}>{items.map((item) => <EventRow key={item.id} locale={locale} title={title(item)} date={whatsOnDates(item, locale)} place={venue(item)} imageUrl={item.imageUrl} onPress={() => onOpen(item)} />)}</View> : null}
     {seasonRows.map(({ season, items: events }) => <View key={season.slug}>{seasonHeading(ar ? season.labelAr : season.label, season.slug)}{cards(events, true)}</View>)}
     {now.length ? <>{heading(ar ? "هذا الأسبوع" : "This week")}
       {cards(now)}</> : null}

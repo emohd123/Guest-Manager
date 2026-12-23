@@ -11,7 +11,7 @@ import { whatsOnDay, type WhatsOnGuide } from "../features/whatsOn";
 import type { DiscoverEvent } from "../types";
 
 const dayChoices = [
-  ["today", "Today", "اليوم"], ["tomorrow", "Tomorrow", "غدًا"], ["weekend", "This weekend", "نهاية الأسبوع"], ["week", "Next 7 days", "الأيام السبعة القادمة"],
+  ["today", "Today", "اليوم"], ["tomorrow", "Tomorrow", "غدًا"], ["this-week", "This week", "هذا الأسبوع"], ["next-week", "Next week", "الأسبوع القادم"],
 ] as const;
 const isDate = (day: string) => /^\d{4}/.test(day);
 
