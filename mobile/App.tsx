@@ -11,6 +11,11 @@ import { KeyboardLift } from "./src/ui/KeyboardLift";
 import { LAUNCH_BACKGROUND, LaunchLogo } from "./src/ui/launch/LaunchLogo";
 import { WelcomeSlides } from "./src/ui/launch/WelcomeSlides";
 import type { AppLocale } from "./src/features/nativeMarketplace";
+import { preloadHome } from "./src/api/mobileClient";
+// Says whether a notification shows while the app is open, so it has to load with the app.
+import "./src/features/nativeNotifications";
+
+preloadHome();
 
 // Saved once the welcome slides were finished or skipped on this phone.
 const WELCOME_KEY = "iticket_welcome_seen_v1";

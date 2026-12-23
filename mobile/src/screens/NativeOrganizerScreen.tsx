@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, BackHandler, Image, Pressable, RefreshControl, ScrollView, View } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCustomer } from "../features/customerContext";
 import { customerSummary, nativeRequest } from "../api/nativeCustomer";
 import { hasOrganizerAccess } from "../features/organizerAccess";
 import { nativeEventDate, type AppLocale } from "../features/nativeMarketplace";
+import { Picture } from "../ui/Picture";
 import { Text } from "../ui/typography";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
 import {
@@ -93,7 +94,7 @@ function Cover({ event, aspect, children }: { event: OrganizerEvent; aspect: num
   return (
     <View style={{ width: "100%", aspectRatio: aspect, borderRadius: 16, overflow: "hidden", backgroundColor: "#0E3A47" }}>
       {event.cover_image_url
-        ? <Image source={{ uri: event.cover_image_url }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+        ? <Picture uri={event.cover_image_url} width={600} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
         : <LinearGradient colors={["#0E7490", "#0F172A"]} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Feather name="calendar" size={34} color="#A5F3FC" /></LinearGradient>}
       {children}
     </View>

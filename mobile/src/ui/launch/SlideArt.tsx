@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import { Animated, Easing, Image, Platform, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { LinearGradient } from "expo-linear-gradient";
+import { Picture } from "../Picture";
 import { Text } from "../typography";
 import { QrCode } from "../QrCode";
 
@@ -52,7 +53,7 @@ export function PostersArt({ width, height, active, posters }: ArtProps & { post
           const index = column * perColumn + (n % perColumn);
           const uri = posters.length ? posters[index % posters.length] : null;
           return <LinearGradient key={n} colors={TILES[index % TILES.length]} style={{ width: tile, height: tall, borderRadius: 16, overflow: "hidden" }}>
-            {uri ? <Image source={{ uri }} resizeMode="cover" style={{ width: tile, height: tall }} /> : null}
+            {uri ? <Picture uri={uri} width={tall * 16 / 9} resizeMode="cover" style={{ width: tile, height: tall }} /> : null}
           </LinearGradient>;
         })}
       </Animated.View>)}

@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Share, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Share, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text } from "./typography";
+import { Picture } from "./Picture";
 import { QrCode } from "./QrCode";
+import { formatCurrency, formatDate } from "../features/format";
 import { useAppAppearance } from "../features/appAppearance";
 import type { AppLocale } from "../features/nativeMarketplace";
 import { isTransferredOut, walletGroupEnded, walletTicketLabel, type WalletEventGroup } from "../features/walletGroups";
@@ -26,11 +28,11 @@ const GAP = 16;
 function first<T>(value: T | T[] | null | undefined): T | null {
   return (Array.isArray(value) ? value[0] : value) ?? null;
 }
-function formatDate(value: string | null | undefined, locale: AppLocale, options: Intl.DateTimeFormatOptions) {
+function dateText(value: string | null | undefined, locale: AppLocale, options: Intl.DateTimeFormatOptions) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  try { return new Intl.DateTimeFormat(locale === "ar" ? "ar-BH" : "en-GB", { timeZone: TIME_ZONE, ...options }).format(date); }
+  try { return formatDate(date, locale === "ar" ? "ar-BH" : "en-GB", { timeZone: TIME_ZONE, ...options }); }
   catch { return ""; }
 }
 function eventInfo(event: WalletEvent | null, locale: AppLocale) {
@@ -39,15 +41,11 @@ function eventInfo(event: WalletEvent | null, locale: AppLocale) {
   return {
     image: event?.cover_image_url || page.coverImage || page.heroImage || "",
     venue,
-    day: formatDate(event?.starts_at, locale, { day: "numeric" }),
-    month: formatDate(event?.starts_at, locale, { month: "short" }),
-    shortDate: formatDate(event?.starts_at, locale, { weekday: "short", day: "numeric", month: "short" }),
-    time: formatDate(event?.starts_at, locale, { hour: "numeric", minute: "2-digit" }),
+    day: dateText(event?.starts_at, locale, { day: "numeric" }),
+    month: dateText(event?.starts_at, locale, { month: "short" }),
+    shortDate: dateText(event?.starts_at, locale, { weekday: "short", day: "numeric", month: "short" }),
+    time: dateText(event?.starts_at, locale, { hour: "numeric", minute: "2-digit" }),
   };
-}
-export function walletEventUrl(event: WalletEvent | null) {
-  const company = first(event?.companies);
-  return company?.slug && event?.slug ? `/e/${company.slug}/${event.slug}` : "/events";
 }
 function count(n: number, ar: boolean) {
   return ar ? `${n.toLocaleString("ar-BH")} ${n === 1 ? "تذكرة" : "تذاكر"}` : `${n} ${n === 1 ? "ticket" : "tickets"}`;
@@ -109,7 +107,7 @@ function Slider<T>({ items, itemWidth, render, keyOf, label, showCounter, ar }: 
 
 function EventImage({ image, title, past, style }: { image: string; title: string; past: boolean; style: object }) {
   return <View style={[{ overflow: "hidden", backgroundColor: "#0F172A" }, style]}>
-    {image ? <Image accessible={false} source={{ uri: image }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
+    {image ? <Picture accessible={false} uri={image} width={570} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
       : <LinearGradient colors={["#06B6D4", "#1D4ED8"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "white", fontSize: 44, fontWeight: "900" }}>{(title || "E").slice(0, 1).toUpperCase()}</Text></LinearGradient>}
     {past ? <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(15,23,42,0.45)" }} /> : null}
   </View>;
@@ -181,7 +179,7 @@ function IncomingTransfers({ items, transfers, locale }: { items: IncomingTransf
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ fontSize: 14, color: p.text, textAlign: align }}><Text style={{ fontWeight: "900", color: p.ink }}>{item.from_name || item.from_email}</Text>{ar ? " أرسل لك تذكرة" : " sent you a ticket"}</Text>
             <Text numberOfLines={2} style={{ marginTop: 4, fontSize: 17, lineHeight: 23, fontWeight: "900", color: p.ink, textAlign: align }}>{item.event.title}</Text>
-            <Text style={{ marginTop: 2, fontSize: 13, color: p.text, textAlign: align }}>{formatDate(item.event.starts_at, locale, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</Text>
+            <Text style={{ marginTop: 2, fontSize: 13, color: p.text, textAlign: align }}>{dateText(item.event.starts_at, locale, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</Text>
             <Text style={{ marginTop: 2, fontSize: 13, fontWeight: "800", color: "#2563EB", textAlign: align }}>{[item.ticket_label, seat].filter(Boolean).join(" · ")}</Text>
           </View>
         </View>
@@ -233,7 +231,7 @@ function ticketState(ticket: WalletTicket, expiresAt: string | null): TicketStat
 }
 function money(amount: number, currency: string, ar: boolean) {
   if (amount <= 0) return ar ? "مجاني" : "Free";
-  try { return new Intl.NumberFormat(ar ? "ar-BH" : "en-BH", { style: "currency", currency: currency || "BHD" }).format(amount / 100); }
+  try { return formatCurrency(amount / 100, ar ? "ar-BH" : "en-BH", currency || "BHD"); }
   catch { return `${currency} ${(amount / 100).toFixed(3)}`; }
 }
 
@@ -346,8 +344,8 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale, transfers 
   const price = paid ? Number(metadata.seat?.price ?? metadata.price ?? type?.price ?? 0) : 0;
   const currency = metadata.currency ?? type?.currency ?? "BHD";
   const seat = metadata.seat ? [metadata.seat.section ? `${tr("Section", "القسم")} ${metadata.seat.section}` : "", metadata.seat.row ? `${tr("Row", "الصف")} ${metadata.seat.row}` : "", metadata.seat.seat ? `${tr("Seat", "المقعد")} ${metadata.seat.seat}` : ""].filter(Boolean).join(" · ") : "";
-  const starts = formatDate(event?.starts_at, locale, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  const validUntil = formatDate(expiresAt, locale, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const starts = dateText(event?.starts_at, locale, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const validUntil = dateText(expiresAt, locale, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const qrValue = ticket.barcode ? JSON.stringify({ v: 1, ticket: ticket.barcode, ...(expiresAt ? { expiresAt } : {}) }) : "";
   const align = ar ? "right" as const : "left" as const;
   const row = ar ? "row-reverse" as const : "row" as const;
@@ -357,7 +355,7 @@ export function ClassicTicketCard({ ticket, event, expiresAt, locale, transfers 
   </View>;
   return <View style={{ borderRadius: 24, borderWidth: 1, borderColor: p.border, backgroundColor: p.surface, overflow: "hidden" }}>
     <View style={{ backgroundColor: "#020617", paddingHorizontal: 18, paddingVertical: 16, flexDirection: row, gap: 14, alignItems: "flex-start" }}>
-      {image ? <Image accessible={false} source={{ uri: image }} style={{ width: 64, height: 64, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)" }} />
+      {image ? <Picture accessible={false} uri={image} width={114} style={{ width: 64, height: 64, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)" }} />
         : <View style={{ width: 64, height: 64, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.1)", alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#A5F3FC", fontSize: 28, fontWeight: "900" }}>{(event?.title || "E").slice(0, 1).toUpperCase()}</Text></View>}
       <View style={{ flex: 1, minWidth: 0 }}>
         {!scannable ? <View style={{ alignSelf: align === "right" ? "flex-end" : "flex-start", marginBottom: 8, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.15)", paddingHorizontal: 12, paddingVertical: 5 }}><Text style={{ fontSize: 12, fontWeight: "900", color: "#FDE68A" }}>{statusLabel}</Text></View> : null}

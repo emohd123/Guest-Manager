@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, View } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
 import { nativeRequest } from "../../api/nativeCustomer";
 import type { AppLocale } from "../../features/nativeMarketplace";
 import { useAppAppearance } from "../../features/appAppearance";

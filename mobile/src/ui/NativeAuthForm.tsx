@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Pressable, ScrollView, View, type TextInputProps } from "react-native";
-import { Feather, FontAwesome } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
+import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text, TextInput } from "./typography";
 import type { AppLocale } from "../features/nativeMarketplace";

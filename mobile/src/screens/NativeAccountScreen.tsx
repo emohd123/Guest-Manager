@@ -38,6 +38,8 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
     return () => subscription.remove();
   }, [openEvent]);
   const userId = customer.session?.userId;
+  // The last server answer on screen, to tell whether a refresh brought anything new.
+  const shownSummary = useRef("");
   const activeUser = useRef(userId);
   activeUser.current = userId;
   const { token, signOut } = customer;
@@ -53,14 +55,16 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
       const next = await customerSummary(await token());
       fresh = true;
       if (activeUser.current !== userId) return;
+      shownSummary.current = JSON.stringify(next);
       setData(next); setTickets(next.tickets);
       await storeWallet(userId, next.tickets).catch(() => undefined);
       if (activeUser.current !== userId) await import("../storage/nativeWallet").then(({ clearWallet }) => clearWallet(userId));
     } catch (cause) {
-      if (cause instanceof NativeApiError && [401, 403].includes(cause.status)) { await signOut(); setTickets([]); setData(null); }
+      if (cause instanceof NativeApiError && [401, 403].includes(cause.status)) { await signOut(); shownSummary.current = ""; setTickets([]); setData(null); }
       else {
         const cached = await readWallet(userId).catch(() => []);
         if (activeUser.current !== userId) return;
+        shownSummary.current = "";
         setTickets(cached); setOffline(cached.length > 0);
       }
       setError(cause instanceof Error ? cause.message : tr("Unable to load tickets.", "تعذر تحميل التذاكر"));
@@ -76,7 +80,12 @@ export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, o
     try {
       const next = await customerSummary(await token());
       if (activeUser.current !== userId) return;
-      setData(next); setTickets(next.tickets); setOffline(false);
+      setOffline(false);
+      // Usually nothing changed since the last look, so leave the screen (and its QR codes) alone.
+      const text = JSON.stringify(next);
+      if (text === shownSummary.current) return;
+      shownSummary.current = text;
+      setData(next); setTickets(next.tickets);
       await storeWallet(userId, next.tickets).catch(() => undefined);
     } catch { /* keep what is on screen; the next try may work */ }
   }, [userId, token]);

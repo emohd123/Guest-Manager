@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Image, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Image, PixelRatio, Platform, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
+import { Picture } from "./Picture";
 import { Text } from "./typography";
 import { whatsOnCategory } from "./WhatsOnSection";
 import { bahrainDate } from "../features/discoveryFilters";
@@ -14,6 +15,8 @@ const LIMIT = 6;
 const SECONDS_EACH = 9;
 // A picture stretched more than this looks soft on a phone.
 const MAX_STRETCH = 1.35;
+// Width in pixels of the small copy behind a poster.
+const SOFT_WIDTH = 256;
 
 /** A big card on the home page: an event sold on iTicket, or one from the What's on guide. */
 export type FeaturedEvent = { id: string; imageUrl: string } & ({ kind: "event"; event: DiscoverEvent } | { kind: "guide"; item: WhatsOnItem });
@@ -37,7 +40,7 @@ export function featuredEvents(events: DiscoverEvent[], guide: WhatsOnGuide): Fe
 }
 
 /** The full-screen cards behind the clock and the round buttons. Swipe sideways, or wait for the next one. */
-export function FeaturedEvents({ items, guide, locale, height, top, saved, onSave, onEvent, onGuide }: {
+export const FeaturedEvents = React.memo(function FeaturedEvents({ items, guide, locale, height, top, saved, onSave, onEvent, onGuide }: {
   items: FeaturedEvent[]; guide: WhatsOnGuide; locale: AppLocale; height: number; top: number;
   saved: string[]; onSave: (id: string) => void; onEvent: (event: DiscoverEvent) => void; onGuide: (item: WhatsOnItem) => void;
 }) {
@@ -69,7 +72,7 @@ export function FeaturedEvents({ items, guide, locale, height, top, saved, onSav
       {items.map((item, position) => <View key={item.id} style={{ width: position === shown ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: position === shown ? "#FFFFFF" : "#FFFFFF66" }} />)}
     </View> : null}
   </View>;
-}
+});
 
 function Card({ featured, guide, locale, width, height, top, saved, onSave, onOpen }: { featured: FeaturedEvent; guide: WhatsOnGuide; locale: AppLocale; width: number; height: number; top: number; saved: boolean; onSave: () => void; onOpen: () => void }) {
   const ar = locale === "ar";
@@ -91,7 +94,7 @@ function Card({ featured, guide, locale, width, height, top, saved, onSave, onOp
   const venue = own ? (ar ? own.venueNameAr : null) || own.venueName || own.companyName : item ? (ar && item.venueAr) || item.venue : "";
   const category = own ? (ar ? own.categoryAr : null) || own.category : item ? whatsOnCategory(guide, item, locale) : "";
   return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onOpen} style={{ width, height, overflow: "hidden" }}>
-    {fills ? <Image accessible={false} source={{ uri: featured.imageUrl }} resizeMode="cover" style={[StyleSheet.absoluteFill, { width, height }]} /> : <WholePoster uri={featured.imageUrl} ratio={ratio} width={width} height={height} top={top} />}
+    {fills ? <Image accessible={false} source={{ uri: featured.imageUrl }} resizeMode="cover" style={[StyleSheet.absoluteFill, { width, height }]} /> : <WholePoster uri={featured.imageUrl} ratio={ratio} sourceWidth={size?.w ?? 1120} width={width} height={height} top={top} />}
     <LinearGradient pointerEvents="none" colors={["rgba(5,8,20,0.6)", "rgba(5,8,20,0)", "rgba(5,8,20,0)", "rgba(5,8,20,0.8)", "rgba(5,8,20,0.94)"]} locations={[0, 0.2, 0.48, 0.74, 1]} style={StyleSheet.absoluteFill} />
     <View style={{ flex: 1, justifyContent: "flex-end", paddingHorizontal: 16, paddingBottom: 44 }}>
       <View style={{ gap: 7 }}>
@@ -108,14 +111,18 @@ function Card({ featured, guide, locale, width, height, top, saved, onSave, onOp
 }
 
 /** The whole picture from edge to edge. Mirrored soft copies above and under it carry its colours on. */
-function WholePoster({ uri, ratio, width, height, top }: { uri: string; ratio: number; width: number; height: number; top: number }) {
+function WholePoster({ uri, ratio, sourceWidth, width, height, top }: { uri: string; ratio: number; sourceWidth: number; width: number; height: number; top: number }) {
   // The text under the poster needs about 270.
   const room = Math.max(120, height - top - 270);
   const posterHeight = Math.min(width / ratio, room), posterWidth = posterHeight * ratio;
   const posterTop = top + (room - posterHeight) / 2, left = (width - posterWidth) / 2;
-  const mirror = (position: number) => <Image accessible={false} source={{ uri }} resizeMode="cover" blurRadius={9} style={{ position: "absolute", top: position, left, width: posterWidth, height: posterHeight, transform: [{ scaleY: -1 }] }} />;
+  // Blurring is slow work for the phone, so the soft copies start from a very small picture. Phones measure
+  // the blur in the picture's own pixels, so it shrinks with the picture and looks the same.
+  const blur = (radius: number) => Platform.OS === "web" ? radius : Math.max(1.5, radius * Math.min(1, SOFT_WIDTH / sourceWidth));
+  const softWidth = SOFT_WIDTH / PixelRatio.get();
+  const mirror = (position: number) => <Picture accessible={false} uri={uri} width={softWidth} resizeMode="cover" blurRadius={blur(9)} style={{ position: "absolute", top: position, left, width: posterWidth, height: posterHeight, transform: [{ scaleY: -1 }] }} />;
   return <>
-    <Image accessible={false} source={{ uri }} resizeMode="cover" blurRadius={24} style={[StyleSheet.absoluteFill, { width, height, transform: [{ scale: 1.15 }] }]} />
+    <Picture accessible={false} uri={uri} width={softWidth} resizeMode="cover" blurRadius={blur(24)} style={[StyleSheet.absoluteFill, { width, height, transform: [{ scale: 1.15 }] }]} />
     {mirror(posterTop - posterHeight + 6)}
     {mirror(posterTop + posterHeight - 6)}
     <Image accessible={false} source={{ uri }} resizeMode="cover" style={{ position: "absolute", top: posterTop, left, width: posterWidth, height: posterHeight }} />
