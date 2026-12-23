@@ -12,16 +12,15 @@ import { format } from "date-fns";
 import { trpc } from "@/lib/trpc/client";
 import { formatAmount } from "@/lib/marketplace";
 import { OrderFixActions, PaidNoTicketBadge, PaidNoTicketBanner } from "@/components/orders/paid-no-ticket";
-
-const PAYMENT_LABELS: Record<string, string> = {
-  benefit: "BENEFIT debit",
-  mpgs: "Visa / Mastercard",
-  card: "Card",
-  free: "Free",
-};
+import {
+  OrderDetailsDialog,
+  orderStatusLabel,
+  paymentMethodLabel,
+} from "@/components/dashboard/order-details-dialog";
 
 export default function OrdersPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params);
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
 
   const { data: access } = trpc.settings.getAccess.useQuery();
   const readOnly = access === undefined || access.readOnly === true;
@@ -95,23 +94,32 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
       cell: ({ row }: any) => <span>{formatAmount(row.original.total, row.original.currency ?? "BHD")}</span>
     },
     {
-      accessorKey: "paymentMethod",
-      header: "Paid with",
-      cell: ({ row }: any) => <span>{PAYMENT_LABELS[row.original.paymentMethod as string] ?? (row.original.total > 0 ? row.original.paymentMethod ?? "Other" : "Free")}</span>
-    },
-    {
       accessorKey: "status",
       header: "Status",
       cell: ({ row }: any) => (
         <div className="space-y-1">
-          <span className="capitalize">{row.original.status}</span>
+          <span>{orderStatusLabel(row.original.status)}</span>
           <PaidNoTicketBadge order={row.original} />
         </div>
-      ),
+      )
+    },
+    {
+      accessorKey: "paymentMethod",
+      header: "Paid with",
+      cell: ({ row }: any) => <span className="text-muted-foreground">{paymentMethodLabel(row.original.paymentMethod)}</span>
     },
     ...(readOnly
       ? []
       : [
+          {
+            id: "open",
+            header: "",
+            cell: ({ row }: any) => (
+              <Button size="sm" variant="outline" onClick={() => setOpenOrderId(row.original.id)}>
+                View
+              </Button>
+            ),
+          },
           {
             id: "fix",
             header: "",
@@ -119,6 +127,15 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
           },
         ]),
   ];
+
+  const dialog = (
+    <OrderDetailsDialog
+      orderId={openOrderId}
+      onOpenChange={(open) => {
+        if (!open) setOpenOrderId(null);
+      }}
+    />
+  );
 
   if (!isLoading && allOrders.length === 0) {
     return (
@@ -172,6 +189,7 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
         searchPlaceholder="Search buyer name..."
         isLoading={isLoading}
       />
+      {dialog}
     </div>
   );
 }

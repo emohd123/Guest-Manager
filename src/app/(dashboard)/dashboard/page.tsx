@@ -31,6 +31,7 @@ import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { AiToolsCard } from "@/components/dashboard/ai-tools-card";
 import { CountUp } from "@/components/visual/reactbits";
 import { PaidNoTicketBanner } from "@/components/orders/paid-no-ticket";
+import { formatAmount } from "@/lib/marketplace";
 
 
 export default function DashboardPage() {
@@ -52,6 +53,9 @@ export default function DashboardPage() {
     { enabled: adminQueriesEnabled }
   );
   const { data: attention } = trpc.orders.attention.useQuery(undefined, { enabled: adminQueriesEnabled });
+  const { data: sales, isLoading: salesLoading } = trpc.orders.summary.useQuery(undefined, {
+    enabled: adminQueriesEnabled,
+  });
   useEffect(() => {
     if (access?.readOnly || access?.scoped) router.replace("/dashboard/events");
   }, [access?.readOnly, access?.scoped, router]);
@@ -94,15 +98,15 @@ export default function DashboardPage() {
       href: "/dashboard/scans",
     },
     {
-      title: "Active Capacity",
-      value: "84%",
+      title: "Total Sales",
+      value: salesLoading ? "-" : formatAmount(sales?.totals.revenue ?? 0, sales?.currency ?? "BHD"),
       icon: TrendingUp,
-      sub: "Engagement rate",
+      sub: `${sales?.totals.tickets ?? 0} tickets sold`,
       accentBg: "bg-[rgba(244,114,182,0.15)]",
       accentText: "text-[#f472b6]",
-      progress: 84,
+      progress: undefined as number | undefined,
       delay: 0.3,
-      href: "/dashboard/reports",
+      href: "/dashboard/orders",
     },
   ];
 
@@ -151,7 +155,7 @@ export default function DashboardPage() {
             Dashboard
           </h1>
           <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground dark:text-white/40">
-            Overview of events, guests, and check-ins
+            Overview of sales, events, guests, and check-ins
           </p>
         </motion.div>
         <Link href="/dashboard/events/new">
@@ -183,7 +187,10 @@ export default function DashboardPage() {
                 <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-white/30">
                   {stat.title}
                 </p>
-                <h2 className="text-3xl font-black italic tracking-tight text-foreground dark:text-white">
+                <h2 className={cn(
+                  "font-black italic tracking-tight text-foreground dark:text-white",
+                  /^\d+$/.test(stat.value) || stat.value === "-" ? "text-3xl" : "truncate text-2xl"
+                )}>
                   {/^\d+$/.test(stat.value) ? <CountUp value={Number(stat.value)} /> : stat.value}
                 </h2>
                 {stat.progress != null ? (
@@ -227,6 +234,28 @@ export default function DashboardPage() {
             </motion.div>
           );
         })}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2" data-testid="sales-periods">
+        {[
+          { label: "Sales today", data: sales?.today },
+          { label: "Sales in the last 7 days", data: sales?.week },
+        ].map((period) => (
+          <Link key={period.label} href="/dashboard/orders" className="block">
+            <div className="flex items-center justify-between gap-4 rounded-[28px] border border-border bg-card/90 p-6 transition-colors hover:bg-muted/60 dark:border-white/10 dark:bg-white/5">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{period.label}</p>
+                <p className="mt-1 text-2xl font-black text-foreground">
+                  {salesLoading ? "-" : formatAmount(period.data?.revenue ?? 0, sales?.currency ?? "BHD")}
+                </p>
+              </div>
+              <div className="text-right text-sm text-muted-foreground">
+                <p><span className="font-black text-foreground">{period.data?.tickets ?? 0}</span> tickets</p>
+                <p><span className="font-black text-foreground">{period.data?.orders ?? 0}</span> orders</p>
+              </div>
+            </div>
+          </Link>
+        ))}
       </div>
 
       <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.35 }}>
@@ -472,27 +501,43 @@ export default function DashboardPage() {
               <Activity className="h-5 w-5 animate-pulse text-primary" />
             </div>
 
-            {totalCheckIns > 0 ? (
-              <div className="space-y-6">
-                <div className="group flex items-start gap-4">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-500/10 text-green-500 transition-transform group-hover:scale-110">
-                    <CheckCircle className="h-5 w-5" />
+            {sales?.recentOrders?.length || totalCheckIns > 0 ? (
+              <div className="space-y-4">
+                {(sales?.recentOrders ?? []).map((order) => (
+                  <Link key={order.id} href={`/dashboard/orders?order=${order.id}`} className="group flex items-start gap-4 rounded-2xl p-2 transition-colors hover:bg-muted/60">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <Ticket className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="truncate text-sm font-black text-foreground">
+                        {order.name || order.email || "Guest"} bought {order.tickets} ticket{order.tickets === 1 ? "" : "s"}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {order.eventTitle ?? "Event"} · {formatAmount(order.total, order.currency)}
+                      </p>
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">
+                        {format(parseDbTimestamp(order.createdAt), "d MMM, h:mm a")}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+                {totalCheckIns > 0 ? (
+                  <div className="flex items-start gap-4 p-2">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-500/10 text-green-500">
+                      <CheckCircle className="h-5 w-5" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-black text-foreground">{totalCheckIns} guests checked in so far</p>
+                      <p className="text-xs text-muted-foreground">Across all your events</p>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-black italic text-foreground dark:text-white">
-                      {totalCheckIns} check-ins recorded
-                    </p>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70 dark:text-white/20">
-                      Live across your events
-                    </p>
-                  </div>
-                </div>
+                ) : null}
               </div>
             ) : (
               <div className="space-y-4 py-10 text-center">
                 <Clock className="mx-auto h-10 w-10 text-muted-foreground/30 dark:text-white/5" />
                 <p className="text-[10px] font-black uppercase leading-relaxed tracking-[0.2em] text-muted-foreground/70 dark:text-white/20">
-                  No recent activity yet
+                  No sales or check-ins yet
                 </p>
               </div>
             )}
