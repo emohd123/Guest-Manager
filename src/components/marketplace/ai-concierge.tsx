@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Sparkles, Send, X, BadgeCheck } from "lucide-react";
 import { formatEventPrice, type LocaleCode } from "@/lib/marketplace";
 import { StarBorder } from "@/components/visual/reactbits";
+import { cn } from "@/lib/utils";
 import type { MarketplaceEvent } from "@/types/marketplace";
 
 type ChatMessage = {
@@ -28,7 +29,16 @@ export function AiConcierge({ locale }: { locale: LocaleCode }) {
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [eventContext, setEventContext] = useState<AskAiDetail | null>(null);
+  const [atTop, setAtTop] = useState(true);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // On a phone the button would cover the category circles, so it waits until they are scrolled past.
+  useEffect(() => {
+    const update = () => setAtTop(window.scrollY < 160);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
 
   useEffect(() => {
     const handler = (raw: Event) => {
@@ -110,7 +120,7 @@ export function AiConcierge({ locale }: { locale: LocaleCode }) {
     <>
       {/* FAB */}
       {!open ? (
-        <StarBorder className="fixed bottom-24 end-4 z-[60] shadow-[0_10px_40px_rgba(34,211,238,0.35)] sm:bottom-6 sm:end-6">
+        <StarBorder className={cn("fixed bottom-20 end-4 z-[60] shadow-[0_10px_40px_rgba(34,211,238,0.35)] transition duration-300 sm:bottom-6 sm:end-6", atTop && "max-sm:invisible max-sm:translate-y-4 max-sm:opacity-0")}>
           <button
             type="button"
             onClick={() => setOpen(true)}

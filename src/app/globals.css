@@ -561,6 +561,10 @@ html:has([data-featured-hero]) .home-bar .home-bar-background {
 html:has([data-featured-hero]) .home-bar:not([data-solid]) {
   color: #ffffff;
 }
+html:has([data-featured-hero]) .home-bar:not([data-solid]) .brand-initial {
+  background: none;
+  color: inherit;
+}
 html:has([data-featured-hero]) .home-bar:not([data-solid]) .home-bar-button {
   border-color: rgba(255, 255, 255, 0.25);
   background-color: rgba(15, 23, 42, 0.45);
@@ -571,6 +575,27 @@ html:has([data-featured-hero]) .home-bar:not([data-solid]) .home-bar-button {
    stretched much past its real size, and its inner side melts into the background. */
 .featured-poster {
   width: min(100cqw, 100cqh * var(--ratio, 1.78));
+}
+/* A slightly taller picture (3:2) may slip a little under the top bar and the text to reach both edges. */
+@media (max-width: 639px) {
+  .featured-poster {
+    width: min(100cqw, 120cqh * var(--ratio, 1.78));
+  }
+}
+/* On a phone the pictures leave room for the category circles and the bottom menu, as in the app.
+   They never get so low that a wide poster (16:9) could not reach both edges of the screen. */
+.featured-height {
+  height: max(min(56.25vw + 274px, 540px), 100svh - 184px);
+}
+@media (min-width: 640px) {
+  .featured-height {
+    height: max(540px, 100svh - 225px);
+  }
+}
+@media (min-width: 1024px) {
+  .featured-height {
+    height: clamp(520px, 100svh - 235px, 900px);
+  }
 }
 @media (min-width: 1024px) {
   .featured-poster {

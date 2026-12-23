@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight, Heart, MapPin } from "lucide-react";
+import { Calendar, ChevronLeft, ChevronRight, Heart, MapPin } from "lucide-react";
 import { useFavorites } from "@/components/marketplace/use-favorites";
 import { formatEventPrice, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
 import { parseDbTimestamp } from "@/lib/timezones";
@@ -70,7 +70,7 @@ export function FeaturedEvents({ items, locale, onGuide }: { items: FeaturedEven
       data-featured-hero
       aria-roledescription="carousel"
       aria-label={ar ? "فعاليات مميزة" : "Featured events"}
-      className="relative h-[max(520px,calc(100svh-225px))] w-full bg-[#0B1120] lg:h-[clamp(520px,calc(100svh-235px),900px)]"
+      className="relative featured-height w-full bg-[#0B1120]"
       onTouchStart={hold} onTouchEnd={release} onTouchCancel={release}
       onMouseEnter={hold} onMouseLeave={release}
       onFocus={hold} onBlur={release}
@@ -128,7 +128,7 @@ function Slide({ featured, locale, first, saved, onSave, onGuide }: { featured: 
   const venue = own ? own.venueName || own.locationText || (ar ? "البحرين" : "Bahrain") : item ? (ar && item.venueAr) || item.venue : "";
   const category = own ? whatsOnCategoryLabel({ category: own.categorySlug ?? "" }, locale) || own.category : item ? whatsOnCategoryLabel(item, locale) : "";
 
-  const button = "flex min-h-[50px] flex-1 items-center justify-center rounded-full bg-white px-6 text-[15px] font-black text-slate-900 transition after:absolute after:inset-0 hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:max-w-xs";
+  const button = "flex min-h-12 flex-1 sm:min-h-[50px] items-center justify-center rounded-full bg-white px-6 text-[15px] font-black text-slate-900 transition after:absolute after:inset-0 hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:max-w-xs";
   const loading = first ? "eager" as const : "lazy" as const;
 
   return (
@@ -136,7 +136,7 @@ function Slide({ featured, locale, first, saved, onSave, onGuide }: { featured: 
       {fills ? <img src={featured.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover lg:hidden" /> : null}
       <div className={cn("absolute inset-0", fills && "hidden lg:block")}>
         <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl" />
-        <div className="absolute inset-x-0 bottom-[270px] top-[60px] flex justify-center [container-type:size] items-center lg:bottom-0 lg:end-0 lg:start-[33%] lg:top-[72px] lg:justify-end">
+        <div className="absolute inset-x-0 bottom-[222px] top-[52px] flex justify-center [container-type:size] items-center lg:bottom-0 lg:end-0 lg:start-[33%] lg:top-[72px] lg:justify-end">
           <div className="featured-poster relative shrink-0" style={size ? { "--width": `${size.width * MAX_STRETCH}px`, "--ratio": size.ratio } as React.CSSProperties : undefined}>
             {/* Soft mirrored copies above and under the poster carry its colours on. */}
             <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-x-0 bottom-[calc(100%-6px)] w-full -scale-y-100 blur-md" />
@@ -147,17 +147,17 @@ function Slide({ featured, locale, first, saved, onSave, onGuide }: { featured: 
       </div>
       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,8,20,0.6)_0%,rgba(5,8,20,0)_20%,rgba(5,8,20,0)_48%,rgba(5,8,20,0.8)_74%,rgba(5,8,20,0.94)_100%)] lg:bg-[linear-gradient(180deg,rgba(5,8,20,0.55)_0%,rgba(5,8,20,0)_16%,rgba(5,8,20,0)_90%,rgba(5,8,20,0.55)_100%)]" />
       <div className="absolute inset-0 hidden bg-gradient-to-r from-[#050814]/90 from-10% via-[#050814]/45 via-35% to-transparent to-55% rtl:bg-gradient-to-l lg:block" />
-      <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-11 sm:px-8 lg:bottom-auto lg:top-1/2 lg:max-w-[37%] lg:-translate-y-1/2 lg:pb-0 lg:pe-0 lg:ps-20">
+      <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-10 sm:px-8 sm:pb-11 lg:bottom-auto lg:top-1/2 lg:max-w-[37%] lg:-translate-y-1/2 lg:pb-0 lg:pe-0 lg:ps-20">
         {category ? <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold backdrop-blur-sm lg:text-sm">{category}</span> : null}
-        <h2 className="mt-2 line-clamp-3 text-[31px] font-black leading-[1.16] tracking-tight rtl:leading-[1.45] lg:text-4xl xl:text-5xl">{title}</h2>
-        <p className="mt-2 flex items-center gap-2 text-sm font-bold text-slate-200 lg:text-base"><CalendarDays className="h-4 w-4 shrink-0 text-cyan-200" /><span suppressHydrationWarning>{date}</span></p>
-        <p className="mt-1.5 flex items-center gap-2 text-sm font-bold text-slate-200 lg:text-base"><MapPin className="h-4 w-4 shrink-0 text-cyan-200" /><span className="line-clamp-1">{venue}</span></p>
-        <div className="mt-4 flex items-center gap-2.5 lg:mt-6">
+        <h2 className="mt-1.5 line-clamp-3 text-[28px] sm:mt-2 sm:text-[31px] font-black leading-[1.16] tracking-tight rtl:leading-[1.45] lg:text-4xl xl:text-5xl">{title}</h2>
+        <p className="mt-1.5 flex items-center gap-2 text-sm sm:mt-2 font-bold text-slate-200 lg:text-base"><Calendar className="h-4 w-4 shrink-0 text-cyan-200" /><span suppressHydrationWarning>{date}</span></p>
+        <p className="mt-1 flex items-center gap-2 text-sm font-bold text-slate-200 sm:mt-1.5 lg:text-base"><MapPin className="h-4 w-4 shrink-0 text-cyan-200" /><span className="line-clamp-1">{venue}</span></p>
+        <div className="mt-3 flex items-center gap-2.5 sm:mt-4 lg:mt-6">
           {own
             ? <Link href={withPublicLocale(own.publicUrl, locale)} className={button}>{ar ? "احجز تذكرتك" : "Get tickets"} · {formatEventPrice(own, locale)}</Link>
             : item ? <button type="button" onClick={() => onGuide(item)} className={button}>{ar ? "عرض الفعالية" : "See event"}</button> : null}
           {own ? (
-            <button type="button" aria-pressed={saved} aria-label={ar ? "حفظ الفعالية" : "Save event"} onClick={onSave} className="relative z-10 flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-slate-900/45 transition hover:bg-slate-900/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+            <button type="button" aria-pressed={saved} aria-label={ar ? "حفظ الفعالية" : "Save event"} onClick={onSave} className="relative z-10 flex h-12 w-12 shrink-0 sm:h-[50px] sm:w-[50px] items-center justify-center rounded-full border border-white/25 bg-slate-900/45 transition hover:bg-slate-900/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               <Heart className={cn("h-5 w-5", saved && "fill-pink-400 text-pink-400")} />
             </button>
           ) : null}
