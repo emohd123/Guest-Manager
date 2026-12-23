@@ -37,17 +37,6 @@ export function walletGroupEnded(group: WalletEventGroup, now = Date.now()) {
   const end = eventTime(group, "ends_at") ?? eventTime(group, "starts_at");
   return end !== null && end <= now;
 }
-// Customers look for their next event first: upcoming events soonest first,
-// then past events most recent first, then tickets without event details.
-export function sortWalletGroups(groups: WalletEventGroup[], now = Date.now()): WalletEventGroup[] {
-  const rank = (group: WalletEventGroup) => eventTime(group, "starts_at") === null ? 2 : walletGroupEnded(group, now) ? 1 : 0;
-  return [...groups].sort((a, b) => {
-    const byRank = rank(a) - rank(b);
-    if (byRank) return byRank;
-    const startA = eventTime(a, "starts_at") ?? 0, startB = eventTime(b, "starts_at") ?? 0;
-    return rank(a) === 0 ? startA - startB : startB - startA;
-  });
-}
 
 function first<T>(value: T | T[] | null | undefined): T | null {
   return (Array.isArray(value) ? value[0] : value) ?? null;

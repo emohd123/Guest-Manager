@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { LinearGradient } from "expo-linear-gradient";
 import { BrandWordmark } from "../ui/BrandWordmark";
+import { Picture } from "../ui/Picture";
 import { Text } from "../ui/typography";
 import * as DocumentPicker from "expo-document-picker";
 import { accessPrivateEvent, fetchPrivateConference, submitPrivateConferenceQuestion, updatePrivateConferenceAgenda, UnauthorizedError } from "../api/mobileClient";
@@ -21,6 +22,7 @@ type Section = "home" | "agenda" | "speakers" | "resources" | "questions";
 export function NativeConferenceScreen({ locale, onExit, onSignIn }: { locale: AppLocale; onExit: () => void; onSignIn?: () => void }) {
   const ar = locale === "ar";
   const s = useNativeStyles();
+  const windowWidth = useWindowDimensions().width;
   const tr = (en: string, arabic: string) => ar ? arabic : en;
   const [session, setSession] = useState<PrivateConferenceSession | null>(null);
   const [ready, setReady] = useState(false);
@@ -145,7 +147,7 @@ export function NativeConferenceScreen({ locale, onExit, onSignIn }: { locale: A
         <NativeButton title={tr("Open conference", "فتح المؤتمر")} busy={busy} disabled={!username.trim() || !code.trim()} onPress={() => void login()} />
         <NativeButton secondary title={tr("Choose another conference", "اختيار مؤتمر آخر")} onPress={() => setChosen(null)} />
       </View> : listing.map((item) => <View key={item.id} style={{ borderRadius: 28, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF", borderWidth: 1, borderColor: dark ? "#292929" : "#E2E8F0" }}>
-        {item.coverImageUrl ? <Image source={{ uri: item.coverImageUrl }} style={{ width: "100%", height: 190 }} /> : null}
+        {item.coverImageUrl ? <Picture uri={item.coverImageUrl} width={windowWidth} style={{ width: "100%", height: 190 }} /> : null}
         <View style={{ padding: 20, gap: 10 }}>
           <Text style={{ color: dark ? "#22D3EE" : "#0891B2", fontSize: 11, fontWeight: "900", letterSpacing: 1.6 }}>{new Date(item.startsAt).toLocaleDateString(ar ? "ar-BH" : "en-BH", { timeZone: "Asia/Bahrain", month: "short", day: "numeric", year: "numeric" }).toUpperCase()}</Text>
           <Text style={[{ color: dark ? "#F1F5F9" : "#0F172A", fontSize: 22, lineHeight: 28, fontWeight: "900" }, direction(locale)]}>{item.title}</Text>

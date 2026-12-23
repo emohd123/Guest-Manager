@@ -7,20 +7,13 @@
 3. Default production API is `https://www.iticket.info`; set `EXPO_PUBLIC_API_URL` only when testing against a non-production API
 4. `npm run start`
 
-## Included Screens
+## Where things are
 
-- Auth choice for staff and visitors
-- Staff pairing with token, access code plus PIN, or QR token
-- Event summary and guest list
-- Ticket scanning with camera or manual entry
-- Walk-up registration
-- Activity and sync status
-
-## Offline Foundation
-
-- SQLite guest cache: `src/storage/guestCache.ts`
-- SQLite mutation queue: `src/storage/offlineQueue.ts`
-- Replay loop with `clientMutationId`: `src/sync/replay.ts`
+- `App.tsx`: opening animation, welcome slides and the main screen
+- `src/screens/NativeMarketplaceScreen.tsx`: home, search, favourites and the way to every other screen
+- `src/screens/NativeAccountScreen.tsx`: sign-in, account and My tickets
+- `src/screens/NativeStaffScreen.tsx`: door scanner
+- `src/screens/NativeOrganizerScreen.tsx`: organizer reports
 
 ## Release Profiles
 

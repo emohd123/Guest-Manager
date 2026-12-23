@@ -1,12 +1,17 @@
 import React from "react";
-import { Image, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
+import { Picture } from "./Picture";
 import { Text } from "./typography";
 import { useAppAppearance } from "../features/appAppearance";
+import { formatDate } from "../features/format";
 import { bahrainDate } from "../features/discoveryFilters";
 import { eventPrice, eventTitle, type AppLocale } from "../features/nativeMarketplace";
 import { isOnDay, whatsOnDates, whatsOnDay, type WhatsOnItem } from "../features/whatsOn";
 import type { DiscoverEvent } from "../types";
+
+// How wide a 16:9 picture is when it fills the 84-high end of a row.
+const ROW_PICTURE = 150;
 
 /** One event in a list: its picture, name, date and place. */
 export function EventRow({ locale, title, date, place, imageUrl, onPress }: { locale: AppLocale; title: string; date: string; place: string; imageUrl?: string | null; onPress: () => void }) {
@@ -15,7 +20,7 @@ export function EventRow({ locale, title, date, place, imageUrl, onPress }: { lo
   const align = ar ? "right" as const : "left" as const;
   return <Pressable accessibilityRole="button" onPress={onPress} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: dark ? "#181818" : "#F1F5FC", minHeight: 84 }}>
     {/* Absolute, so the picture fills the row and never sets its height. */}
-    <View style={{ width: 112, alignSelf: "stretch", backgroundColor: dark ? "#111111" : "#E5EBF5" }}>{imageUrl ? <Image source={{ uri: imageUrl }} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} resizeMode="cover" /> : null}</View>
+    <View style={{ width: 112, alignSelf: "stretch", backgroundColor: dark ? "#111111" : "#E5EBF5" }}>{imageUrl ? <Picture uri={imageUrl} width={ROW_PICTURE} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} resizeMode="cover" /> : null}</View>
     <View style={{ flex: 1, paddingHorizontal: 11, paddingVertical: 9, gap: 2 }}>
       <Text numberOfLines={2} style={{ color: dark ? "#F1F5F9" : "#101B32", fontSize: 13, lineHeight: 20, fontWeight: "700", textAlign: align }}>{title}</Text>
       <Text numberOfLines={1} style={{ color: dark ? "#67E8F9" : "#007F99", fontSize: 11, lineHeight: 17, fontWeight: "700", textAlign: align }}>{date}</Text>
@@ -65,7 +70,7 @@ export function EventTimeline({ days, events, items, locale, onEvent, onGuide }:
         <Text style={{ color: "white", fontSize: 18, lineHeight: 24, fontWeight: "900" }}>{whatsOnDay(day, locale, { day: "numeric" })}</Text>
         <Text style={{ color: "white", fontSize: ar ? 9 : 10, lineHeight: 15, fontWeight: "700" }}>{whatsOnDay(day, locale, { month: "short" })}</Text>
       </>, near ? `${near} · ${name}` : name, own.length + listed.length, index === groups.length - 1, <>
-        {own.map((event) => <EventRow key={event.id} locale={locale} title={eventTitle(event, locale)} date={`${new Date(event.startsAt).toLocaleTimeString(ar ? "ar-BH" : "en-BH", { hour: "numeric", minute: "2-digit", timeZone: event.timezone || "Asia/Bahrain" })} · ${eventPrice(event, locale)}`} place={(ar ? event.venueNameAr : null) || event.venueName || event.companyName} imageUrl={event.coverImageUrl} onPress={() => onEvent(event)} />)}
+        {own.map((event) => <EventRow key={event.id} locale={locale} title={eventTitle(event, locale)} date={`${formatDate(new Date(event.startsAt), ar ? "ar-BH" : "en-BH", { hour: "numeric", minute: "2-digit", timeZone: event.timezone || "Asia/Bahrain" })} · ${eventPrice(event, locale)}`} place={(ar ? event.venueNameAr : null) || event.venueName || event.companyName} imageUrl={event.coverImageUrl} onPress={() => onEvent(event)} />)}
         {listed.map(guideRow)}
       </>);
     })}

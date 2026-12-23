@@ -38,14 +38,14 @@ export function homeCategories(events: DiscoverEvent[], seasons: WhatsOnSeason[]
 }
 
 /** A sideways row of round category photos, starting with "All". `selected` puts a ring around one. */
-export function CategoryCircles({ locale, categories, selected, onPress }: { locale: AppLocale; categories: CategoryCircle[]; selected?: string; onPress: (category: string) => void }) {
+export const CategoryCircles = React.memo(function CategoryCircles({ locale, categories, selected, onPress }: { locale: AppLocale; categories: CategoryCircle[]; selected?: string; onPress: (category: string) => void }) {
   const { dark } = useAppAppearance();
   const ar = locale === "ar";
   const rail = useRef<ScrollView>(null);
   return <ScrollView testID="category-circles" key={locale} ref={rail} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (ar) rail.current?.scrollToEnd({ animated: false }); }} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ flexDirection: ar ? "row-reverse" : "row", gap: 8, paddingHorizontal: 12 }}>
     {[{ key: "", title: ar ? "الكل" : "All" } as CategoryCircle, ...categories].map(({ key, title, photo }) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: key === selected }} onPress={() => onPress(key)} style={{ width: 76, alignItems: "center", gap: 6 }}>
       <View style={{ width: 58, height: 58, borderRadius: 29, padding: 2, borderWidth: 3, borderColor: key === selected ? "#2563EB" : "transparent" }}><View style={{ flex: 1, borderRadius: 999, overflow: "hidden", backgroundColor: dark ? "#344352" : "#E2E8F0" }}><Image accessible={false} source={{ uri: photo ?? categoryPhoto(key) }} resizeMode="cover" style={{ width: "100%", height: "100%" }} /></View></View>
-      <Text numberOfLines={3} style={{ color: dark ? "#F1F5F9" : "#101B32", fontSize: 10, lineHeight: 16, fontWeight: "700", textAlign: "center" }}>{title}</Text>
+      <Text numberOfLines={3} maxFontSizeMultiplier={1.2} style={{ color: dark ? "#F1F5F9" : "#101B32", fontSize: 10, lineHeight: 16, fontWeight: "700", textAlign: "center" }}>{title}</Text>
     </Pressable>)}
   </ScrollView>;
-}
+});

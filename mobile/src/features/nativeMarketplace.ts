@@ -1,4 +1,5 @@
 import type { DiscoverEvent } from "../types";
+import { formatCurrency, formatDate } from "./format";
 
 export type AppLocale = "en" | "ar";
 
@@ -6,8 +7,8 @@ export function nativeEventDate(value: string, locale: AppLocale, timezone?: str
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return locale === "ar" ? "سيتم الإعلان عن الموعد" : "Date to be announced";
   const options: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric", ...(includeTime ? { hour: "numeric", minute: "2-digit" } : {}) };
-  try { return date.toLocaleString(locale === "ar" ? "ar-BH" : "en-BH", { ...options, timeZone: timezone || "Asia/Bahrain" }); }
-  catch { return date.toLocaleString(locale === "ar" ? "ar-BH" : "en-BH", { ...options, timeZone: "Asia/Bahrain" }); }
+  try { return formatDate(date, locale === "ar" ? "ar-BH" : "en-BH", { ...options, timeZone: timezone || "Asia/Bahrain" }); }
+  catch { return formatDate(date, locale === "ar" ? "ar-BH" : "en-BH", { ...options, timeZone: "Asia/Bahrain" }); }
 }
 
 export function normalizeNativeBarcode(value: string) {
@@ -33,15 +34,18 @@ export function searchable(text: string) {
   return text.normalize("NFD").replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640'’‘`]/g, "").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").toLowerCase().trim();
 }
 
-/** True when every typed word is somewhere in the texts. */
-export function matchesSearch(texts: Array<string | null | undefined>, query: string) {
-  const text = searchable(texts.filter(Boolean).join(" "));
+/** True when every typed word is somewhere in the texts of `owner`, the event they belong to. */
+export function matchesSearch(owner: object, texts: () => Array<string | null | undefined>, query: string) {
+  // Cleaning up the texts is the slow part, so it is done once per event and not on every typed letter.
+  let text = searchTexts.get(owner);
+  if (text === undefined) { text = searchable(texts().filter(Boolean).join(" ")); searchTexts.set(owner, text); }
   return searchable(query).split(" ").every((word) => text.includes(word));
 }
+const searchTexts = new WeakMap<object, string>();
 
 export function filterEvents(events: DiscoverEvent[], query: string, saved?: string[]) {
   return events.filter((event) => (!saved || saved.includes(event.id)) &&
-    (!query.trim() || matchesSearch([event.title, event.titleAr, event.venueName, event.venueNameAr,
+    (!query.trim() || matchesSearch(event, () => [event.title, event.titleAr, event.venueName, event.venueNameAr,
       event.companyName, event.category, event.categoryAr, event.locationText], query)));
 }
 
@@ -66,9 +70,7 @@ export function eventPrice(event: DiscoverEvent, locale: AppLocale) {
   const currency = event.currency || "BHD";
   let amount: string;
   try {
-    amount = new Intl.NumberFormat(locale === "ar" ? "ar-BH" : "en-BH", {
-      style: "currency", currency,
-    }).format(event.minPrice / 100);
+    amount = formatCurrency(event.minPrice / 100, locale === "ar" ? "ar-BH" : "en-BH", currency);
   } catch { amount = `${currency} ${(event.minPrice / 100).toFixed(3)}`; }
   // "From" only when there is more than one price. Older server answers have no maxPrice.
   const highest = event.maxPrice ?? Math.max(event.minPrice, ...(event.ticketTypes ?? []).map((ticket) => ticket.price));

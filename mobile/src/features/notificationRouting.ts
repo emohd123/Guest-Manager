@@ -1,5 +1,4 @@
-export const EXPO_TOKEN_PATTERN =
-  /^(?:ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$/;
+
 
 export function notificationDestination(
   data: Record<string, unknown>,

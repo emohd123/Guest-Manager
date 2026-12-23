@@ -1,11 +1,11 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, Switch, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { Text, TextInput } from "./typography";
 import { CategoryCircles, type CategoryCircle } from "./CategoryCircles";
 import { filterWhatsOn } from "./WhatsOnSection";
 import { useAppAppearance } from "../features/appAppearance";
-import { bahrainDate, discoveryMatches, filterCount, homeCategorySections, noFilters, type SearchFilters } from "../features/discoveryFilters";
+import { bahrainDate, discoveryMatches, eventCategoryKey, filterCount, homeCategorySections, noFilters, type SearchFilters } from "../features/discoveryFilters";
 import { filterEvents, type AppLocale } from "../features/nativeMarketplace";
 import { whatsOnDay, type WhatsOnGuide } from "../features/whatsOn";
 import type { DiscoverEvent } from "../types";
@@ -33,14 +33,15 @@ export function SearchHeader({ events, guide, locale, query, onQuery, filters, o
   const number = (value: number) => value.toLocaleString(ar ? "ar-BH" : "en-BH");
 
   // Each category shows how many events it has with the other filters and the typed words applied.
-  const countIn = (category: string) => {
-    const others = { ...filters, category };
-    return filterEvents(events, query).filter((event) => discoveryMatches(event, others)).length + filterWhatsOn(guide, others, query).length;
-  };
-  const categories: (CategoryCircle & { count: number })[] = [
-    ...guide.seasons.map((season) => ({ key: season.slug, title: ar ? season.labelAr : season.label, photo: season.imageUrl })),
-    ...homeCategorySections(events, locale).filter((item) => !guide.seasons.some((season) => season.slug === item.key)),
-  ].map((item) => ({ ...item, count: countIn(item.key) })).filter((item) => item.count || item.key === filters.category);
+  const categories = useMemo<(CategoryCircle & { count: number })[]>(() => {
+    const others = { ...filters, category: "" };
+    const own = filterEvents(events, query).filter((event) => discoveryMatches(event, others)), listed = filterWhatsOn(guide, others, query);
+    const countIn = (category: string) => own.filter((event) => eventCategoryKey(event) === category).length + listed.filter((item) => item.category === category || item.alsoCategory === category).length;
+    return [
+      ...guide.seasons.map((season) => ({ key: season.slug, title: ar ? season.labelAr : season.label, photo: season.imageUrl })),
+      ...homeCategorySections(events, locale).filter((item) => !guide.seasons.some((season) => season.slug === item.key)),
+    ].map((item) => ({ ...item, count: countIn(item.key) })).filter((item) => item.count || item.key === filters.category);
+  }, [ar, events, filters, guide, locale, query]);
 
   const dateLabel = isDate(filters.day) ? whatsOnDay(filters.day, locale, { weekday: "short", day: "numeric", month: "short" }) : ar ? "اختر تاريخًا" : "Choose a date";
   const chip = (key: string, label: string, on: boolean, onPress: () => void, icon?: React.ComponentProps<typeof Feather>["name"]) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={{ flexDirection: row, alignItems: "center", gap: 6, minHeight: 38, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: on ? "#2563EB" : line, backgroundColor: on ? "#2563EB" : page }}>

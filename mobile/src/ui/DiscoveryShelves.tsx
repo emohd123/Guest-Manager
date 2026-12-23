@@ -1,7 +1,9 @@
 import React from "react";
-import { FlatList, Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { FlatList, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
+import { Picture } from "./Picture";
 import { Text } from "./typography";
+import { formatDate } from "../features/format";
 import { useAppAppearance } from "../features/appAppearance";
 import { eventPrice, eventTitle, type AppLocale } from "../features/nativeMarketplace";
 import type { DiscoverEvent } from "../types";
@@ -12,10 +14,10 @@ function posterDate(event: DiscoverEvent, locale: AppLocale) {
   if (!Number.isFinite(date.getTime())) return { day: "—", month: "" };
   const options = { timeZone: event.timezone || "Asia/Bahrain" };
   const language = locale === "ar" ? "ar-BH" : "en-BH";
-  return { day: date.toLocaleDateString(language, { ...options, day: "numeric" }), month: date.toLocaleDateString(language, { ...options, month: "short" }) };
+  return { day: formatDate(date, language, { ...options, day: "numeric" }), month: formatDate(date, language, { ...options, month: "short" }) };
 }
 
-export function DiscoveryShelves({ events, locale, onOpen, onViewAll, saved, onSave }: {
+export const DiscoveryShelves = React.memo(function DiscoveryShelves({ events, locale, onOpen, onViewAll, saved, onSave }: {
   events: DiscoverEvent[]; locale: AppLocale; onOpen: (event: DiscoverEvent) => void;
   onViewAll: (category: string) => void; saved: string[]; onSave: (id: string) => void;
 }) {
@@ -36,10 +38,10 @@ export function DiscoveryShelves({ events, locale, onOpen, onViewAll, saved, onS
           <Feather name={ar ? "chevron-left" : "chevron-right"} size={14} color={dark ? "#67E8F9" : "#007F99"} />
         </Pressable>
       </View>
-      <FlatList horizontal inverted={ar} data={section.items} keyExtractor={(event) => event.id} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail} snapToInterval={cardWidth + 12} decelerationRate="fast" renderItem={({ item }) => <View style={[styles.card, { width: cardWidth, backgroundColor: dark ? "#181818" : "#F1F5FC" }]}>
+      <FlatList horizontal inverted={ar} data={section.items} keyExtractor={(event) => event.id} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail} snapToInterval={cardWidth + 12} decelerationRate="fast" initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} renderItem={({ item }) => <View style={[styles.card, { width: cardWidth, backgroundColor: dark ? "#181818" : "#F1F5FC" }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={eventTitle(item, locale)} onPress={() => onOpen(item)}>
           <View style={styles.poster}>
-            {item.coverImageUrl ? <Image source={{ uri: item.coverImageUrl }} style={styles.image} resizeMode="cover" /> : <View style={[styles.image, styles.fallback]}><Feather name="calendar" size={36} color="#67E8F9" /></View>}
+            {item.coverImageUrl ? <Picture uri={item.coverImageUrl} width={cardWidth} style={styles.image} resizeMode="cover" /> : <View style={[styles.image, styles.fallback]}><Feather name="calendar" size={36} color="#67E8F9" /></View>}
             <View style={styles.price}><Text style={styles.priceText}>{eventPrice(item, locale)}</Text></View>
           </View>
           <View style={[styles.copy, ar && styles.reverse]}>
@@ -51,7 +53,7 @@ export function DiscoveryShelves({ events, locale, onOpen, onViewAll, saved, onS
       </View>} />
     </View>)}
   </View>;
-}
+});
 const styles = StyleSheet.create({
   sectionHeader: { paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 10 },
   reverse: { flexDirection: "row-reverse" }, viewAll: { flexDirection: "row", alignItems: "center", minHeight: 44, gap: 3 },

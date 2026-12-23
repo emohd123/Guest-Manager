@@ -1,3 +1,4 @@
+import { formatDate } from "./format";
 import type { AppLocale } from "./nativeMarketplace";
 
 /** A public event by another organizer. A guide only: iTicket does not sell these. */
@@ -21,7 +22,7 @@ export type WhatsOnSeason = { slug: string; label: string; labelAr: string; imag
 export type WhatsOnGuide = { items: WhatsOnItem[]; seasons: WhatsOnSeason[] };
 
 export function whatsOnDay(day: string, locale: AppLocale, options: Intl.DateTimeFormatOptions) {
-  return new Date(`${day}T09:00:00Z`).toLocaleDateString(locale === "ar" ? "ar-BH" : "en-GB", { timeZone: "Asia/Bahrain", ...options });
+  return formatDate(new Date(`${day}T09:00:00Z`), locale === "ar" ? "ar-BH" : "en-GB", { timeZone: "Asia/Bahrain", ...options });
 }
 export function whatsOnDates(item: Pick<WhatsOnItem, "from" | "to" | "repeats" | "repeatsAr">, locale: AppLocale) {
   const repeats = (locale === "ar" && item.repeatsAr) || item.repeats;
@@ -38,7 +39,7 @@ export function isOnDay(item: Pick<WhatsOnItem, "from" | "to" | "hours" | "repea
   if (day < item.from || day > item.to) return false;
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
   const text = `${item.repeats || item.hours}`.toLowerCase();
-  if (new RegExp(`closed on ${WEEKDAYS[weekday]}`).test(item.hours.toLowerCase())) return false;
+  if (item.hours.toLowerCase().includes(`closed on ${WEEKDAYS[weekday]}`)) return false;
   // Only a text that starts with the days limits them: "Every Friday and Saturday", "Thursday to Saturday, from 5:00 PM".
   const found = /^(?:every )?(\w+day)(?: (and|to) (\w+day))?(?:,|$)/.exec(text);
   const first = WEEKDAYS.indexOf(found?.[1] ?? "");

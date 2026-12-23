@@ -45,9 +45,10 @@ export function previewHomeSections(events: DiscoverEvent[], locale: "en" | "ar"
     { key: "upcoming", title: ar ? "الفعاليات القادمة" : "Coming up", items: [...events].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).slice(0, 8) },
   ];
 }
+/** The Bahrain calendar day, YYYY-MM-DD. */
 export function bahrainDate(value: Date) {
-  const parts = new Intl.DateTimeFormat("en", { timeZone: "Asia/Bahrain", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
-  return ["year", "month", "day"].map((key) => parts.find((part) => part.type === key)?.value).join("-");
+  // Bahrain is always three hours ahead of UTC.
+  return new Date(value.getTime() + 3 * 3600000).toISOString().slice(0, 10);
 }
 const addDays = (day: string, count: number) => new Date(Date.parse(`${day}T00:00:00Z`) + count * 86400000).toISOString().slice(0, 10);
 
