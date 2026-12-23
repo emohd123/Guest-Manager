@@ -9,7 +9,7 @@ import { BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Headphones, Heart,
 import { Button } from "@/components/ui/button";
 import Dock from "@/components/ui/dock";
 import { WhatsOnSection } from "@/components/marketplace/whats-on-section";
-import { isInCategory, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
+import { matchesWhatsOn, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
 import { AiConcierge } from "@/components/marketplace/ai-concierge";
 import { Reveal, Spotlight } from "@/components/visual/reactbits";
 import { eventCategories, formatEventPrice, normalizeLocale, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
@@ -482,7 +482,7 @@ export function MarketplaceClient({
           </div>
         </section>
 
-        {heroEvents.length > 0 || loading || !(mode === "home" && guideItems.some((item) => !category || isInCategory(item, category)) && !query.trim() && !dateFilter) ? (
+        {heroEvents.length > 0 || loading || !(mode === "home" && guideItems.some((item) => matchesWhatsOn(item, { category, query, day: dateFilter }))) ? (
         <section className="mb-20">
           <div className="mb-7 flex items-end justify-between gap-6">
             <div>
@@ -504,7 +504,7 @@ export function MarketplaceClient({
         </section>
         ) : null}
 
-        {mode === "home" && !query.trim() && !dateFilter ? <WhatsOnSection locale={locale} category={category} onLoaded={whatsOnLoaded} /> : null}
+        {mode === "home" ? <WhatsOnSection locale={locale} category={category} query={query} day={dateFilter} onLoaded={whatsOnLoaded} /> : null}
 
         {mode === "home" && publicCategories.length > 0 ? (
           <section className="mb-16">

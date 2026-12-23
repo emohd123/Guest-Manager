@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CalendarDays, ChevronRight, Clock, ExternalLink, MapPin, PlusCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { withPublicLocale, type LocaleCode } from "@/lib/marketplace";
-import { isInCategory, splitWhatsOn, whatsOnCategories, whatsOnDates, whatsOnDay, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
+import { matchesWhatsOn, splitWhatsOn, whatsOnCategories, whatsOnDates, whatsOnDay, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
 
 const copy = {
   en: {
@@ -20,7 +20,7 @@ const copy = {
   },
 };
 
-export function WhatsOnSection({ locale, category, onLoaded }: { locale: LocaleCode; category: string; onLoaded: (items: WhatsOnItem[], seasons: SeasonalCategory[]) => void }) {
+export function WhatsOnSection({ locale, category = "", query = "", day = "", onLoaded }: { locale: LocaleCode; category?: string; query?: string; day?: string; onLoaded: (items: WhatsOnItem[], seasons: SeasonalCategory[]) => void }) {
   const [items, setItems] = useState<WhatsOnItem[]>([]);
   const [seasons, setSeasons] = useState<SeasonalCategory[]>([]);
   const [open, setOpen] = useState<WhatsOnItem | null>(null);
@@ -32,16 +32,18 @@ export function WhatsOnSection({ locale, category, onLoaded }: { locale: LocaleC
     fetch("/api/mobile/v1/whats-on", { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : { items: [] }))
       .then((data: { items?: WhatsOnItem[]; seasons?: SeasonalCategory[] }) => { setItems(data.items ?? []); setSeasons(data.seasons ?? []); onLoaded(data.items ?? [], data.seasons ?? []); })
-      .catch(() => undefined);
+      .catch(() => { if (!controller.signal.aborted) onLoaded([], []); });
     return () => controller.abort();
   }, [onLoaded]);
 
-  const visible = items.filter((item) => !category || isInCategory(item, category));
+  const visible = items.filter((item) => matchesWhatsOn(item, { category, query, day }));
   if (!visible.length) return null;
+  // A search or a chosen day shows one list of everything that fits.
+  const filtered = !!query.trim() || !!day;
   // The guide's own categories get a row each, so they don't crowd out the rest. A chosen one lists all its events together.
   const chosen = seasons.find((season) => season.slug === category);
-  const seasonRows = chosen ? [{ season: chosen, items: visible }] : seasons.map((season) => ({ season, items: visible.filter((item) => item.category === season.slug) })).filter((row) => row.items.length);
-  const { now, later } = splitWhatsOn(chosen ? [] : visible.filter((item) => !seasons.some((season) => season.slug === item.category)));
+  const seasonRows = filtered ? [] : chosen ? [{ season: chosen, items: visible }] : seasons.map((season) => ({ season, items: visible.filter((item) => item.category === season.slug) })).filter((row) => row.items.length);
+  const { now, later } = splitWhatsOn(chosen || filtered ? [] : visible.filter((item) => !seasons.some((season) => season.slug === item.category)));
   const name = (item: WhatsOnItem) => (ar && item.titleAr) || item.title;
   const place = (item: WhatsOnItem) => (ar && item.venueAr) || item.venue;
   const label = (item: WhatsOnItem) => { const found = whatsOnCategories.find((entry) => entry.slug === item.category); return ar ? found?.labelAr : found?.label; };
@@ -67,6 +69,8 @@ export function WhatsOnSection({ locale, category, onLoaded }: { locale: LocaleC
   return (
     <section aria-labelledby="whats-on-title" className="mb-20">
       <h2 id="whats-on-title" className="text-2xl font-black tracking-tight sm:text-4xl">{t.title}</h2>
+
+      {filtered ? <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visible.map((item) => card(item))}</div> : null}
 
       {seasonRows.map(({ season, items: events }) => (
         <div key={season.slug}>

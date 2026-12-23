@@ -55,6 +55,44 @@ export function isInCategory(item: Pick<WhatsOnItem, "category" | "alsoCategory"
   return item.category === slug || item.alsoCategory === slug;
 }
 
+/** Lower case, without accents, Arabic vowel marks or punctuation, so "barcelo" finds "Barceló" and "new years" finds "New Year's". */
+export function searchable(text: string) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640'’‘`]/g, "").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").toLowerCase().trim();
+}
+
+/** True when every typed word is somewhere in the texts. */
+export function matchesSearch(texts: Array<string | null | undefined>, query: string) {
+  const text = searchable(texts.filter(Boolean).join(" "));
+  return searchable(query).split(" ").every((word) => text.includes(word));
+}
+
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/** True when the event runs on that day (YYYY-MM-DD), including weekly events and days it is closed. */
+export function isOnDay(item: Pick<WhatsOnItem, "from" | "to" | "hours" | "repeats">, day: string) {
+  if (day < item.from || day > item.to) return false;
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const text = `${item.repeats || item.hours}`.toLowerCase();
+  if (new RegExp(`closed on ${WEEKDAYS[weekday]}`).test(item.hours.toLowerCase())) return false;
+  // Only a text that starts with the days limits them: "Every Friday and Saturday", "Thursday to Saturday, from 5:00 PM".
+  const found = /^(?:every )?(\w+day)(?: (and|to) (\w+day))?(?:,|$)/.exec(text);
+  const first = WEEKDAYS.indexOf(found?.[1] ?? "");
+  if (first < 0) return true;
+  const last = WEEKDAYS.indexOf(found?.[3] ?? "");
+  if (last < 0) return weekday === first;
+  return found?.[2] === "to" ? (weekday - first + 7) % 7 <= (last - first + 7) % 7 : weekday === first || weekday === last;
+}
+
+export type WhatsOnFilter = { category?: string; query?: string; /** "today", "tomorrow" or YYYY-MM-DD. */ day?: string };
+
+export function matchesWhatsOn(item: WhatsOnItem, { category, query, day }: WhatsOnFilter) {
+  if (category && !isInCategory(item, category)) return false;
+  if (day && !isOnDay(item, day === "today" ? bahrainToday() : day === "tomorrow" ? addDays(bahrainToday(), 1) : day)) return false;
+  if (!query?.trim()) return true;
+  const labels = whatsOnCategories.filter((entry) => isInCategory(item, entry.slug)).flatMap((entry) => [entry.label, entry.labelAr]);
+  return matchesSearch([item.title, item.titleAr, item.venue, item.venueAr, item.repeats, item.repeatsAr, item.imageCredit, ...labels], query);
+}
+
 /** The guide's own categories that have events right now. */
 export function currentSeasons(items: WhatsOnItem[]) {
   return seasonalCategories.filter((season) => items.some((item) => isInCategory(item, season.slug)));
