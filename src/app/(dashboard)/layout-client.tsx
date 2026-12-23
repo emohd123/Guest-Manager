@@ -7,7 +7,6 @@ import { DashboardSidebar, MobileEventSidebar } from "@/components/layout/dashbo
 import { DashboardTopbar } from "@/components/layout/dashboard-topbar";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { trpc } from "@/lib/trpc/client";
-import { motion, AnimatePresence } from "framer-motion";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 export default function DashboardLayoutClient({ children }: { children: React.ReactNode }) {
@@ -58,7 +57,7 @@ export default function DashboardLayoutClient({ children }: { children: React.Re
       <div className={cn("flex flex-1 flex-col overflow-hidden transition-all duration-300 relative z-30", collapsed ? "lg:ml-16" : "lg:ml-64")}>
         <DashboardTopbar onMenuClick={() => setMobileOpen(true)} companyName={company?.name ?? "Company"} />
         <main className="flex-1 overflow-y-auto p-4 lg:p-8 pb-24 relative z-0">
-          {mounted ? <AnimatePresence mode="wait"><motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.4, ease: "easeOut" }} className="h-full">{children}</motion.div></AnimatePresence> : <div className="h-full rounded-[32px] border border-border bg-card/60 animate-pulse" />}
+          {mounted ? <div key={pathname} className="h-full animate-in fade-in duration-200">{children}</div> : <div className="h-full rounded-[32px] border border-border bg-card/60 animate-pulse" />}
         </main>
       </div>
     </div>

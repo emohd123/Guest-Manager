@@ -1,7 +1,7 @@
 "use client";
 
-import { parseDbTimestamp } from "@/lib/timezones";
-import { useEffect, useMemo, useState } from "react";
+import { eventLocalTime } from "@/lib/timezones";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { arSA } from "date-fns/locale";
@@ -12,6 +12,8 @@ import { FeaturedEvents, featuredEvents } from "@/components/marketplace/feature
 import { WhatsOnDetails, WhatsOnSection } from "@/components/marketplace/whats-on-section";
 import { searchHref } from "@/lib/discovery-filters";
 import type { WhatsOnGuide, WhatsOnItem } from "@/lib/whats-on";
+import { Photo } from "@/components/shared/photo";
+import { useFavorites } from "@/components/marketplace/use-favorites";
 import { AiConcierge } from "@/components/marketplace/ai-concierge";
 import { Reveal, Spotlight } from "@/components/visual/reactbits";
 import { eventCategories, formatEventPrice, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
@@ -179,7 +181,7 @@ export function MarketplaceClient({ data, guide, locale }: MarketplaceClientProp
                 {locale === "ar" ? "طرق دفع آمنة" : "Secure payments"}
               </p>
               <div className="mt-4 flex flex-wrap gap-2.5 lg:justify-end">
-                {["Visa", "Mastercard", "Apple Pay", "Benefit", "Google Pay"].map((p) => (
+                {["Visa", "Mastercard", "Benefit"].map((p) => (
                   <span
                     key={p}
                     className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-black text-slate-800"
@@ -199,17 +201,17 @@ export function MarketplaceClient({ data, guide, locale }: MarketplaceClientProp
 }
 
 const enTrust = [
-  { icon: ShieldCheck, title: "Secure checkout", body: "Encrypted payments with Visa, Mastercard, Apple Pay & Benefit." },
+  { icon: ShieldCheck, title: "Secure checkout", body: "Encrypted payments with Visa, Mastercard and Benefit." },
   { icon: Zap, title: "Instant QR tickets", body: "Get your scannable tickets by email the moment you pay." },
   { icon: BadgeCheck, title: "Official ticket seller", body: "Real events curated and managed by the iTicket team." },
-  { icon: Headphones, title: "24/7 support", body: "Help before, during, and after every event you book." },
+  { icon: Headphones, title: "Real support", body: "Contact our team when you need help with a booking." },
 ];
 
 const arTrust = [
-  { icon: ShieldCheck, title: "دفع آمن", body: "مدفوعات مشفّرة عبر فيزا وماستركارد وآبل باي وبنفت." },
+  { icon: ShieldCheck, title: "دفع آمن", body: "مدفوعات مشفّرة عبر فيزا وماستركارد وبنفت." },
   { icon: Zap, title: "تذاكر QR فورية", body: "تصلك تذاكرك القابلة للمسح عبر البريد فور الدفع." },
   { icon: BadgeCheck, title: "بائع تذاكر رسمي", body: "فعاليات حقيقية يديرها فريق iTicket." },
-  { icon: Headphones, title: "دعم على مدار الساعة", body: "مساعدة قبل وأثناء وبعد كل حجز." },
+  { icon: Headphones, title: "دعم حقيقي", body: "تواصل مع فريقنا عندما تحتاج إلى مساعدة في حجزك." },
 ];
 
 const serviceBlurbs: Record<string, { en: string; ar: string }> = {
@@ -239,63 +241,6 @@ const serviceBlurbs: Record<string, { en: string; ar: string }> = {
   },
 };
 
-/** Adapts a marketplace event to the ModalCards item shape (home + events pages). */
-export function eventToModalCard(event: MarketplaceEvent, locale: LocaleCode) {
-  const ar = locale === "ar";
-  const title = ar && event.titleAr ? event.titleAr : event.title;
-  const description = ar && event.shortDescriptionAr ? event.shortDescriptionAr : event.shortDescription;
-  const image =
-    event.coverImageUrl ?? categoryImage(event.categorySlug ?? "concerts");
-  return {
-    id: event.id,
-    image,
-    title,
-    subtitle: `${format(parseDbTimestamp(event.startsAt), "EEE, MMM d · h:mm a", { locale: locale === "ar" ? arSA : undefined })}${event.venueName ? ` · ${event.venueName}` : ""}`,
-    badge: formatEventPrice(event, locale),
-    content: (
-      <div className="space-y-4">
-        <div className="flex flex-wrap gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800">
-            <CalendarDays className="h-3.5 w-3.5 text-blue-600" />
-            {format(parseDbTimestamp(event.startsAt), "EEEE, MMMM d, yyyy · h:mm a", { locale: locale === "ar" ? arSA : undefined })}
-          </span>
-          {event.venueName ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800">
-              <MapPin className="h-3.5 w-3.5 text-pink-700" />
-              {event.venueName}
-            </span>
-          ) : null}
-          {event.category ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800">
-              <Sparkles className="h-3.5 w-3.5 text-violet-500" />
-              {event.category}
-            </span>
-          ) : null}
-        </div>
-        {description ? <p className="text-base leading-7 text-slate-600">{description}</p> : null}
-        <p className="text-sm font-bold text-slate-600">{event.organizerName}</p>
-      </div>
-    ),
-    actions: (
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-lg font-black text-slate-900">
-          {formatEventPrice(event, locale)}
-        </p>
-        <div className="flex gap-3">
-          <Button asChild variant="outline" className="rounded-full border-slate-300 bg-transparent font-black text-slate-900 hover:bg-slate-100 hover:text-slate-900">
-            <Link href={withPublicLocale(event.publicUrl, locale)}>{ar ? "التفاصيل" : "Details"}</Link>
-          </Button>
-          <Button asChild className="rounded-full bg-cyan-300 px-6 font-black text-black hover:bg-cyan-200">
-            <Link href={withPublicLocale(event.buyUrl, locale)}>
-              {event.hasTickets ? (ar ? "شراء التذاكر" : "Buy tickets") : ar ? "عرض الفعالية" : "View event"}
-            </Link>
-          </Button>
-        </div>
-      </div>
-    ),
-  };
-}
-
 function EventCard({
   event,
   locale,
@@ -303,7 +248,8 @@ function EventCard({
   event: MarketplaceEvent;
   locale: LocaleCode;
 }) {
-  const [saved, setSaved] = useState(false);
+  const favorites = useFavorites();
+  const saved = favorites.saved.includes(event.id);
   const title = locale === "ar" && event.titleAr ? event.titleAr : event.title;
   const description = locale === "ar" && event.shortDescriptionAr ? event.shortDescriptionAr : event.shortDescription;
   const viewLabel = event.hasTickets
@@ -314,27 +260,13 @@ function EventCard({
       ? "\u0639\u0631\u0636 \u0627\u0644\u0641\u0639\u0627\u0644\u064a\u0629"
       : "View event";
 
-  useEffect(() => {
-    const favorites = JSON.parse(localStorage.getItem("events-hub-favorites") ?? "[]") as string[];
-    setSaved(favorites.includes(event.id));
-  }, [event.id]);
-
-  function toggleFavorite() {
-    const favorites = JSON.parse(localStorage.getItem("events-hub-favorites") ?? "[]") as string[];
-    const next = favorites.includes(event.id)
-      ? favorites.filter((id) => id !== event.id)
-      : [...favorites, event.id];
-    localStorage.setItem("events-hub-favorites", JSON.stringify(next));
-    setSaved(next.includes(event.id));
-  }
-
   return (
     <Spotlight className="rounded-[1.6rem]">
     <article className="group overflow-hidden rounded-[1.6rem] border border-slate-200 bg-white text-slate-900 shadow-[0_16px_50px_rgba(15,23,42,0.10)] backdrop-blur transition duration-300 hover:-translate-y-1 hover:border-blue-300 hover:bg-slate-50">
-      <button type="button" onClick={() => { window.location.href = withPublicLocale(event.publicUrl, locale); }} className="block w-full text-left">
+      <Link href={withPublicLocale(event.publicUrl, locale)} className="block w-full text-start">
         <div className="relative aspect-[16/11] overflow-hidden bg-slate-900">
           {event.coverImageUrl ? (
-            <img src={event.coverImageUrl} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+            <Photo src={event.coverImageUrl} sizes="(max-width: 640px) 70vw, 400px" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_30%_20%,rgba(56,189,248,0.18),transparent_28%),linear-gradient(135deg,#111827,#281052_58%,#0f172a)]">
               <Ticket className="h-10 w-10 text-slate-600" />
@@ -353,12 +285,12 @@ function EventCard({
           </div>
           <div className="absolute bottom-4 left-4 right-4">
             <p className="text-xs font-black uppercase tracking-[0.18em] text-cyan-200">
-              {format(parseDbTimestamp(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
+              {format(eventLocalTime(event.startsAt, event.timezone), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
             </p>
             <h3 className="mt-2 line-clamp-2 text-2xl font-black leading-[1.05] text-white">{title}</h3>
           </div>
         </div>
-      </button>
+      </Link>
       <div className="space-y-4 p-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -368,7 +300,7 @@ function EventCard({
             </p>
           </div>
           <button
-            onClick={toggleFavorite}
+            onClick={() => favorites.toggle(event.id)}
             aria-label={saved ? "Remove from favorites" : "Save event"}
             className="rounded-full border border-slate-200 p-2 text-slate-600 transition hover:text-pink-700"
           >
@@ -379,7 +311,7 @@ function EventCard({
         <div className="grid gap-2 text-sm font-medium text-slate-700">
           <span className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4 shrink-0 text-blue-600" />
-            {format(parseDbTimestamp(event.startsAt), "EEE, MMM d - h:mm a", { locale: locale === "ar" ? arSA : undefined })}
+            {format(eventLocalTime(event.startsAt, event.timezone), "EEE, MMM d - h:mm a", { locale: locale === "ar" ? arSA : undefined })}
           </span>
           <span className="flex items-center gap-2">
             <MapPin className="h-4 w-4 shrink-0 text-blue-600" />
@@ -394,12 +326,8 @@ function EventCard({
           <Button asChild className="rounded-full bg-gradient-to-r from-blue-600 to-violet-600 font-black text-white hover:opacity-95">
             <Link href={withPublicLocale(event.buyUrl, locale)}>{viewLabel}</Link>
           </Button>
-          <Button
-            type="button"
-            onClick={() => { window.location.href = withPublicLocale(event.publicUrl, locale); }}
-            className="rounded-full border border-slate-300 bg-slate-100 px-5 font-black text-slate-900 hover:bg-slate-200"
-          >
-            {locale === "ar" ? "\u062a\u0641\u0627\u0635\u064a\u0644" : "Details"}
+          <Button asChild className="rounded-full border border-slate-300 bg-slate-100 px-5 font-black text-slate-900 hover:bg-slate-200">
+            <Link href={withPublicLocale(event.publicUrl, locale)}>{locale === "ar" ? "\u062a\u0641\u0627\u0635\u064a\u0644" : "Details"}</Link>
           </Button>
         </div>
       </div>
@@ -462,14 +390,13 @@ function CompactEventCard({
   const title = locale === "ar" && event.titleAr ? event.titleAr : event.title;
 
   return (
-    <button
-      type="button"
-      onClick={() => { window.location.href = withPublicLocale(event.publicUrl, locale); }}
-      className="group min-w-[260px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-left text-slate-950 transition hover:border-blue-300 hover:bg-slate-50"
+    <Link
+      href={withPublicLocale(event.publicUrl, locale)}
+      className="group block min-w-[260px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-start text-slate-950 transition hover:border-blue-300 hover:bg-slate-50"
     >
       <div className="relative aspect-[16/10] bg-slate-900">
         {event.coverImageUrl ? (
-          <img src={event.coverImageUrl} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+          <Photo src={event.coverImageUrl} sizes="(max-width: 640px) 70vw, 400px" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-[linear-gradient(135deg,#0f172a,#164e63)]">
             <Ticket className="h-8 w-8 text-slate-600" />
@@ -481,29 +408,14 @@ function CompactEventCard({
       </div>
       <div className="space-y-2 p-4">
         <h3 className="line-clamp-2 min-h-[3rem] text-base font-black leading-6 text-slate-950">{title}</h3>
-        <p className="text-xs font-bold text-slate-700">{format(parseDbTimestamp(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}</p>
+        <p className="text-xs font-bold text-slate-700">{format(eventLocalTime(event.startsAt, event.timezone), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}</p>
         <p className="line-clamp-1 text-xs font-medium text-slate-700">{event.venueName || event.locationText || (locale === "ar" ? "البحرين" : "Bahrain")}</p>
       </div>
-    </button>
+    </Link>
   );
 }
 
 const enCopy = {
-  eyebrow: "iTicket Bahrain",
-  liveInBahrain: "Live in Bahrain",
-  titleLead: "Every event,",
-  titleAccent: "iTicket",
-  title: "Every event, iTicket",
-  subtitle:
-    "Browse curated events, reserve QR tickets, and let our team run ticketing, check-in, and guest ops end to end.",
-  quickStats: ["BHD payments", "Arabic + English", "QR tickets", "Managed by iTicket"],
-  searchPlaceholder: "Search events, venues, artists, services...",
-  allCategories: "All categories",
-  explore: "Explore",
-  myTickets: "My tickets",
-  discover: "Discover",
-  featured: "Featured events",
-  loading: "Updating...",
   emptyTitle: "No public events yet",
   emptyBody: "Published events with public ticketing will appear here automatically.",
   servicesEyebrow: "Managed by iTicket",
@@ -517,26 +429,6 @@ const enCopy = {
 };
 
 const arCopy = {
-  eyebrow: "\u0625\u064a\u0641\u0646\u062a\u0633 \u0647\u0628 \u0627\u0644\u0628\u062d\u0631\u064a\u0646",
-  liveInBahrain: "\u0645\u0628\u0627\u0634\u0631 \u0641\u064a \u0627\u0644\u0628\u062d\u0631\u064a\u0646",
-  titleLead: "\u0643\u0644 \u0641\u0639\u0627\u0644\u064a\u0627\u062a \u0627\u0644\u0628\u062d\u0631\u064a\u0646\u060c",
-  titleAccent: "\u0641\u064a \u0645\u0643\u0627\u0646 \u0648\u0627\u062d\u062f.",
-  title: "\u0627\u0643\u062a\u0634\u0641 \u0648\u0627\u062d\u062c\u0632 \u0648\u0627\u062d\u0636\u0631 \u0623\u0641\u0636\u0644 \u0641\u0639\u0627\u0644\u064a\u0627\u062a \u0627\u0644\u0628\u062d\u0631\u064a\u0646.",
-  subtitle:
-    "\u0645\u0646\u0635\u0629 \u0645\u0645\u064a\u0632\u0629 \u0644\u0644\u0641\u0639\u0627\u0644\u064a\u0627\u062a \u0627\u0644\u0639\u0627\u0645\u0629 \u0648\u062a\u062c\u0627\u0631\u0628 \u0627\u0644\u0634\u0631\u0643\u0627\u062a \u0648\u0627\u0644\u062a\u0630\u0627\u0643\u0631 \u0648\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062d\u0636\u0648\u0631 \u0648\u062e\u062f\u0645\u0627\u062a \u0627\u0644\u0632\u0648\u0627\u0631.",
-  quickStats: [
-    "\u062f\u0641\u0639 \u0628\u0627\u0644\u062f\u064a\u0646\u0627\u0631",
-    "\u0639\u0631\u0628\u064a + \u0625\u0646\u062c\u0644\u064a\u0632\u064a",
-    "\u062a\u0630\u0627\u0643\u0631 QR",
-    "\u0628\u0625\u062f\u0627\u0631\u0629 iTicket",
-  ],
-  searchPlaceholder: "\u0627\u0628\u062d\u062b \u0639\u0646 \u0641\u0639\u0627\u0644\u064a\u0629 \u0623\u0648 \u0645\u0643\u0627\u0646 \u0623\u0648 \u062e\u062f\u0645\u0629...",
-  allCategories: "\u0643\u0644 \u0627\u0644\u0641\u0626\u0627\u062a",
-  explore: "\u0627\u0633\u062a\u0643\u0634\u0641",
-  myTickets: "\u062a\u0630\u0627\u0643\u0631\u064a",
-  discover: "\u0627\u0643\u062a\u0634\u0641",
-  featured: "\u0641\u0639\u0627\u0644\u064a\u0627\u062a \u0645\u062e\u062a\u0627\u0631\u0629",
-  loading: "\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u062d\u062f\u064a\u062b...",
   emptyTitle: "\u0644\u0627 \u062a\u0648\u062c\u062f \u0641\u0639\u0627\u0644\u064a\u0627\u062a \u0639\u0627\u0645\u0629 \u062d\u0627\u0644\u064a\u0627",
   emptyBody:
     "\u0633\u062a\u0638\u0647\u0631 \u0627\u0644\u0641\u0639\u0627\u0644\u064a\u0627\u062a \u0627\u0644\u0645\u0646\u0634\u0648\u0631\u0629 \u0648\u0627\u0644\u0645\u062a\u0627\u062d\u0629 \u0644\u0644\u062d\u062c\u0632 \u0647\u0646\u0627 \u062a\u0644\u0642\u0627\u0626\u064a\u0627.",
@@ -549,10 +441,4 @@ const arCopy = {
     "\u062a\u062e\u0637\u064a\u0637 \u0648\u062a\u0630\u0627\u0643\u0631 \u0648\u062a\u0634\u063a\u064a\u0644 \u0641\u0639\u0627\u0644\u064a\u0627\u062a \u0628\u0625\u062f\u0627\u0631\u0629 \u0641\u0631\u064a\u0642 \u0625\u064a\u0641\u0646\u062a\u0633 \u0647\u0628.",
   popularEyebrow: "\u0623\u0647\u0645 \u0627\u0644\u0641\u0639\u0627\u0644\u064a\u0627\u062a",
   popularTitle: "\u0627\u0644\u0641\u0639\u0627\u0644\u064a\u0627\u062a \u0627\u0644\u0623\u0643\u062b\u0631 \u0637\u0644\u0628\u0627",
-  weekendEyebrow: "\u0646\u0647\u0627\u064a\u0629 \u0627\u0644\u0623\u0633\u0628\u0648\u0639",
-  weekendTitle: "\u062e\u0637\u0637 \u0646\u0647\u0627\u064a\u0629 \u0627\u0644\u0623\u0633\u0628\u0648\u0639 \u0641\u064a \u0627\u0644\u0628\u062d\u0631\u064a\u0646",
-  attractionsEyebrow: "\u0648\u062c\u0647\u0627\u062a \u0648\u062a\u062c\u0627\u0631\u0628",
-  attractionsTitle: "\u062a\u062c\u0627\u0631\u0628 \u062c\u062f\u064a\u0631\u0629 \u0628\u0627\u0644\u062a\u062c\u0631\u0628\u0629",
-  thingsEyebrow: "\u0623\u0634\u064a\u0627\u0621 \u0644\u0644\u0642\u064a\u0627\u0645 \u0628\u0647\u0627",
-  thingsTitle: "\u0623\u0634\u064a\u0627\u0621 \u0644\u0644\u0642\u064a\u0627\u0645 \u0628\u0647\u0627 \u0641\u064a \u0627\u0644\u0628\u062d\u0631\u064a\u0646",
 };

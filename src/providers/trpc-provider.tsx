@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { httpBatchLink } from "@trpc/client";
+import { httpBatchStreamLink } from "@trpc/client";
 import { trpc } from "@/lib/trpc/client";
 import { getAppUrl } from "@/lib/app-urls";
 
@@ -22,7 +22,8 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
   const [trpcClient] = useState(() =>
     trpc.createClient({
       links: [
-        httpBatchLink({
+        // Each answer shows as soon as it is ready, instead of waiting for the slowest one in the batch.
+        httpBatchStreamLink({
           url: `${getBaseUrl()}/api/trpc`,
         }),
       ],

@@ -1,9 +1,7 @@
 import { MarketplaceClient } from "@/components/marketplace/marketplace-client";
-import { eventCategories, normalizeLocale } from "@/lib/marketplace";
+import { normalizeLocale } from "@/lib/marketplace";
 import { searchHref } from "@/lib/discovery-filters";
 import { discoverEvents, whatsOnGuide } from "@/server/public-events";
-import type { MarketplaceDiscoveryResponse, MarketplaceEvent } from "@/types/marketplace";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -15,115 +13,11 @@ type HomePageProps = {
   }>;
 };
 
-function localPreviewData(): MarketplaceDiscoveryResponse {
-  const now = Date.now();
-  const makeDate = (daysFromToday: number, hour: number) =>
-    new Date(now + daysFromToday * 86_400_000).setHours(hour, 0, 0, 0);
-  const events: MarketplaceEvent[] = [
-    {
-      id: "local-preview-summer-sessions",
-      title: "Summer Sessions: Live at Bahrain Bay",
-      titleAr: "أمسيات الصيف: موسيقى حية في خليج البحرين",
-      shortDescription: "An outdoor evening of live music, food, and sunset views in Manama.",
-      shortDescriptionAr: "أمسية في الهواء الطلق تجمع الموسيقى الحية والطعام وإطلالات الغروب في المنامة.",
-      coverImageUrl: "https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=1800&q=85",
-      startsAt: new Date(makeDate(2, 19)).toISOString(),
-      endsAt: new Date(makeDate(2, 23)).toISOString(),
-      timezone: "Asia/Bahrain",
-      companyName: "iTicket Preview",
-      organizerName: "iTicket Preview",
-      organizerSlug: "iticket-preview",
-      category: "Concerts",
-      categorySlug: "concerts",
-      venueName: "Bahrain Bay",
-      locationText: "Manama, Bahrain",
-      publicUrl: "/preview/summer-sessions",
-      buyUrl: "/preview/summer-sessions#tickets",
-      registrationEnabled: true,
-      hasTickets: true,
-      availableTicketCount: 180,
-      minPrice: 1200,
-      currency: "BHD",
-      ticketTypes: [],
-    },
-    {
-      id: "local-preview-family-carnival",
-      title: "Family Carnival Weekend",
-      titleAr: "كرنفال العائلة في عطلة نهاية الأسبوع",
-      shortDescription: "Games, creative workshops, and entertainment for all ages in Bahrain.",
-      shortDescriptionAr: "ألعاب وورش إبداعية وترفيه لجميع أفراد العائلة في البحرين.",
-      coverImageUrl: "https://images.unsplash.com/photo-1560961911-ba7ef651a56c?auto=format&fit=crop&w=1800&q=85",
-      startsAt: new Date(makeDate(4, 16)).toISOString(),
-      endsAt: new Date(makeDate(4, 21)).toISOString(),
-      timezone: "Asia/Bahrain",
-      companyName: "iTicket Preview",
-      organizerName: "iTicket Preview",
-      organizerSlug: "iticket-preview",
-      category: "Family",
-      categorySlug: "family",
-      venueName: "Exhibition World Bahrain",
-      locationText: "Sakhir, Bahrain",
-      publicUrl: "/preview/family-carnival",
-      buyUrl: "/preview/family-carnival#tickets",
-      registrationEnabled: true,
-      hasTickets: true,
-      availableTicketCount: 240,
-      minPrice: 500,
-      currency: "BHD",
-      ticketTypes: [],
-    },
-    {
-      id: "local-preview-comedy-night",
-      title: "Friday Comedy Night Manama",
-      titleAr: "ليلة كوميديا الجمعة في المنامة",
-      shortDescription: "A lively late-night stand-up show with local talent in Manama.",
-      shortDescriptionAr: "عرض كوميدي مسائي حيوي بمشاركة مواهب محلية في المنامة.",
-      coverImageUrl: "https://images.unsplash.com/photo-1527224857830-43a7acc85260?auto=format&fit=crop&w=1800&q=85",
-      startsAt: new Date(makeDate(7, 20)).toISOString(),
-      endsAt: new Date(makeDate(7, 22)).toISOString(),
-      timezone: "Asia/Bahrain",
-      companyName: "iTicket Preview",
-      organizerName: "iTicket Preview",
-      organizerSlug: "iticket-preview",
-      category: "Comedy",
-      categorySlug: "comedy",
-      venueName: "Bahrain National Theatre",
-      locationText: "Manama, Bahrain",
-      publicUrl: "/preview/comedy-night",
-      buyUrl: "/preview/comedy-night#tickets",
-      registrationEnabled: true,
-      hasTickets: true,
-      availableTicketCount: 95,
-      minPrice: 800,
-      currency: "BHD",
-      ticketTypes: [],
-    },
-  ];
-
-  return {
-    events,
-    total: events.length,
-    categories: eventCategories.map((category) => ({
-      ...category,
-      count: events.filter((event) => event.categorySlug === category.slug).length,
-    })),
-  };
-}
-
-async function getMarketplaceData(locale: string): Promise<MarketplaceDiscoveryResponse> {
-  const data = await discoverEvents(locale, 24);
-  if (data.events.length) return data;
-  const requestHeaders = await headers();
-  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
-  const isLocalPreview = host?.startsWith("localhost") || host?.startsWith("127.0.0.1");
-  return isLocalPreview ? localPreviewData() : data;
-}
-
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = await searchParams;
   const locale = normalizeLocale(params.locale);
   // Searching moved to its own page. Old links to a search on the home page still work.
   if (params.q?.trim()) redirect(searchHref(locale, {}, params.q));
-  const [data, guide] = await Promise.all([getMarketplaceData(locale), whatsOnGuide()]);
+  const [data, guide] = await Promise.all([discoverEvents(locale, 24), whatsOnGuide()]);
   return <MarketplaceClient data={data} guide={guide} locale={locale} />;
 }

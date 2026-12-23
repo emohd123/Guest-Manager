@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CalendarDays, ChevronRight, Clock, ExternalLink, MapPin, PlusCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { withPublicLocale, type LocaleCode } from "@/lib/marketplace";
+import { Photo } from "@/components/shared/photo";
 import { searchHref } from "@/lib/discovery-filters";
 import { splitWhatsOn, whatsOnCategoryLabel, whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "@/lib/whats-on";
 
@@ -37,7 +38,7 @@ export function WhatsOnSection({ locale, guide, onOpen }: { locale: LocaleCode; 
   const card = (item: WhatsOnItem, seasonal = false) => (
     <button key={item.id} type="button" onClick={() => onOpen(item)} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-start transition hover:border-blue-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-800 dark:bg-slate-900">
         <span className="relative block aspect-video w-full shrink-0 bg-slate-900">
-          <img src={item.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+          <Photo src={item.imageUrl} sizes="(min-resolution: 2.5dppx) 210px, 290px" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
           <span className="absolute start-3 top-3 flex gap-2">
             {seasonal ? null : <Pill>{label(item)}</Pill>}
             {item.free ? <Pill dark>{t.free}</Pill> : null}
@@ -87,7 +88,7 @@ export function WhatsOnSection({ locale, guide, onOpen }: { locale: LocaleCode; 
                   <span className="line-clamp-2 text-sm font-black leading-5">{name(item)}</span>
                   <span className="mt-1 line-clamp-1 text-xs text-slate-600 dark:text-slate-300">{label(item)} · {place(item)}</span>
                 </span>
-                <img src={item.imageUrl} alt="" loading="lazy" className="w-32 shrink-0 object-cover" />
+                <Photo src={item.imageUrl} sizes="128px" className="w-32 shrink-0 object-cover" />
               </button>
             ))}
           </div>
@@ -113,7 +114,7 @@ export function WhatsOnDetails({ locale, item, onClose }: { locale: LocaleCode; 
         {item ? (
           <>
             <div className="relative aspect-video bg-slate-900">
-              <img src={item.imageUrl} alt="" className="h-full w-full object-cover" />
+              <Photo src={item.imageUrl} sizes="(max-width: 640px) 70vw, 512px" loading="eager" className="h-full w-full object-cover" />
             </div>
             {!item.officialImage || item.imageCredit ? <p className="px-6 pt-3 text-xs text-slate-600 dark:text-slate-400">{[item.officialImage ? "" : t.illustration, item.imageCredit].filter(Boolean).join(" · ")}</p> : null}
             <div className="space-y-4 p-6 pt-4">

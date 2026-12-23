@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
+import { TRPCProvider } from "@/providers/trpc-provider";
 import DashboardLayoutClient from "./layout-client";
 
 export default async function DashboardLayout({
@@ -12,5 +13,5 @@ export default async function DashboardLayout({
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/account/login?redirectTo=/dashboard");
   if (!(await ensureAppUserForAuthUser(supabase, user))) redirect("/account");
-  return <DashboardLayoutClient>{children}</DashboardLayoutClient>;
+  return <TRPCProvider><DashboardLayoutClient>{children}</DashboardLayoutClient></TRPCProvider>;
 }

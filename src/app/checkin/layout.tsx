@@ -1,7 +1,7 @@
-import { ThemeProvider } from "@/providers/theme-provider";
+import { TRPCProvider } from "@/providers/trpc-provider";
 
 export const metadata = {
-  title: "Check-in App | iTicket",
+  title: "Check-in App",
   description: "Check in your guests quickly and securely.",
 };
 
@@ -11,17 +11,10 @@ export default function CheckinLayout({
   children: React.ReactNode;
 }) {
   return (
-    // We enforce light mode and a specific kiosk-like background here 
-    // to keep the Checkin app distinct from the main dashboard.
-    <html lang="en" suppressHydrationWarning className="light">
-      <body className="font-sans antialiased min-h-screen bg-zinc-50 dark:bg-zinc-950">
-        <ThemeProvider>
-          {/* Check-in specific content area */}
-          <main className="h-screen w-full overflow-hidden flex flex-col">
-            {children}
-          </main>
-        </ThemeProvider>
-      </body>
-    </html>
+    <TRPCProvider>
+      <main className="flex h-screen w-full flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-950">
+        {children}
+      </main>
+    </TRPCProvider>
   );
 }

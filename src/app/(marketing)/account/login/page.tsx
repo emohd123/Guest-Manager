@@ -368,7 +368,7 @@ function friendlyAuthError(raw: string, tr: (text: string) => string) {
 
 export default function BuyerLoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <BuyerLoginPageContent />
     </Suspense>
   );

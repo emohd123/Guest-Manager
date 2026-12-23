@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, CreditCard, Ticket } from "lucide-react";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabase } from "@/lib/supabase/lazy";
 
 function Content() {
   const tr = usePublicCopy();
@@ -16,7 +16,7 @@ function Content() {
   const [submitting, setSubmitting] = useState(false);
   const submit = async () => {
     if (!eventId || !seats.length) return toast.error("Choose at least one seat.");
-    const supabase = createClient();
+    const supabase = await loadSupabase();
     const { data } = await supabase.auth.getUser();
     if (!data.user) { window.location.assign(`/account/login?redirectTo=${encodeURIComponent(window.location.pathname + window.location.search)}`); return; }
     const { data: sessionData } = await supabase.auth.getSession();

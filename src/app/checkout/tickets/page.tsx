@@ -6,7 +6,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, CreditCard, Ticket } from "lucide-react";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabase } from "@/lib/supabase/lazy";
 import { formatMoney } from "@/lib/marketplace";
 
 type PaymentMethod = "card" | "benefit" | "mpgs";
@@ -144,7 +144,7 @@ function TicketCheckout() {
     setCheckoutError(null);
     setSubmitting(true);
     try {
-      const supabase = createClient();
+      const supabase = await loadSupabase();
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError || !data.user) {
         window.location.assign(`/account/login?redirectTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);

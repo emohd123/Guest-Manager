@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { hasSignInCookie, loadSupabase } from "@/lib/supabase/lazy";
 import { readStoredWalkInKey, WalkInTicketQrs, type WalkInTicket } from "@/components/public/walk-in-ticket-qrs";
 
 function BenefitResult() {
@@ -19,7 +19,8 @@ function BenefitResult() {
   // send them back to the quick-buy page instead of My Tickets / sign-in.
   const [guest, setGuest] = useState(false);
   useEffect(() => {
-    createClient().auth.getUser().then(({ data }) => setGuest(!data.user)).catch(() => undefined);
+    const signedIn = hasSignInCookie() ? loadSupabase().then((supabase) => supabase.auth.getUser()).then(({ data }) => Boolean(data.user)) : Promise.resolve(false);
+    signedIn.then((yes) => setGuest(!yes)).catch(() => undefined);
   }, []);
   // Walk-in quick buy: show the entry QR codes here, right after paying.
   const [walkInTickets, setWalkInTickets] = useState<WalkInTicket[]>([]);

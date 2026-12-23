@@ -44,8 +44,10 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  // Only these addresses depend on it, so no other page waits for the extra lookup.
+  const { pathname } = request.nextUrl;
   let hasDashboardAccess = false;
-  if (user) {
+  if (user && (pathname.startsWith("/dashboard") || pathname === "/login")) {
     const { data: appUser } = await supabase
       .from("users")
       .select("id, company_id")
