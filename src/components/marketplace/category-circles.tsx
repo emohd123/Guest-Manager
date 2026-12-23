@@ -53,18 +53,18 @@ export function CategoryCircles({ locale, categories, selected, href, onSelect }
   const ar = locale === "ar";
   const all: CategoryCircle = { slug: "", label: "All", labelAr: "الكل" };
   return (
-    <nav aria-label={ar ? "الفئات" : "Categories"} className="scrollbar-hide flex gap-2 overflow-x-auto px-3 pb-2 pt-1 sm:gap-3 sm:px-1 lg:gap-0">
+    <nav aria-label={ar ? "الفئات" : "Categories"} className="scrollbar-hide flex overflow-x-auto px-2 pb-2 pt-1 sm:gap-3 sm:px-1 lg:gap-0">
       {[all, ...categories].map((category) => {
         const active = category.slug === selected;
         const content = (
           <>
-            <span className={cn("block h-[3.75rem] w-[3.75rem] overflow-hidden rounded-full bg-slate-200 transition duration-200 group-active:scale-95 dark:bg-slate-800 sm:h-[4.5rem] sm:w-[4.5rem]", active ? "ring-[3px] ring-blue-600 ring-offset-2 ring-offset-white dark:ring-offset-slate-950" : "shadow-sm group-hover:shadow-md")}>
+            <span className={cn("block h-[3.25rem] w-[3.25rem] overflow-hidden rounded-full bg-slate-200 transition duration-200 group-active:scale-95 dark:bg-slate-800 sm:h-[4.5rem] sm:w-[4.5rem]", active ? "ring-[3px] ring-blue-600 ring-offset-2 ring-offset-white dark:ring-offset-slate-950" : "shadow-sm group-hover:shadow-md")}>
               <img src={category.imageUrl ?? categoryBubbleImage(category.slug)} alt="" width={144} height={144} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-110" />
             </span>
-            <span className={cn("line-clamp-3 text-xs font-bold leading-tight sm:text-sm lg:text-[13px]", active ? "text-blue-700 dark:text-white" : "text-slate-700 dark:text-slate-300")}>{ar ? category.labelAr : category.label}</span>
+            <span className={cn("line-clamp-3 text-[11.5px] font-bold leading-tight sm:text-sm lg:text-[13px]", active ? "text-blue-700 dark:text-white" : "text-slate-700 dark:text-slate-300")}>{ar ? category.labelAr : category.label}</span>
           </>
         );
-        const style = "group flex w-[4.75rem] shrink-0 flex-col items-center gap-2 rounded-xl pt-1 text-center [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 sm:w-[5.5rem] lg:w-auto lg:min-w-[4.6rem] lg:max-w-[6.5rem] lg:flex-1";
+        const style = "group flex w-[5.5rem] shrink-0 flex-col items-center gap-2 rounded-xl pt-1 text-center [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 sm:w-[5.5rem] lg:w-auto lg:min-w-[4.6rem] lg:max-w-[6.5rem] lg:flex-1";
         return href
           ? <Link key={category.slug} href={href(category.slug)} className={style}>{content}</Link>
           : <button key={category.slug} type="button" aria-pressed={active} onClick={() => onSelect?.(category.slug)} className={style}>{content}</button>;

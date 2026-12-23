@@ -64,8 +64,8 @@ export function MarketingNavbar() {
           <Link href={`/?locale=${lang}`} aria-label="iTicket home">
             <BrandWordmark
               className="gap-x-2 sm:gap-x-4"
-              markClassName="h-9 w-9 sm:h-12 sm:w-12"
-              textClassName="text-[1.45rem] sm:text-[2.1rem]"
+              markClassName="h-8 w-8 sm:h-12 sm:w-12"
+              textClassName="text-[1.3rem] sm:text-[2.1rem]"
             />
           </Link>
         </div>
@@ -101,6 +101,19 @@ export function MarketingNavbar() {
           >
             {darkModeActive ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
+          <Link
+            href={languageHref}
+            onClick={(event) => {
+              event.preventDefault();
+              try { localStorage.setItem("iticket-locale", nextLang); } catch {}
+              window.location.assign(`${languageHref}${window.location.hash}`);
+            }}
+            aria-label={lang === "ar" ? "English" : "العربية"}
+            className={cn("inline-flex h-9 items-center rounded-full border border-slate-200 px-3 text-xs font-bold text-slate-700 transition hover:border-cyan-300 hover:bg-cyan-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:h-10 sm:px-4 sm:text-sm", isHome && "bg-white dark:bg-slate-900", circle)}
+          >
+            {isHome ? <span aria-hidden className="text-sm sm:hidden">{lang === "ar" ? "EN" : "ع"}</span> : null}
+            <span className={isHome ? "max-sm:hidden" : undefined}>{lang === "ar" ? "English" : "العربية"}</span>
+          </Link>
           {account ? (
             <Link
               href={`/account?locale=${lang}`}
@@ -124,19 +137,6 @@ export function MarketingNavbar() {
               <span className={isHome ? "max-sm:hidden" : undefined}>{lang === "ar" ? "تسجيل الدخول" : "Login"}</span>
             </Link>
           )}
-          <Link
-            href={languageHref}
-            onClick={(event) => {
-              event.preventDefault();
-              try { localStorage.setItem("iticket-locale", nextLang); } catch {}
-              window.location.assign(`${languageHref}${window.location.hash}`);
-            }}
-            aria-label={lang === "ar" ? "English" : "العربية"}
-            className={cn("inline-flex h-9 items-center rounded-full border border-slate-200 px-3 text-xs font-bold text-slate-700 transition hover:border-cyan-300 hover:bg-cyan-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:h-10 sm:px-4 sm:text-sm", isHome && "bg-white dark:bg-slate-900", circle)}
-          >
-            {isHome ? <span aria-hidden className="text-sm sm:hidden">{lang === "ar" ? "EN" : "ع"}</span> : null}
-            <span className={isHome ? "max-sm:hidden" : undefined}>{lang === "ar" ? "English" : "العربية"}</span>
-          </Link>
         </div>
       </div>
     </header>
