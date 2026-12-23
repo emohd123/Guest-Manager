@@ -56,11 +56,16 @@ export function filterWhatsOn({ items, seasons }: WhatsOnGuide, filters: SearchF
   }).sort((a, b) => start(a).localeCompare(start(b)) || a.to.localeCompare(b.to));
 }
 
+export function whatsOnCategory(guide: WhatsOnGuide, item: WhatsOnItem, locale: AppLocale) {
+  const season = guide.seasons.find((entry) => entry.slug === item.category);
+  if (season) return locale === "ar" ? season.labelAr : season.label;
+  return discoveryCategories.find(([key]) => key === item.category)?.[locale === "ar" ? 2 : 1];
+}
+
 /** The home page rows or, with `results`, one list of what the search page found. */
-export function WhatsOnSection({ guide, locale, results, refreshing, showEmpty, onViewAll, onListEvent }: { guide: WhatsOnGuide; locale: AppLocale; results?: WhatsOnItem[]; refreshing: boolean; showEmpty: boolean; onViewAll?: (category: string) => void; onListEvent?: () => void }) {
+export function WhatsOnSection({ guide, locale, results, refreshing, showEmpty, onOpen, onViewAll, onListEvent }: { guide: WhatsOnGuide; locale: AppLocale; results?: WhatsOnItem[]; refreshing: boolean; showEmpty: boolean; onOpen: (item: WhatsOnItem) => void; onViewAll?: (category: string) => void; onListEvent?: () => void }) {
   const { dark } = useAppAppearance();
   const { width } = useWindowDimensions();
-  const [open, setOpen] = useState<WhatsOnItem | null>(null);
   const ar = locale === "ar";
   const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
   const fg = dark ? "#F1F5F9" : "#101B32", muted = dark ? "#A4B4CB" : "#53647A", accent = dark ? "#67E8F9" : "#007F99";
@@ -71,7 +76,7 @@ export function WhatsOnSection({ guide, locale, results, refreshing, showEmpty, 
   const seasonRows = results ? [] : guide.seasons.map((season) => ({ season, items: items.filter((item) => item.category === season.slug) })).filter((entry) => entry.items.length);
   const others = results ? [] : items.filter((item) => !guide.seasons.some((season) => season.slug === item.category));
   const now = others.filter((item) => item.from <= soon), later = others.filter((item) => item.from > soon);
-  const label = (item: WhatsOnItem) => { const season = guide.seasons.find((entry) => entry.slug === item.category); if (season) return ar ? season.labelAr : season.label; const found = discoveryCategories.find(([key]) => key === item.category); return ar ? found?.[2] : found?.[1]; };
+  const label = (item: WhatsOnItem) => whatsOnCategory(guide, item, locale);
   const title = (item: WhatsOnItem) => (ar && item.titleAr) || item.title;
   const venue = (item: WhatsOnItem) => (ar && item.venueAr) || item.venue;
   const illustration = ar ? "صورة توضيحية" : "Illustration photo";
@@ -83,7 +88,7 @@ export function WhatsOnSection({ guide, locale, results, refreshing, showEmpty, 
     {onViewAll ? <Pressable accessibilityRole="button" accessibilityLabel={`${ar ? "عرض الكل" : "View all"}: ${text}`} onPress={() => onViewAll(slug)} hitSlop={6} style={{ flexDirection: row, alignItems: "center", gap: 3, minHeight: 36 }}><Text style={{ color: accent, fontSize: 12, fontWeight: "700" }}>{ar ? "عرض الكل" : "View all"}</Text><Feather name={ar ? "chevron-left" : "chevron-right"} size={14} color={accent} /></Pressable> : null}
   </View>;
   // The list must not shrink: on phones it collapses to nothing when the page is taller than the screen.
-  const cards = (data: WhatsOnItem[], seasonal = false) => <FlatList horizontal inverted={ar} data={data} keyExtractor={(item) => item.id} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }} style={{ marginBottom: 22, flexGrow: 0, flexShrink: 0 }} renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => setOpen(item)} style={{ width: cardWidth, borderRadius: 12, overflow: "hidden", backgroundColor: surface }}>
+  const cards = (data: WhatsOnItem[], seasonal = false) => <FlatList horizontal inverted={ar} data={data} keyExtractor={(item) => item.id} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }} style={{ marginBottom: 22, flexGrow: 0, flexShrink: 0 }} renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => onOpen(item)} style={{ width: cardWidth, borderRadius: 12, overflow: "hidden", backgroundColor: surface }}>
     <View style={{ height: Math.round(cardWidth * 9 / 16), backgroundColor: block }}><Image source={{ uri: item.imageUrl }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
       {!item.officialImage ? <View style={{ position: "absolute", bottom: 6, right: 6, backgroundColor: "#000000A6", borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 }}><Text style={{ color: "white", fontSize: 9 }}>{illustration}</Text></View> : null}
       <View style={{ position: "absolute", top: 8, flexDirection: "row", gap: 6, ...(ar ? { right: 8 } : { left: 8 }) }}>
@@ -101,7 +106,7 @@ export function WhatsOnSection({ guide, locale, results, refreshing, showEmpty, 
     <View style={{ paddingHorizontal: 16, marginBottom: 14, gap: 3 }}>
       <Text accessibilityRole="header" style={{ color: fg, fontSize: 19, lineHeight: 27, fontWeight: "800", textAlign: align }}>{ar ? "ماذا يحدث في البحرين" : "What's on in Bahrain"}</Text>
     </View>
-    {results ? <View style={{ paddingHorizontal: 16, gap: 9 }}>{items.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => setOpen(item)} style={{ flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 84 }}>
+    {results ? <View style={{ paddingHorizontal: 16, gap: 9 }}>{items.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onOpen(item)} style={{ flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 84 }}>
       <View style={{ width: 112, alignSelf: "stretch", backgroundColor: block }}><Image source={{ uri: item.imageUrl }} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} resizeMode="cover" /></View>
       <View style={{ flex: 1, paddingHorizontal: 11, paddingVertical: 9, gap: 2 }}>
         <Text numberOfLines={2} style={{ color: fg, fontSize: 13, lineHeight: 20, fontWeight: "700", textAlign: align }}>{title(item)}</Text>
@@ -113,7 +118,7 @@ export function WhatsOnSection({ guide, locale, results, refreshing, showEmpty, 
     {now.length ? <>{heading(ar ? "هذا الأسبوع" : "This week")}
       {cards(now)}</> : null}
     {later.length ? <>{heading(ar ? "قريبًا" : "Coming up")}
-      <View style={{ paddingHorizontal: 16, gap: 9 }}>{later.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => setOpen(item)} style={{ flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 66 }}>
+      <View style={{ paddingHorizontal: 16, gap: 9 }}>{later.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onOpen(item)} style={{ flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 66 }}>
         <View style={{ width: 54, alignSelf: "stretch", alignItems: "center", justifyContent: "center", backgroundColor: block }}><Text style={{ color: fg, fontSize: 17, lineHeight: 23, fontWeight: "800" }}>{whatsOnDay(item.from, locale, { day: "numeric" })}</Text><Text style={{ color: muted, fontSize: 11, lineHeight: 17 }}>{whatsOnDay(item.from, locale, { month: "short" })}</Text></View>
         <View style={{ flex: 1, paddingHorizontal: 11, paddingVertical: 9, gap: 2 }}><Text numberOfLines={1} style={{ color: fg, fontSize: 13, lineHeight: 20, fontWeight: "700", textAlign: align }}>{title(item)}</Text><Text numberOfLines={1} style={{ color: muted, fontSize: 11, lineHeight: 17, textAlign: align }}>{label(item)} · {venue(item)}</Text></View>
         {/* Absolute, so the picture fills the row and never sets its height. */}
@@ -124,18 +129,28 @@ export function WhatsOnSection({ guide, locale, results, refreshing, showEmpty, 
       <View style={{ flex: 1 }}><Text style={{ color: fg, fontSize: 13, lineHeight: 20, fontWeight: "800", textAlign: align }}>{ar ? "هل تنظم فعالية؟" : "Organizing an event?"}</Text><Text style={{ color: muted, fontSize: 11, lineHeight: 17, textAlign: align }}>{ar ? "أضفها وبِع تذاكرها على iTicket" : "List it and sell tickets on iTicket"}</Text></View>
       <Feather name={ar ? "chevron-left" : "chevron-right"} size={18} color={muted} />
     </Pressable> : null}
-    <Modal visible={!!open} transparent animationType="slide" onRequestClose={() => setOpen(null)}><View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000A" }}>
-      {open ? <View style={{ maxHeight: "90%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF" }}><ScrollView>
-        <View style={{ aspectRatio: 16 / 9, backgroundColor: block }}><Image source={{ uri: open.imageUrl }} style={{ width: "100%", height: "100%" }} resizeMode="cover" /><Pressable accessibilityRole="button" accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => setOpen(null)} style={{ position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "#0F172ABF", alignItems: "center", justifyContent: "center" }}><Feather name="x" size={20} color="white" /></Pressable></View>
-        {!open.officialImage || open.imageCredit ? <Text style={{ color: muted, fontSize: 11, lineHeight: 17, paddingHorizontal: 18, paddingTop: 10, textAlign: align }}>{[open.officialImage ? "" : illustration, open.imageCredit].filter(Boolean).join(" · ")}</Text> : null}
-        <View style={{ padding: 18, gap: 12 }}>
-          <Text style={{ color: accent, fontSize: 12, fontWeight: "800", textAlign: align }}>{label(open)}{open.free ? ar ? " · دخول مجاني" : " · Free entry" : ""}</Text>
-          <Text style={{ color: fg, fontSize: 23, lineHeight: 32, fontWeight: "900", textAlign: align }}>{title(open)}</Text>
-          {([["calendar", whatsOnDates(open, locale)], ["clock", (ar && open.hoursAr) || open.hours || (ar ? "الوقت على صفحة الفعالية" : "See the event page for times")], ["map-pin", venue(open)]] as const).map(([icon, text]) => <View key={icon} style={{ flexDirection: row, gap: 11, alignItems: "center" }}><Feather name={icon} size={17} color={accent} /><Text style={{ flex: 1, color: fg, fontSize: 14, lineHeight: 21, textAlign: align }}>{text}</Text></View>)}
-          <View style={{ borderRadius: 12, backgroundColor: surface, padding: 13 }}><Text style={{ color: muted, fontSize: 12, lineHeight: 19, textAlign: align }}>{ar ? "هذه الفعالية ليست من تنظيم iTicket ولا تُباع تذاكرها هنا." : "This event is not organized or sold by iTicket."}</Text></View>
-          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(open.url)} style={{ backgroundColor: "#2563EB", borderRadius: 999, minHeight: 48, flexDirection: row, gap: 8, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "white", fontSize: 14, fontWeight: "900" }}>{ar ? "افتح صفحة الفعالية" : "Open event page"}</Text><Feather name="external-link" size={16} color="white" /></Pressable>
-        </View>
-      </ScrollView></View> : null}
-    </View></Modal>
   </View>;
+}
+
+/** One guide event with its date, place and link, sliding up from the bottom. */
+export function WhatsOnDetails({ guide, item: open, locale, onClose }: { guide: WhatsOnGuide; item: WhatsOnItem | null; locale: AppLocale; onClose: () => void }) {
+  const { dark } = useAppAppearance();
+  const ar = locale === "ar";
+  const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
+  const fg = dark ? "#F1F5F9" : "#101B32", muted = dark ? "#A4B4CB" : "#53647A", accent = dark ? "#67E8F9" : "#007F99";
+  const surface = dark ? "#181818" : "#F1F5FC", block = dark ? "#111111" : "#E5EBF5";
+  const illustration = ar ? "صورة توضيحية" : "Illustration photo";
+  return <Modal visible={!!open} transparent animationType="slide" onRequestClose={() => onClose()}><View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000A" }}>
+    {open ? <View style={{ maxHeight: "90%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF" }}><ScrollView>
+      <View style={{ aspectRatio: 16 / 9, backgroundColor: block }}><Image source={{ uri: open.imageUrl }} style={{ width: "100%", height: "100%" }} resizeMode="cover" /><Pressable accessibilityRole="button" accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => onClose()} style={{ position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "#0F172ABF", alignItems: "center", justifyContent: "center" }}><Feather name="x" size={20} color="white" /></Pressable></View>
+      {!open.officialImage || open.imageCredit ? <Text style={{ color: muted, fontSize: 11, lineHeight: 17, paddingHorizontal: 18, paddingTop: 10, textAlign: align }}>{[open.officialImage ? "" : illustration, open.imageCredit].filter(Boolean).join(" · ")}</Text> : null}
+      <View style={{ padding: 18, gap: 12 }}>
+        <Text style={{ color: accent, fontSize: 12, fontWeight: "800", textAlign: align }}>{whatsOnCategory(guide, open, locale)}{open.free ? ar ? " · دخول مجاني" : " · Free entry" : ""}</Text>
+        <Text style={{ color: fg, fontSize: 23, lineHeight: 32, fontWeight: "900", textAlign: align }}>{(ar && open.titleAr) || open.title}</Text>
+        {([["calendar", whatsOnDates(open, locale)], ["clock", (ar && open.hoursAr) || open.hours || (ar ? "الوقت على صفحة الفعالية" : "See the event page for times")], ["map-pin", (ar && open.venueAr) || open.venue]] as const).map(([icon, text]) => <View key={icon} style={{ flexDirection: row, gap: 11, alignItems: "center" }}><Feather name={icon} size={17} color={accent} /><Text style={{ flex: 1, color: fg, fontSize: 14, lineHeight: 21, textAlign: align }}>{text}</Text></View>)}
+        <View style={{ borderRadius: 12, backgroundColor: surface, padding: 13 }}><Text style={{ color: muted, fontSize: 12, lineHeight: 19, textAlign: align }}>{ar ? "هذه الفعالية ليست من تنظيم iTicket ولا تُباع تذاكرها هنا." : "This event is not organized or sold by iTicket."}</Text></View>
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(open.url)} style={{ backgroundColor: "#2563EB", borderRadius: 999, minHeight: 48, flexDirection: row, gap: 8, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "white", fontSize: 14, fontWeight: "900" }}>{ar ? "افتح صفحة الفعالية" : "Open event page"}</Text><Feather name="external-link" size={16} color="white" /></Pressable>
+      </View>
+    </ScrollView></View> : null}
+  </View></Modal>;
 }
