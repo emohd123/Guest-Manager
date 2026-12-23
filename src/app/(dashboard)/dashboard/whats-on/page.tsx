@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { CheckCircle2, Compass, Edit3, ExternalLink, ImagePlus, Loader2, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import { AppPictureCheck } from "@/components/shared/AppPictureCheck";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -111,6 +112,7 @@ export default function WhatsOnPage() {
               <Button type="button" variant="outline" className="w-full" disabled={uploading} onClick={() => fileInput.current?.click()}>
                 {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}{form.imageUrl ? "Change picture" : "Upload picture"}
               </Button>
+              <AppPictureCheck url={form.imageUrl} />
               <label className="flex items-start gap-3 text-sm">
                 <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-current" checked={form.officialImage} onChange={(event) => set("officialImage", event.target.checked)} />
                 <span>This is the event&apos;s own poster or photo from the organizer. Write their name as the credit, and ask for their OK to use it. <span className="text-muted-foreground">If not ticked, it is labelled &quot;Illustration photo&quot;.</span></span>

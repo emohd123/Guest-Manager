@@ -10,6 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ImagePlus, ExternalLink, Loader2, Ticket, Mail, CalendarDays, Activity, ShieldCheck, Globe, BadgeDollarSign, ArrowUp, ArrowDown, Trash2, Film, Music2, Pencil, Plus, UserRound } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
+import { AppPictureCheck } from "@/components/shared/AppPictureCheck";
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -519,6 +520,7 @@ export default function DesignSetupPage({
                       aspectRatio="video"
                       className="rounded-[32px]"
                     />
+                    <AppPictureCheck url={coverImageUrl} className="-mt-6" />
                     <Separator className="bg-border dark:bg-white/5" />
                     <ImageUpload
                       label="EVENT LOGO"
