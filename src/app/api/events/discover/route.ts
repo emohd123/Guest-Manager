@@ -4,6 +4,7 @@ export const revalidate = 30;
 
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
+import { cardPriceRange, readSeatMapPrices } from "@/server/event-card-prices";
 import { eventCategories, getLocalizedText, normalizeLocale } from "@/lib/marketplace";
 import type { MarketplaceDiscoveryResponse, MarketplaceEvent } from "@/types/marketplace";
 
@@ -127,6 +128,7 @@ export async function GET(request: NextRequest) {
       { data: categoriesData, error: categoriesError },
       { data: venuesData, error: venuesError },
       { data: ticketTypesData, error: ticketsError },
+      seatMapPrices,
     ] = await Promise.all([
       supabase.from("companies").select("id,name,slug").in("id", companyIds),
       categoryIds.length
@@ -140,6 +142,7 @@ export async function GET(request: NextRequest) {
         .select("id,event_id,name,description,price,currency,quantity_total,quantity_sold,min_per_order,max_per_order,status")
         .in("event_id", eventIds)
         .eq("status", "active"),
+      readSeatMapPrices(supabase, eventIds),
     ]);
 
     const error = companiesError ?? categoriesError ?? venuesError ?? ticketsError;
@@ -173,8 +176,7 @@ export async function GET(request: NextRequest) {
           category?.slug ??
           null;
         const tickets = ticketsByEvent.get(event.id) ?? [];
-        const prices = tickets.map((ticket) => publicPage.isPaidEvent === false ? 0 : (ticket.price ?? 0));
-        const minPrice = prices.length > 0 ? Math.min(...prices) : null;
+        const { minPrice, maxPrice } = cardPriceRange(event.settings, tickets, seatMapPrices.get(event.id));
         const currency = tickets.find((ticket) => ticket.currency)?.currency ?? "BHD";
         const availableTickets = tickets.filter((ticket) => {
           if (!ticket.quantity_total) return true;
@@ -210,6 +212,7 @@ export async function GET(request: NextRequest) {
           hasTickets: availableTickets.length > 0,
           availableTicketCount: availableTickets.length,
           minPrice,
+          maxPrice,
           currency,
           ticketTypes: tickets.map((ticket) => ({
             id: ticket.id,

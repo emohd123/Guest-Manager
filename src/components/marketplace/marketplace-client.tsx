@@ -12,7 +12,7 @@ import { WhatsOnSection } from "@/components/marketplace/whats-on-section";
 import { isInCategory, type SeasonalCategory, type WhatsOnItem } from "@/lib/whats-on";
 import { AiConcierge } from "@/components/marketplace/ai-concierge";
 import { Reveal, Spotlight } from "@/components/visual/reactbits";
-import { eventCategories, formatMoney, normalizeLocale, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
+import { eventCategories, formatEventPrice, normalizeLocale, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
 import type { MarketplaceDiscoveryResponse, MarketplaceEvent } from "@/types/marketplace";
 import { cn } from "@/lib/utils";
 
@@ -343,7 +343,7 @@ export function MarketplaceClient({
                             </span>
                           )}
                           <span className="absolute right-3 top-3 rounded-full border border-white/25 bg-black/55 px-3 py-1 text-xs font-black text-white backdrop-blur">
-                            {formatMoney(event.minPrice, event.currency, locale)}
+                            {formatEventPrice(event, locale)}
                           </span>
                           <div className="absolute inset-x-3 bottom-3">
                             <h3 className="line-clamp-1 text-base font-black text-white">{event.title}</h3>
@@ -771,7 +771,7 @@ function HeroFeature({
               {locale === "ar" ? "تفاصيل" : "Details"}
             </Button>
             <span className="rounded-full bg-white px-3 py-2 text-xs font-black text-slate-900 shadow sm:px-4 sm:text-sm">
-              {formatMoney(event.minPrice, event.currency, locale)}
+              {formatEventPrice(event, locale)}
             </span>
           </div>
         </div>
@@ -835,7 +835,7 @@ export function eventToModalCard(event: MarketplaceEvent, locale: LocaleCode) {
     image,
     title,
     subtitle: `${format(parseDbTimestamp(event.startsAt), "EEE, MMM d · h:mm a", { locale: locale === "ar" ? arSA : undefined })}${event.venueName ? ` · ${event.venueName}` : ""}`,
-    badge: formatMoney(event.minPrice, event.currency, locale),
+    badge: formatEventPrice(event, locale),
     content: (
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
@@ -863,10 +863,7 @@ export function eventToModalCard(event: MarketplaceEvent, locale: LocaleCode) {
     actions: (
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-lg font-black text-slate-900">
-          {formatMoney(event.minPrice, event.currency, locale)}
-          <span className="ms-2 text-xs font-bold uppercase tracking-wider text-slate-600">
-            {ar ? "يبدأ من" : "from"}
-          </span>
+          {formatEventPrice(event, locale)}
         </p>
         <div className="flex gap-3">
           <Button asChild variant="outline" className="rounded-full border-slate-300 bg-transparent font-black text-slate-900 hover:bg-slate-100 hover:text-slate-900">
@@ -932,7 +929,7 @@ function EventCard({
           <div className="absolute inset-0 bg-gradient-to-t from-black/86 via-black/18 to-transparent" />
           <div className="absolute left-4 top-4 flex flex-wrap gap-2">
             <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-black shadow-lg">
-              {formatMoney(event.minPrice, event.currency, locale)}
+              {formatEventPrice(event, locale)}
             </span>
             {event.category ? (
               <span className="rounded-full border border-white/25 bg-black/50 px-3 py-1 text-xs font-bold text-white backdrop-blur">
@@ -1041,7 +1038,7 @@ function EventQuickView({
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/18 to-transparent" />
             <div className="absolute bottom-6 left-6 right-6">
               <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-black">
-                {formatMoney(event.minPrice, event.currency, locale)}
+                {formatEventPrice(event, locale)}
               </span>
               {event.category ? (
                 <span className="ms-2 rounded-full border border-white/25 bg-black/45 px-3 py-1 text-xs font-black text-white backdrop-blur">
@@ -1062,7 +1059,7 @@ function EventQuickView({
               <DetailRow icon={CalendarDays} label={locale === "ar" ? "\u0627\u0644\u062a\u0627\u0631\u064a\u062e" : "Date"} value={format(parseDbTimestamp(event.startsAt), "EEE, MMM d - h:mm a", { locale: locale === "ar" ? arSA : undefined })} />
               <DetailRow icon={MapPin} label={locale === "ar" ? "\u0627\u0644\u0645\u0648\u0642\u0639" : "Location"} value={location} />
               <DetailRow icon={UsersRound} label={locale === "ar" ? "\u0627\u0644\u0645\u0646\u0638\u0645" : "Hosted by"} value={event.organizerName} />
-              <DetailRow icon={Ticket} label={locale === "ar" ? "\u0627\u0644\u062a\u0630\u0627\u0643\u0631" : "Tickets"} value={`${formatMoney(event.minPrice, event.currency, locale)} | ${event.availableTicketCount} ${locale === "ar" ? "\u0646\u0648\u0639" : "available"}`} />
+              <DetailRow icon={Ticket} label={locale === "ar" ? "\u0627\u0644\u062a\u0630\u0627\u0643\u0631" : "Tickets"} value={`${formatEventPrice(event, locale)} | ${event.availableTicketCount} ${locale === "ar" ? "\u0646\u0648\u0639" : "available"}`} />
             </div>
 
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
@@ -1188,7 +1185,7 @@ function CompactEventCard({
           </div>
         )}
         <span className="absolute bottom-3 left-3 rounded-full bg-white px-3 py-1 text-xs font-black text-black">
-          {formatMoney(event.minPrice, event.currency, locale)}
+          {formatEventPrice(event, locale)}
         </span>
       </div>
       <div className="space-y-2 p-4">

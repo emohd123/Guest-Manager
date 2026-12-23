@@ -61,6 +61,16 @@ export function formatMoney(
   }
 }
 
+/** Price on an event card: the price itself, or "From" the lowest one when the event has different prices. */
+export function formatEventPrice(
+  event: { minPrice: number | null; maxPrice?: number | null; currency: string },
+  locale: LocaleCode | string = "en"
+) {
+  const price = formatMoney(event.minPrice, event.currency, locale);
+  if (!event.minPrice || (event.maxPrice ?? 0) <= event.minPrice) return price;
+  return `${locale === "ar" ? "من" : "From"} ${price}`;
+}
+
 /**
  * Like formatMoney, but for dashboard figures (revenue, totals, prices) where
  * zero must read "BHD 0.000" rather than "Free". Amounts are in hundredths.
