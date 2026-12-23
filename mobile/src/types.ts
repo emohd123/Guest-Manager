@@ -137,6 +137,8 @@ export type DiscoverEvent = {
   hasTickets: boolean;
   availableTicketCount: number;
   minPrice: number | null;
+  /** Highest price on sale. Above minPrice when the event has different prices. */
+  maxPrice?: number | null;
   currency: string;
   ticketTypes: Array<{
     id: string;

@@ -61,5 +61,8 @@ export function eventPrice(event: DiscoverEvent, locale: AppLocale) {
       style: "currency", currency,
     }).format(event.minPrice / 100);
   } catch { amount = `${currency} ${(event.minPrice / 100).toFixed(3)}`; }
+  // "From" only when there is more than one price. Older server answers have no maxPrice.
+  const highest = event.maxPrice ?? Math.max(event.minPrice, ...(event.ticketTypes ?? []).map((ticket) => ticket.price));
+  if (highest <= event.minPrice) return amount;
   return `${locale === "ar" ? "من" : "From"} ${amount}`;
 }
