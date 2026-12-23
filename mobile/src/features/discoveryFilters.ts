@@ -56,16 +56,19 @@ export type SearchFilters = { category: string; day: string; free: boolean; onSa
 export const noFilters: SearchFilters = { category: "", day: "", free: false, onSale: false };
 export const filterCount = (filters: SearchFilters) => [filters.category, filters.day, filters.free, filters.onSale].filter(Boolean).length;
 
-/** The Bahrain days (YYYY-MM-DD) behind a choice such as "weekend". A chosen date is already the day itself. */
+/** True for the choices that show their events under each date. */
+export const isWeek = (day: string) => day === "this-week" || day === "next-week";
+
+/** The Bahrain days (YYYY-MM-DD) behind a choice such as "next-week". A chosen date is already the day itself. */
 export function chosenDays(day: string, now = new Date()) {
   const today = bahrainDate(now);
   if (day === "today") return [today];
   if (day === "tomorrow") return [addDays(today, 1)];
-  if (day === "week") return Array.from({ length: 7 }, (_, index) => addDays(today, index));
-  if (day === "weekend") {
-    // Friday and Saturday. On a Saturday only that day is left.
+  if (isWeek(day)) {
+    // Weeks run from Sunday to Saturday. This week starts today, because the days before it are over.
     const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-    return weekday === 6 ? [today] : [addDays(today, 5 - weekday), addDays(today, 6 - weekday)];
+    const first = day === "this-week" ? 0 : 7 - weekday, last = first + (day === "this-week" ? 6 - weekday : 6);
+    return Array.from({ length: last - first + 1 }, (_, index) => addDays(today, first + index));
   }
   return [day];
 }
