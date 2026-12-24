@@ -1,3 +1,5 @@
+import type { CoverVideo } from "@/lib/cover-video";
+
 export interface DesignSettings {
   localized?: {
     title?: { en: string; ar: string };
@@ -21,6 +23,8 @@ export interface DesignSettings {
     highlights?: string[];
     galleryImages?: string[];
     videoUrl?: string;
+    /** Plays in place of the cover picture. */
+    coverVideo?: CoverVideo | null;
     showAgenda?: boolean;
     showSponsors?: boolean;
     showAppDownload?: boolean;

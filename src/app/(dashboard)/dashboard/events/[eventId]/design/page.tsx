@@ -11,7 +11,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ImagePlus, ExternalLink, Loader2, Ticket, Mail, CalendarDays, Activity, ShieldCheck, Globe, BadgeDollarSign, ArrowUp, ArrowDown, Trash2, Film, Music2, Pencil, Plus, UserRound } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
 import { AppPictureCheck } from "@/components/shared/AppPictureCheck";
+import { CoverVideoUpload } from "@/components/shared/CoverVideoUpload";
 import { ImageUpload } from "@/components/shared/ImageUpload";
+import { readCoverVideo, type CoverVideo } from "@/lib/cover-video";
 import { toast } from "sonner";
 import Link from "next/link";
 import { DesignSettings, type EventFaqItem, type LineupArtist, type PublicPageArabic } from "@/types/event";
@@ -43,6 +45,7 @@ export default function DesignSetupPage({
 
   // ---------- Branding + event page state ----------
   const [coverImageUrl, setCoverImageUrl] = useState("");
+  const [coverVideo, setCoverVideo] = useState<CoverVideo | null>(null);
   const [logoUrl, setLogoUrl] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#2563EB");
   const [backgroundColor, setBackgroundColor] = useState("#FFFFFF");
@@ -123,6 +126,7 @@ export default function DesignSetupPage({
           emailDesigns?: EmailDesignState;
           agenda?: AgendaSettings;
         }) || {};
+        setCoverVideo(readCoverVideo(settings.publicPage));
         setLogoUrl(settings.logoUrl || "");
         setPrimaryColor(settings.primaryColor || "#2563EB");
         setBackgroundColor(settings.backgroundColor || "#FFFFFF");
@@ -248,6 +252,7 @@ export default function DesignSetupPage({
         terms: termsCsv.split("\n").map((line) => line.trim()).filter(Boolean),
         galleryImages: galleryUrls.split("\n").map((line) => line.trim()).filter(Boolean),
         videoUrl: videoUrl.trim(),
+        coverVideo,
         showAgenda,
         showSponsors,
         lineup,
@@ -521,6 +526,12 @@ export default function DesignSetupPage({
                       className="rounded-[32px]"
                     />
                     <AppPictureCheck url={coverImageUrl} className="-mt-6" />
+                    {event?.eventType === "conference" ? null : (
+                      <>
+                        <Separator className="bg-border dark:bg-white/5" />
+                        <CoverVideoUpload value={coverVideo} picture={coverImageUrl} onChange={setCoverVideo} onPicture={setCoverImageUrl} />
+                      </>
+                    )}
                     <Separator className="bg-border dark:bg-white/5" />
                     <ImageUpload
                       label="EVENT LOGO"

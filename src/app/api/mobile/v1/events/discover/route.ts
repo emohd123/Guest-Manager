@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { readCoverVideo } from "@/lib/cover-video";
 import { NextResponse } from "next/server";
 import { jsonError } from "../../utils";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
@@ -309,6 +310,7 @@ export async function GET() {
             event.short_description ?? event.description ?? ""
           ),
           coverImageUrl: event.cover_image_url,
+          coverVideo: readCoverVideo(publicPage),
           startsAt: event.starts_at,
           endsAt: event.ends_at,
           timezone: event.timezone,
