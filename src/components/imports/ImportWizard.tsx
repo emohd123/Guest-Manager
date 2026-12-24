@@ -144,12 +144,18 @@ export function ImportWizard({ open, onOpenChange, eventId, onSuccess }: ImportW
       }
 
       // 2. Perform bulk create
-      await bulkCreateMutation.mutateAsync({
+      const result = await bulkCreateMutation.mutateAsync({
         eventId,
         guests: guestsToImport,
       });
 
-      toast.success(`Successfully imported ${guestsToImport.length} guests`);
+      const skipped = [
+        result.badEmails ? `${result.badEmails} with a wrong email address` : "",
+        result.duplicates ? `${result.duplicates} already on the list` : "",
+      ].filter(Boolean).join(" and ");
+      const summary = `Imported ${result.imported} guest${result.imported === 1 ? "" : "s"}.${skipped ? ` Skipped ${skipped}.` : ""}`;
+      if (skipped) toast.warning(summary, { duration: 10000 });
+      else toast.success(summary);
       onSuccess();
       onOpenChange(false);
       reset();

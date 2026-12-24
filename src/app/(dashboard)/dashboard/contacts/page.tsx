@@ -235,7 +235,7 @@ export default function ContactsPage() {
         <EmptyState
           icon={Users}
           title="Your Network"
-          description="Your CRM is currently empty. Contacts are automatically created when guests register for events, or you can build your library manually."
+          description="Your CRM is currently empty. Buyers are added automatically when they order tickets. You can also add contacts yourself."
           className="w-full max-w-xl"
           action={
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -264,7 +264,7 @@ export default function ContactsPage() {
         <div>
           <h1 className="text-4xl font-black italic tracking-tighter text-foreground">Contacts</h1>
           <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-            {stats?.total ?? 0} beautiful contact{(stats?.total ?? 0) !== 1 ? "s" : ""}
+            {stats?.total ?? 0} contact{(stats?.total ?? 0) !== 1 ? "s" : ""}
           </p>
         </div>
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>

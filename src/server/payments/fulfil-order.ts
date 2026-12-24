@@ -1,4 +1,5 @@
 import { eventLocalTime } from "@/lib/timezones";
+import { saveBuyerContact } from "@/server/services/buyer-contact";
 import crypto from "crypto";
 import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -257,6 +258,8 @@ export async function fulfilPaidOrder({
     await db.update(orders).set({ metadata, updatedAt: new Date() }).where(eq(orders.id, order.id));
     return outcomeFor(order, "review", "Your payment was received, but we could not issue the tickets automatically. Our team will contact you.");
   }
+
+  await saveBuyerContact({ companyId, name: attendeeName, email: attendeeEmail });
 
   const [eventRow] = await db
     .select({ title: events.title, startsAt: events.startsAt, endsAt: events.endsAt, settings: events.settings })

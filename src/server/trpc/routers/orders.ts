@@ -175,6 +175,8 @@ export const ordersRouter = router({
 
       return {
         ...mapOrder(order as OrderRow),
+        attentionReason: paidNoTicketReason(order as OrderRow),
+        bankReference: bankReference((order as OrderRow).metadata),
         tickets: (ticketRows ?? []).map((ticket) => ({
           id: ticket.id as string,
           guestId: (ticket.guest_id as string | null) ?? null,

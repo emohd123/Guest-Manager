@@ -396,13 +396,48 @@ export const guestsRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      // Guests already on the list (same email and name) are skipped, so importing a file twice is safe.
+      const key = (guest: { email?: string | null; firstName?: string | null; lastName?: string | null }) =>
+        [guest.email, guest.firstName, guest.lastName].map((part) => (part ?? "").trim().toLowerCase()).join("|");
+      const seen = new Set<string>();
+      for (let from = 0; ; from += 1000) {
+        const { data: page, error: pageError } = await ctx.supabase
+          .from("guests")
+          .select("email,first_name,last_name")
+          .eq("event_id", input.eventId)
+          .eq("company_id", ctx.companyId)
+          .order("id")
+          .range(from, from + 999);
+        if (pageError) throw new Error(pageError.message);
+        for (const row of page ?? []) seen.add(key({ email: row.email, firstName: row.first_name, lastName: row.last_name }));
+        if ((page ?? []).length < 1000) break;
+      }
+      let duplicates = 0;
+      let badEmails = 0;
+      const accepted = input.guests.filter((guest) => {
+        const email = guest.email?.trim();
+        if (email && !z.string().email().safeParse(email).success) {
+          badEmails += 1;
+          return false;
+        }
+        // Without an email two people can share a name, so only guests with one are compared.
+        if (!email) return true;
+        if (seen.has(key(guest))) {
+          duplicates += 1;
+          return false;
+        }
+        seen.add(key(guest));
+        return true;
+      });
+      if (!accepted.length) return { imported: 0, duplicates, badEmails };
+
       const { error } = await ctx.supabase.from("guests").insert(
-        input.guests.map((guest) => ({
+        accepted.map((guest) => ({
           event_id: input.eventId,
           company_id: ctx.companyId,
           first_name: guest.firstName,
           last_name: guest.lastName ?? null,
-          email: guest.email || null,
+          email: guest.email?.trim() || null,
           phone: guest.phone ?? null,
           guest_type: guest.guestType ?? null,
           table_number: guest.tableNumber ?? null,
@@ -414,7 +449,7 @@ export const guestsRouter = router({
       );
 
       if (error) throw new Error(error.message);
-      return { imported: input.guests.length };
+      return { imported: accepted.length, duplicates, badEmails };
     }),
 
   bulkCreateConferenceCredentials: protectedProcedure

@@ -51,6 +51,7 @@ export function OrderFixActions({ order, readOnly, compact }: { order: FixableOr
   const [confirmOpen, setConfirmOpen] = useState(false);
   const refresh = () => {
     void utils.orders.list.invalidate();
+    void utils.orders.get.invalidate();
     void utils.orders.attention.invalidate();
     void utils.orders.stats.invalidate();
   };

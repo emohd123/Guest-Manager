@@ -251,7 +251,7 @@ export default function EventSettingsPage({
       eventType,
       startsAt: fromBahrainInput(startsAt),
       endsAt: endsAt ? fromBahrainInput(endsAt) : undefined,
-      maxCapacity: maxCapacity ? parseInt(maxCapacity) : undefined,
+      maxCapacity: maxCapacity ? parseInt(maxCapacity) : null,
       registrationEnabled,
       visitorCode: eventType === "conference" && visitorCode.trim() ? visitorCode.trim().toUpperCase() : undefined,
       customerCompanyId: customerCompanyId || null,

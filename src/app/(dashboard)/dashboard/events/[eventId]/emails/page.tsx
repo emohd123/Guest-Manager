@@ -4,7 +4,7 @@ import * as React from "react";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, Mail, RefreshCw, Star, Filter, X, LayoutTemplate, Activity, Zap, Target, Search, ArrowRight, ShieldCheck } from "lucide-react";
+import { Mail, RefreshCw, Star, X, LayoutTemplate, Activity, Zap, Target, Search, ArrowRight, ShieldCheck } from "lucide-react";
 import { use } from "react";
 import { trpc } from "@/lib/trpc/client";
 import { Input } from "@/components/ui/input";
@@ -53,7 +53,10 @@ export default function SentEmailsPage({ params }: { params: Promise<{ eventId: 
     },
   });
 
+  const [search, setSearch] = React.useState("");
   const emails = data?.emails ?? [];
+  const wanted = search.trim().toLowerCase();
+  const shownEmails = wanted ? emails.filter((email) => `${email.emailAddress ?? ""} ${email.subject ?? ""}`.toLowerCase().includes(wanted)) : emails;
 
   const columns = [
     {
@@ -125,10 +128,6 @@ export default function SentEmailsPage({ params }: { params: Promise<{ eventId: 
           >
             <RefreshCw className={cn("h-6 w-6", syncMutation.isPending && "animate-spin")} />
           </Button>
-          <Button className="flex h-14 gap-3 rounded-2xl bg-primary px-8 text-base font-black italic text-white shadow-2xl shadow-primary/20 transition-all hover:scale-[1.05] active:scale-95">
-            <Plus className="h-6 w-6" />
-            Compose Broadcast
-          </Button>
         </div>
       </div>
 
@@ -136,14 +135,13 @@ export default function SentEmailsPage({ params }: { params: Promise<{ eventId: 
           <div className="flex gap-4 items-center">
              <div className="relative group flex-1 max-w-md">
                 <Search className="absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                <Input placeholder="Filter recipient email..." className="h-12 rounded-2xl border-border bg-card/80 pl-14 text-[10px] font-black italic uppercase tracking-widest text-foreground placeholder:text-muted-foreground focus:ring-primary transition-all" />
+                <Input aria-label="Search emails" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by email or subject..." className="h-12 rounded-2xl border-border bg-card/80 pl-14 text-[10px] font-black italic uppercase tracking-widest text-foreground placeholder:text-muted-foreground focus:ring-primary transition-all" />
              </div>
-             <Button variant="outline" className="h-12 rounded-2xl border-border bg-card/80 px-6 text-[10px] font-black italic uppercase tracking-widest text-muted-foreground hover:text-foreground dark:border-white/10 dark:bg-white/5"><Filter className="mr-2 h-4 w-4" /> Filter</Button>
           </div>
 
           <DataTable
             columns={columns}
-            data={emails}
+            data={shownEmails}
             isLoading={isLoading}
           />
        </motion.div>

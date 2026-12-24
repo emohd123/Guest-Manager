@@ -71,6 +71,13 @@ function seatPrice(seat: any, row: any, section: any) {
   return seat.price ?? row.price ?? section.price ?? 0;
 }
 
+/** Seats another buyer is paying for are "Held" for a few minutes, not "Sold". */
+function takenState(seats: Array<{ unavailable?: boolean; sold_ticket_id?: string | null; inventory_status?: string | null }>) {
+  const taken = seats.filter((seat) => seat.unavailable);
+  if (taken.some((seat) => seat.sold_ticket_id)) return "Sold";
+  return taken.some((seat) => seat.inventory_status === "blocked") ? "Unavailable" : "Held";
+}
+
 export function CustomerHallMap({
   plan,
   selectedSeatIds,
@@ -272,7 +279,7 @@ export function CustomerHallMap({
         seat: item?.seat.label,
         wheelchair: Boolean(item?.seat.accessible),
         price: info.whole ? tableTotal(section) : item?.price ?? items[0]?.price ?? 0,
-        state: (info.whole && anyOff) || item?.seat.unavailable ? "Sold" : "Available",
+        state: info.whole ? (anyOff ? takenState(items.map((entry: any) => entry.seat)) : "Available") : item?.seat.unavailable ? takenState([item.seat]) : "Available",
         at3d: at ?? null,
       });
       return;
@@ -284,7 +291,7 @@ export function CustomerHallMap({
       row: item.row.label,
       seat: item.seat.label,
       price: item.price,
-      state: item.seat.unavailable ? "Sold" : "Available",
+      state: item.seat.unavailable ? takenState([item.seat]) : "Available",
       at3d: at ?? null,
     });
   };
@@ -608,7 +615,7 @@ export function CustomerHallMap({
                     const wholeBlocked = tableInfo.whole && anyUnavailable;
                     const color = seatsAtTable[0]?.seat.color ?? section.color ?? "#22d3ee";
                     const total = tableTotal(section);
-                    const tableState = allSold || wholeBlocked ? "Sold" : "Available";
+                    const tableState = allSold || wholeBlocked ? takenState(seatsAtTable.map((item: any) => item.seat)) : "Available";
                     const showTable = () =>
                       setHoveredSeat({
                         table: true,
@@ -657,7 +664,7 @@ export function CustomerHallMap({
                               seat: item.seat.label,
                               wheelchair: Boolean(item.seat.accessible),
                               price: seatPrice(item.seat, item.row, section),
-                              state: item.seat.unavailable ? "Sold" : "Available",
+                              state: item.seat.unavailable ? takenState([item.seat]) : "Available",
                             });
                           }}
                           onSeat={(id) => {
