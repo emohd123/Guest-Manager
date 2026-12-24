@@ -3,6 +3,7 @@ import { FlatList, Image, PixelRatio, Platform, Pressable, StyleSheet, View, use
 import Feather from "@expo/vector-icons/Feather";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
+import { CoverVideo } from "./CoverVideo";
 import { Picture } from "./Picture";
 import { Text } from "./typography";
 import { whatsOnCategory } from "./WhatsOnSection";
@@ -13,6 +14,8 @@ import type { DiscoverEvent } from "../types";
 
 const LIMIT = 6;
 const SECONDS_EACH = 9;
+// A video gets a little longer.
+const VIDEO_SECONDS = 15;
 // A picture stretched more than this looks soft on a phone.
 const MAX_STRETCH = 1.35;
 // Width in pixels of the small copy behind a poster.
@@ -52,29 +55,32 @@ export const FeaturedEvents = React.memo(function FeaturedEvents({ items, guide,
   const [index, setIndex] = useState(0);
   const shown = Math.min(index, items.length - 1);
 
+  const current = items[shown];
+  const seconds = current?.kind === "event" && current.event.coverVideo ? VIDEO_SECONDS : SECONDS_EACH;
+
   useEffect(() => {
     if (items.length < 2) return;
     const timer = setInterval(() => {
       if (!touching.current) list.current?.scrollToOffset({ offset: ((shown + 1) % items.length) * width, animated: true });
-    }, SECONDS_EACH * 1000);
+    }, seconds * 1000);
     return () => clearInterval(timer);
-  }, [items.length, shown, width]);
+  }, [items.length, seconds, shown, width]);
 
   const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => setIndex(Math.max(0, Math.round(event.nativeEvent.contentOffset.x / width))), [width]);
   const release = () => { touching.current = false; };
 
   return <View testID="featured-events" style={{ width, height, alignSelf: "center", backgroundColor: "#0B1120" }}>
-    <FlatList key={`${locale}-${width}`} ref={list} horizontal pagingEnabled inverted={ar} data={items} keyExtractor={(item) => item.id} style={{ flexGrow: 0, flexShrink: 0, width, height }} showsHorizontalScrollIndicator={false}
+    <FlatList key={`${locale}-${width}`} ref={list} horizontal pagingEnabled inverted={ar} data={items} extraData={shown} keyExtractor={(item) => item.id} style={{ flexGrow: 0, flexShrink: 0, width, height }} showsHorizontalScrollIndicator={false}
       getItemLayout={(_data, position) => ({ length: width, offset: width * position, index: position })} onScroll={onScroll} scrollEventThrottle={32}
       onTouchStart={() => { touching.current = true; }} onTouchEnd={release} onTouchCancel={release} initialNumToRender={2} windowSize={3}
-      renderItem={({ item }) => <Card featured={item} guide={guide} locale={locale} width={width} height={height} top={top} saved={saved.includes(item.id)} onSave={() => onSave(item.id)} onOpen={() => item.kind === "event" ? onEvent(item.event) : onGuide(item.item)} />} />
+      renderItem={({ item, index: position }) => <Card featured={item} active={position === shown} guide={guide} locale={locale} width={width} height={height} top={top} saved={saved.includes(item.id)} onSave={() => onSave(item.id)} onOpen={() => item.kind === "event" ? onEvent(item.event) : onGuide(item.item)} />} />
     {items.length > 1 ? <View pointerEvents="none" style={{ position: "absolute", bottom: 18, left: 0, right: 0, flexDirection: ar ? "row-reverse" : "row", justifyContent: "center", gap: 6 }}>
       {items.map((item, position) => <View key={item.id} style={{ width: position === shown ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: position === shown ? "#FFFFFF" : "#FFFFFF66" }} />)}
     </View> : null}
   </View>;
 });
 
-function Card({ featured, guide, locale, width, height, top, saved, onSave, onOpen }: { featured: FeaturedEvent; guide: WhatsOnGuide; locale: AppLocale; width: number; height: number; top: number; saved: boolean; onSave: () => void; onOpen: () => void }) {
+function Card({ featured, active, guide, locale, width, height, top, saved, onSave, onOpen }: { featured: FeaturedEvent; active: boolean; guide: WhatsOnGuide; locale: AppLocale; width: number; height: number; top: number; saved: boolean; onSave: () => void; onOpen: () => void }) {
   const ar = locale === "ar";
   const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -83,9 +89,12 @@ function Card({ featured, guide, locale, width, height, top, saved, onSave, onOp
     Image.getSize(featured.imageUrl, (w, h) => { if (mounted && w && h) setSize({ w, h }); }, () => undefined);
     return () => { mounted = false; };
   }, [featured.imageUrl]);
-  const ratio = size ? size.w / size.h : 16 / 9;
+  // With a cover video the video's size counts, and the picture behind it is cut to the same shape.
+  const video = featured.kind === "event" ? featured.event.coverVideo : null;
+  const shape = video ? { w: video.width, h: video.height } : size;
+  const ratio = shape ? shape.w / shape.h : 16 / 9;
   // Only an upright picture that is big enough fills the screen. Every other picture is shown whole, so it stays sharp.
-  const fills = !!size && ratio < 0.9 && Math.max(width / size.w, height / size.h) * PixelRatio.get() <= MAX_STRETCH;
+  const fills = !!shape && ratio < 0.9 && Math.max(width / shape.w, height / shape.h) * PixelRatio.get() <= MAX_STRETCH;
 
   const own = featured.kind === "event" ? featured.event : null;
   const item = featured.kind === "guide" ? featured.item : null;
@@ -94,7 +103,8 @@ function Card({ featured, guide, locale, width, height, top, saved, onSave, onOp
   const venue = own ? (ar ? own.venueNameAr : null) || own.venueName || own.companyName : item ? (ar && item.venueAr) || item.venue : "";
   const category = own ? (ar ? own.categoryAr : null) || own.category : item ? whatsOnCategory(guide, item, locale) : "";
   return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onOpen} style={{ width, height, overflow: "hidden" }}>
-    {fills ? <Image accessible={false} source={{ uri: featured.imageUrl }} resizeMode="cover" style={[StyleSheet.absoluteFill, { width, height }]} /> : <WholePoster uri={featured.imageUrl} ratio={ratio} sourceWidth={size?.w ?? 1120} width={width} height={height} top={top} />}
+    {/* Only the card on screen plays its video, so the others cost nothing. */}
+    {fills ? <><Image accessible={false} source={{ uri: featured.imageUrl }} resizeMode="cover" style={[StyleSheet.absoluteFill, { width, height }]} />{video && active ? <CoverVideo url={video.url} /> : null}</> : <WholePoster uri={featured.imageUrl} ratio={ratio} sourceWidth={size?.w ?? 1120} width={width} height={height} top={top} video={active ? video?.url : undefined} />}
     <LinearGradient pointerEvents="none" colors={["rgba(5,8,20,0.6)", "rgba(5,8,20,0)", "rgba(5,8,20,0)", "rgba(5,8,20,0.8)", "rgba(5,8,20,0.94)"]} locations={[0, 0.2, 0.48, 0.74, 1]} style={StyleSheet.absoluteFill} />
     <View style={{ flex: 1, justifyContent: "flex-end", paddingHorizontal: 16, paddingBottom: 44 }}>
       <View style={{ gap: 7 }}>
@@ -111,7 +121,7 @@ function Card({ featured, guide, locale, width, height, top, saved, onSave, onOp
 }
 
 /** The whole picture from edge to edge. Mirrored soft copies above and under it carry its colours on. */
-function WholePoster({ uri, ratio, sourceWidth, width, height, top }: { uri: string; ratio: number; sourceWidth: number; width: number; height: number; top: number }) {
+function WholePoster({ uri, ratio, sourceWidth, width, height, top, video }: { uri: string; ratio: number; sourceWidth: number; width: number; height: number; top: number; video?: string }) {
   // The text under the poster needs about 270.
   const room = Math.max(120, height - top - 270);
   const posterHeight = Math.min(width / ratio, room), posterWidth = posterHeight * ratio;
@@ -126,5 +136,6 @@ function WholePoster({ uri, ratio, sourceWidth, width, height, top }: { uri: str
     {mirror(posterTop - posterHeight + 6)}
     {mirror(posterTop + posterHeight - 6)}
     <Image accessible={false} source={{ uri }} resizeMode="cover" style={{ position: "absolute", top: posterTop, left, width: posterWidth, height: posterHeight }} />
+    {video ? <View style={{ position: "absolute", top: posterTop, left, width: posterWidth, height: posterHeight }}><CoverVideo url={video} /></View> : null}
   </>;
 }

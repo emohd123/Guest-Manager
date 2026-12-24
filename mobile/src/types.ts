@@ -53,6 +53,8 @@ export type PrivateConferenceData = {
 };
 
 export type DiscoverEvent = {
+  /** Plays in place of the cover picture. */
+  coverVideo?: { url: string; width: number; height: number } | null;
   description?: string;
   descriptionAr?: string;
   galleryImages?: string[];
