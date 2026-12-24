@@ -13,6 +13,7 @@ import {
   AttendeesList, BRAND, Chip, GREEN, money, OrdersList, OrganizerTotals, ReportLoading, ReportOverview, SearchBox,
   useEventReport, usePalette, Bar, type OrganizerEventStats,
 } from "./organizer/OrganizerReport";
+import { OrganizerTables } from "./organizer/OrganizerTables";
 
 type OrganizerEvent = {
   id: string;
@@ -215,7 +216,7 @@ function EmptyState({ icon, title, note }: { icon: keyof typeof Feather.glyphMap
   );
 }
 
-type DetailTab = "overview" | "attendees" | "orders" | "guest" | "info";
+type DetailTab = "overview" | "tables" | "attendees" | "orders" | "guest" | "info";
 
 function EventDetails({ event, phase, now, locale, onStaff }: { event: OrganizerEvent; phase: Phase; now: number; locale: AppLocale; onStaff: (eventId: string) => void }) {
   const s = useNativeStyles();
@@ -232,6 +233,18 @@ function EventDetails({ event, phase, now, locale, onStaff }: { event: Organizer
   const [guestMessage, setGuestMessage] = useState("");
   const venue = venueOf(event);
   const closed = phase === "finished" || phase === "cancelled";
+  // Events with a seat map get a Tables tab, for closing tables sold at the door.
+  const [hasSeatMap, setHasSeatMap] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const map = await nativeRequest<{ hasMap: boolean }>(`/api/mobile/v1/organizer/events/${encodeURIComponent(event.id)}/seats`, await customer.token());
+        if (live) setHasSeatMap(Boolean(map.hasMap));
+      } catch { if (live) setHasSeatMap(false); }
+    })();
+    return () => { live = false; };
+  }, [event.id, customer.token]);
 
   async function addGuest() {
     if (issuing) return;
@@ -247,6 +260,7 @@ function EventDetails({ event, phase, now, locale, onStaff }: { event: Organizer
 
   const tabs: { id: DetailTab; label: string; icon: keyof typeof Feather.glyphMap; count?: number }[] = [
     { id: "overview", label: tr("Overview", "نظرة عامة"), icon: "bar-chart-2" },
+    ...(hasSeatMap ? [{ id: "tables" as const, label: tr("Tables", "الطاولات"), icon: "grid" as const }] : []),
     { id: "attendees", label: tr("Attendees", "الحضور"), icon: "users", count: report?.attendees ? report.attendeeCount ?? report.attendees.length : undefined },
     { id: "orders", label: tr("Orders", "الطلبات"), icon: "shopping-bag", count: report?.recentOrders?.length },
     { id: "guest", label: tr("Add guest", "إضافة ضيف"), icon: "user-plus" },
@@ -286,7 +300,9 @@ function EventDetails({ event, phase, now, locale, onStaff }: { event: Organizer
 
       <Segments scroll items={tabs} value={tab} onChange={setTab} ar={ar} />
 
-      {tab === "info" ? (
+      {tab === "tables" ? (
+        <OrganizerTables eventId={event.id} token={customer.token} locale={locale} closedEvent={closed} />
+      ) : tab === "info" ? (
         <View style={s.card}>
           <Text style={[s.heading, { fontSize: 16 }, direction(locale)]}>{tr("Date and time", "التاريخ والوقت")}</Text>
           <Text style={[s.body, direction(locale)]}>{nativeEventDate(event.starts_at, locale, event.timezone, true)}{event.ends_at ? ` – ${nativeEventDate(event.ends_at, locale, event.timezone, true)}` : ""}</Text>
