@@ -1,3 +1,4 @@
+import { ticketExpiry } from "@/lib/timezones";
 import crypto from "crypto";
 import type { NextRequest } from "next/server";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
@@ -52,7 +53,7 @@ export function transfersEnabled(settings: unknown) {
 }
 
 function eventEnd(event: { startsAt: Date; endsAt: Date | null }) {
-  return event.endsAt ?? event.startsAt;
+  return new Date(ticketExpiry(event.startsAt, event.endsAt) ?? event.startsAt);
 }
 
 function formatEventDate(date: Date) {

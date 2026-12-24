@@ -23,19 +23,18 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { TIMEZONE_OPTIONS } from "@/lib/timezones";
+import { fromBahrainInput } from "@/lib/timezones";
 import { bilingualEventDetailsSchema } from "@/lib/event-details";
 import { BilingualEventFields } from "@/components/dashboard/bilingual-event-fields";
 
 const eventSchema = bilingualEventDetailsSchema.extend({
   eventType: z.enum(["single", "recurring", "multi_day", "session", "conference"]),
   startsAt: z.string().min(1, "Start date is required"),
-  endsAt: z.string().optional(),
-  timezone: z.string().optional(),
+  endsAt: z.string().min(1, "End date is required"),
   maxCapacity: z.number().int().positive().optional(),
   registrationEnabled: z.boolean().optional().default(false),
   customerCompanyId: z.string().uuid().nullable().optional(),
-});
+}).refine((data) => !data.startsAt || !data.endsAt || data.endsAt > data.startsAt, { path: ["endsAt"], message: "The event must end after it starts" });
 
 type EventFormData = z.input<typeof eventSchema>;
 
@@ -109,9 +108,8 @@ export default function NewEventPage() {
       description: data.description,
       shortDescription: data.shortDescription,
       eventType: data.eventType,
-      startsAt: new Date(data.startsAt).toISOString(),
-      endsAt: data.endsAt ? new Date(data.endsAt).toISOString() : undefined,
-      timezone: data.timezone,
+      startsAt: fromBahrainInput(data.startsAt),
+      endsAt: data.endsAt ? fromBahrainInput(data.endsAt) : undefined,
       maxCapacity: typeof data.maxCapacity === "number" ? data.maxCapacity : undefined,
       registrationEnabled: data.registrationEnabled,
       customerCompanyId: data.customerCompanyId ?? undefined,
@@ -121,7 +119,7 @@ export default function NewEventPage() {
   const nextStep = async () => {
     let fieldsToValidate: (keyof EventFormData)[] = [];
     if (step === 0) fieldsToValidate = ["title", "titleAr", "shortDescription", "shortDescriptionAr", "description", "descriptionAr"];
-    else if (step === 1) fieldsToValidate = ["eventType", "startsAt", "endsAt", "timezone"];
+    else if (step === 1) fieldsToValidate = ["eventType", "startsAt", "endsAt"];
     
     const isValid = await trigger(fieldsToValidate);
     if (isValid) {
@@ -248,36 +246,20 @@ export default function NewEventPage() {
                     )}
                   </div>
                   <div className="space-y-2">
-                    <Label className={labelClasses}>End Date & Time</Label>
+                    <Label className={labelClasses}>End Date & Time *</Label>
                     <Input
                       className={inputClasses}
                       type="datetime-local"
                       {...register("endsAt")}
                     />
+                    {errors.endsAt && (
+                      <p className="text-[10px] font-bold text-red-500 uppercase tracking-widest mt-2">
+                        {errors.endsAt.message}
+                      </p>
+                    )}
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <Label className={labelClasses}>Timezone</Label>
-                  <Select
-                    value={watch("timezone") || "America/Los_Angeles"}
-                    onValueChange={(v) => setValue("timezone", v)}
-                  >
-                    <SelectTrigger className={inputClasses}>
-                      <SelectValue placeholder="Select timezone" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-2xl">
-                      {TIMEZONE_OPTIONS.map((timezoneOption) => (
-                        <SelectItem
-                          key={timezoneOption.value}
-                          value={timezoneOption.value}
-                          className="py-3 text-xs font-semibold tracking-normal"
-                        >
-                          {timezoneOption.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <p className="text-xs font-semibold text-muted-foreground">All times are Bahrain time.</p>
                 <div className="flex justify-between pt-4">
                   <Button type="button" variant="outline" onClick={prevStep} className="theme-ghost-surface h-14 px-8 rounded-2xl font-black uppercase tracking-widest text-[10px] flex gap-3">
                     <ArrowLeft className="h-5 w-5" /> Back

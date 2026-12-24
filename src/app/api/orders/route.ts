@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { ticketExpiry } from "@/lib/timezones";
 import crypto from "crypto";
 import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { NextRequest, NextResponse } from "next/server";
@@ -22,9 +23,10 @@ import {
 } from "@/server/db/schema";
 import { generateAndSendTicket } from "@/server/actions/generateAndSendTicket";
 import { hashWalkInKey, readWalkInKey } from "@/server/payments/walk-in-key";
-import { createTicketQrPayload } from "@/lib/ticket-qr";
+import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
 import { createBenefitCheckout } from "@/server/payments/benefit-orders";
 import { isBenefitConfigured } from "@/lib/benefit";
+import { assertTicketsAvailable, TicketsUnavailableError } from "@/server/payments/ticket-availability";
 import { createMpgsCheckout } from "@/server/payments/mpgs-orders";
 import { isMpgsConfigured } from "@/lib/mpgs";
 import { createClient as createSupabaseServerClient } from "@/lib/supabase/server";
@@ -176,6 +178,9 @@ export async function POST(request: NextRequest) {
     if (!event[0] || event[0].eventType === "conference" || (event[0].settings as { publicPage?: { enabled?: boolean } } | null)?.publicPage?.enabled === false) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
+    if (isTicketExpired(ticketExpiry(event[0].startsAt, event[0].endsAt))) {
+      return NextResponse.json({ error: "This event has ended, so tickets are no longer available.", code: "EVENT_ENDED" }, { status: 400 });
+    }
     // Seat map events cost what the chosen seats cost. Without held seats the
     // order would fall back to the ticket type's own price, often 0.
     const seating = await eventRequiresSeats(db, event[0].id, event[0].settings);
@@ -240,7 +245,6 @@ export async function POST(request: NextRequest) {
       event[0].settings && typeof event[0].settings === "object"
         ? (event[0].settings as Record<string, any>)
         : {};
-    const isPaidEvent = eventSettings.publicPage?.isPaidEvent !== false;
     if (cartItems.some((item) => normalizeQuantity(item.quantity) == null)) {
       return NextResponse.json(
         { error: "Please choose a valid ticket quantity." },
@@ -297,7 +301,7 @@ export async function POST(request: NextRequest) {
       const unitPrice = selectedSeatIds?.length ? item.price : (ticketType?.price ?? 0);
       return sum + unitPrice * item.quantity;
     }, 0);
-    if (!event[0].registrationEnabled && isPaidEvent && catalogSubtotal > 0) {
+    if (!event[0].registrationEnabled && catalogSubtotal > 0) {
       return NextResponse.json(
         { error: "Registration is not open" },
         { status: 400 },
@@ -360,11 +364,10 @@ export async function POST(request: NextRequest) {
             ? item.name.trim()
             : ticketType.name ?? item.name,
           currency: ticketType.currency ?? item.currency,
-          price: isPaidEvent
-            ? selectedSeatIds?.length
-              ? item.price
-              : (ticketType.price ?? item.price)
-            : 0,
+          // The ticket (or seat) price alone decides whether an order is free or paid.
+          price: selectedSeatIds?.length
+            ? item.price
+            : (ticketType.price ?? 0),
         };
       })
       .filter(Boolean) as Array<
@@ -484,6 +487,7 @@ export async function POST(request: NextRequest) {
         });
         return NextResponse.json({ checkoutUrl });
       } catch (benefitError) {
+        if (benefitError instanceof TicketsUnavailableError) throw new CheckoutValidationError(benefitError.message);
         console.error("[orders] BENEFIT checkout failed:", benefitError);
         return NextResponse.json(
           { error: "BENEFIT payment could not be started. Please try again or pay by card.", code: "BENEFIT_INIT_FAILED" },
@@ -521,6 +525,7 @@ export async function POST(request: NextRequest) {
         });
         return NextResponse.json({ checkoutUrl });
       } catch (mpgsError) {
+        if (mpgsError instanceof TicketsUnavailableError) throw new CheckoutValidationError(mpgsError.message);
         console.error("[orders] Card (MPGS) checkout failed:", mpgsError);
         return NextResponse.json(
           { error: "Card payment could not be started. Please try again or pay with BENEFIT.", code: "MPGS_INIT_FAILED" },
@@ -630,6 +635,9 @@ export async function POST(request: NextRequest) {
 
     try {
       await db.transaction(async (tx) => {
+      if (!isReservedSeating) {
+        await assertTicketsAvailable(tx, { eventId: event[0].id, email: resolvedAttendeeEmail, items: normalizedCartItems });
+      }
       const [order] = await tx
         .insert(orders)
         .values({
@@ -791,12 +799,13 @@ export async function POST(request: NextRequest) {
         barcode: task.barcode,
         eventName: event[0].title,
         eventStartsAt: event[0].startsAt,
+        eventEndsAt: event[0].endsAt ?? undefined,
         appBaseUrl: origin,
         eventSettings: event[0].settings,
       }).catch((error) => console.error("[orders] ticket send failed:", error)),
     ));
 
-    const ticketExpiresAt = event[0].endsAt ?? event[0].startsAt ?? null;
+    const ticketExpiresAt = ticketExpiry(event[0].startsAt, event[0].endsAt);
     return NextResponse.json({
       success: true,
       orderNumber,
@@ -806,13 +815,13 @@ export async function POST(request: NextRequest) {
         ? {
             tickets: ticketTasks.map((task) => ({
               ticketTypeName: task.ticketTypeName,
-              qrValue: createTicketQrPayload(task.barcode, ticketExpiresAt ? new Date(ticketExpiresAt).toISOString() : null),
+              qrValue: createTicketQrPayload(task.barcode, ticketExpiresAt),
             })),
           }
         : {}),
     });
   } catch (error) {
-    if (error instanceof CheckoutValidationError) {
+    if (error instanceof CheckoutValidationError || error instanceof TicketsUnavailableError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     console.error("Order creation error:", error);

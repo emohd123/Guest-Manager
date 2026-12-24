@@ -1,7 +1,7 @@
 "use client";
 
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime, ticketExpiry } from "@/lib/timezones";
 import { usePublicCopy } from "@/lib/use-public-copy";
 
 import { useEffect, useMemo, useState } from "react";
@@ -337,12 +337,11 @@ export function TicketRow({ ticket }: { ticket: Record<string, any> }) {
   const ticketLabel = typeof metadata.ticketTypeName === "string" && metadata.ticketTypeName.trim()
     ? metadata.ticketTypeName.trim()
     : ticketType?.name ?? "General Admission";
-  const isPaidEvent = event?.settings?.publicPage?.isPaidEvent !== false;
-  const ticketPrice = isPaidEvent ? (metadata.seat?.price ?? metadata.price ?? ticketType?.price ?? 0) : 0;
+  const ticketPrice = metadata.seat?.price ?? metadata.price ?? ticketType?.price ?? 0;
   const ticketCurrency = metadata.currency ?? ticketType?.currency ?? "BHD";
   const checkedIn = ticket.checked_in || ticket.status === "checked_in";
   const used = checkedIn || ticket.status === "used";
-  const expiresAt = event?.ends_at || event?.starts_at || null;
+  const expiresAt = ticketExpiry(event?.starts_at, event?.ends_at);
   const expired = isTicketExpired(expiresAt);
   return (
     <div className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm">
@@ -389,7 +388,7 @@ export function TicketRow({ ticket }: { ticket: Record<string, any> }) {
           {event?.starts_at ? (
             <p className="mt-2 flex items-center gap-2 text-sm text-slate-600">
               <CalendarDays className="h-4 w-4" />
-              {format(parseDbTimestamp(event.starts_at), "EEE, MMM d - h:mm a")}
+              {format(eventLocalTime(event.starts_at), "EEE, MMM d - h:mm a")}
             </p>
           ) : null}
           <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
@@ -397,7 +396,7 @@ export function TicketRow({ ticket }: { ticket: Record<string, any> }) {
             <div><p className="text-slate-500">{tr("Status")}</p><p className="font-black">{expired ? tr("Expired") : used ? tr("Used") : tr("Available")}</p></div>
             <div><p className="text-slate-500">{tr("Price")}</p><p className="font-black">{formatMoney(Number(ticketPrice), ticketCurrency)}</p></div>
             <div><p className="text-slate-500">{tr("Ticket number")}</p><p className="truncate font-mono text-xs font-black">{ticket.barcode}</p></div>
-            {expiresAt ? <div><p className="text-slate-500">{tr("Valid until")}</p><p className="font-black">{format(parseDbTimestamp(expiresAt), "MMM d, yyyy - h:mm a")}</p></div> : null}
+            {expiresAt ? <div><p className="text-slate-500">{tr("Valid until")}</p><p className="font-black">{format(eventLocalTime(expiresAt), "MMM d, yyyy - h:mm a")}</p></div> : null}
           </div>
         </div>
         </div>
@@ -508,7 +507,7 @@ function MessageRow({ message }: { message: Record<string, any> }) {
 }
 
 function formatOptionalDate(value: string | null | undefined) {
-  return value ? format(parseDbTimestamp(value), "MMM d, yyyy") : "";
+  return value ? format(eventLocalTime(value), "MMM d, yyyy") : "";
 }
 
 function EmptyPanel({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {

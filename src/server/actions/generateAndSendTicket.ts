@@ -4,6 +4,8 @@
 // 2. Sends the ticket email with the PDF attached via Resend
 // The PDF is never kept in the public storage folder, where others could open it.
 
+import { createTicketQrPayload } from "@/lib/ticket-qr";
+import { eventLocalTime, ticketExpiry } from "@/lib/timezones";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { supportReplyTo } from "@/lib/support-email";
 import type { DocumentProps } from "@react-pdf/renderer";
@@ -50,25 +52,27 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
     eventName,
     eventStartsAt,
     eventEndsAt,
-    eventLocation,
+    eventLocation: givenLocation,
     appBaseUrl,
     eventSettings,
     visitorCode,
   } = payload;
 
   const settings = eventSettings ?? {};
+  // The venue staff typed on the Design page, unless the caller gives another one.
+  const page = settings.publicPage ?? {};
+  const eventLocation = givenLocation ?? ([page.venueName, page.locationText].filter((part) => typeof part === "string" && part.trim()).join(", ") || undefined);
   const ticketDesign = settings.ticketDesign ?? {};
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const emailDesigns = settings.emailDesigns ?? {} as any;
   const ticketSentEmail = emailDesigns.ticket_sent ?? {};
   const agendaSettings = settings.agenda ?? { items: [], attachToEmail: false };
 
-  const formattedDate = format(eventStartsAt, "MMM d, yyyy");
-  const formattedTime = format(eventStartsAt, "h:mm a");
-  const formattedDateTime = format(eventStartsAt, "MMM d, yyyy • h:mm a");
+  const formattedDate = format(eventLocalTime(eventStartsAt), "MMM d, yyyy");
+  const formattedTime = format(eventLocalTime(eventStartsAt), "h:mm a");
+  const formattedDateTime = format(eventLocalTime(eventStartsAt), "MMM d, yyyy • h:mm a");
 
-  const ticketExpiresAt = (eventEndsAt ?? eventStartsAt).toISOString();
-  const ticketQrValue = JSON.stringify({ v: 1, ticket: barcode, expiresAt: ticketExpiresAt });
+  const ticketQrValue = createTicketQrPayload(barcode, ticketExpiry(eventStartsAt, eventEndsAt));
 
   // App download URL for QR code (shown next to visitor code on ticket)
   const appDownloadUrl = process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL || "http://localhost:8081";

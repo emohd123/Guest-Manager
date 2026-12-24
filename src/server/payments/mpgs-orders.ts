@@ -10,6 +10,7 @@ import {
   type CreateHostedCheckoutInput,
   type PaymentOutcome,
 } from "@/server/payments/fulfil-order";
+import { createPendingOrder } from "@/server/payments/ticket-availability";
 import {
   describeMpgsFailure,
   generateMpgsOrderId,
@@ -62,13 +63,11 @@ export async function createMpgsCheckout(input: CreateHostedCheckoutInput) {
   };
 
   const orderNumber = generateOrderNumber();
-  const [order] = await db
-    .insert(orders)
-    .values({
+  const order = await createPendingOrder(
+    {
       companyId: input.companyId,
       eventId: input.eventId,
       orderNumber,
-      status: "pending",
       email: input.attendeeEmail,
       name: input.attendeeName,
       subtotal: Math.round(input.subtotal),
@@ -78,8 +77,9 @@ export async function createMpgsCheckout(input: CreateHostedCheckoutInput) {
       currency,
       paymentMethod: "mpgs",
       metadata,
-    })
-    .returning({ id: orders.id });
+    },
+    input,
+  );
 
   const query = `order=${encodeURIComponent(mpgsOrderId)}`;
   const init = await initiateMpgsCheckout({

@@ -156,8 +156,7 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
     return (starts === null || starts <= now) && (ends === null || ends >= now);
   }), [ticketTypes, now]);
 
-  const settings = (event?.settings ?? {}) as { publicPage?: { isPaidEvent?: boolean } };
-  const isPaidEvent = onSale.some((ticket) => Number(ticket.price ?? 0) > 0) || settings.publicPage?.isPaidEvent === true;
+  const isPaidEvent = onSale.some((ticket) => Number(ticket.price ?? 0) > 0);
   const lines = onSale
     .map((ticket) => ({ ticket, quantity: quantities[ticket.id] ?? 0, price: isPaidEvent ? Number(ticket.price ?? 0) : 0 }))
     .filter((line) => line.quantity > 0);
@@ -283,7 +282,7 @@ function WalkInBuy({ companySlug, eventSlug }: { companySlug: string; eventSlug:
   }
 
   const title = (locale === "ar" && (event.settings as any)?.publicPage?.ar?.headline) || event.title;
-  const startsAt = eventLocalTime(event.startsAt, event.timezone);
+  const startsAt = eventLocalTime(event.startsAt);
   const venue = (event.settings as any)?.publicPage?.venueName || (event.settings as any)?.publicPage?.locationText || "";
   const eventPage = withLocale(`/e/${companySlug}/${eventSlug}`);
 

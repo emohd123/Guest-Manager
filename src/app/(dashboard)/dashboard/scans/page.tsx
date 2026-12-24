@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime, parseDbTimestamp } from "@/lib/timezones";
 import { trpc } from "@/lib/trpc/client";
 import { DataTable } from "@/components/shared/data-table";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -29,10 +29,10 @@ export default function ScansPage() {
       cell: ({ row }: any) => (
         <div className="flex flex-col">
           <span className="font-black italic text-white uppercase tracking-tight leading-none mb-1">
-            {format(parseDbTimestamp(row.original.scannedAt), "HH:mm:ss")}
+            {format(eventLocalTime(row.original.scannedAt), "HH:mm:ss")}
           </span>
           <span className="text-[9px] font-bold text-white/20 uppercase tracking-widest">
-            {format(parseDbTimestamp(row.original.scannedAt), "MMM d, yyyy")}
+            {format(eventLocalTime(row.original.scannedAt), "MMM d, yyyy")}
           </span>
         </div>
       ),

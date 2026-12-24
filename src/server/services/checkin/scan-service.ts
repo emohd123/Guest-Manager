@@ -1,5 +1,8 @@
 import { and, desc, eq, gt, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
 import crypto from "crypto";
+import { z } from "zod";
+import { ticketExpiry } from "@/lib/timezones";
+import { ensureGuestTicket } from "@/server/services/guest-ticket";
 import { getDb } from "@/server/db";
 import { isTicketExpired, parseTicketQrValue, ticketNumberCandidates } from "@/lib/ticket-qr";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
@@ -80,8 +83,14 @@ function invalidScanMessage(result: string, ticketEventName?: string | null) {
 async function resolveTicketBarcodeSupabase(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
   eventId: string,
+  companyId: string,
   value: string
 ): Promise<{ barcode: string; otherEventId: string | null }> {
+  // Printed guest list QR codes hold the guest's id until the guest has a ticket.
+  if (z.string().uuid().safeParse(value).success) {
+    const { data: guest } = await supabase.from("guests").select("*").eq("id", value).eq("event_id", eventId).eq("company_id", companyId).maybeSingle();
+    if (guest) return { barcode: (await ensureGuestTicket(supabase, guest)).ticket.barcode, otherEventId: null };
+  }
   const candidates = ticketNumberCandidates(value);
   if (candidates.length === 0) return { barcode: value, otherEventId: null };
   const { data, error } = await supabase
@@ -305,7 +314,8 @@ export async function processScanWorkflow(db: Db, input: ScanWorkflowInput): Pro
         scanId,
       };
     }
-    const expiresAt = qr.expiresAt ?? event?.endsAt?.toISOString() ?? event?.startsAt?.toISOString();
+    // The event's end decides, not the time printed in the QR: older emailed tickets carry the start time.
+    const expiresAt = ticketExpiry(event?.startsAt, event?.endsAt);
 
     const [ticket] = await tx
       .select()
@@ -616,7 +626,10 @@ export async function processScanWorkflowSupabase(input: ScanWorkflowInput): Pro
   if (!qr.ticket) throw new Error("The scanned QR code does not contain a ticket number.");
 
   const supabase = createSupabaseAdminClient();
-  const resolved = await resolveTicketBarcodeSupabase(supabase, input.eventId, qr.ticket);
+  const [resolved, eventDates] = await Promise.all([
+    resolveTicketBarcodeSupabase(supabase, input.eventId, input.actor.companyId, qr.ticket),
+    supabase.from("events").select("starts_at,ends_at").eq("id", input.eventId).maybeSingle(),
+  ]);
   const { data, error } = await supabase.rpc("process_ticket_scan", {
     p_event_id: input.eventId,
     p_company_id: input.actor.companyId,
@@ -628,7 +641,8 @@ export async function processScanWorkflowSupabase(input: ScanWorkflowInput): Pro
     p_device_id: input.actor.deviceId ?? null,
     p_device_name: input.actor.deviceName ?? null,
     p_client_mutation_id: input.clientMutationId ?? null,
-    p_qr_expires_at: qr.expiresAt ?? null,
+    // The event's end decides, not the time printed in the QR: older emailed tickets carry the start time.
+    p_qr_expires_at: ticketExpiry(eventDates.data?.starts_at, eventDates.data?.ends_at),
   });
 
   if (error) {

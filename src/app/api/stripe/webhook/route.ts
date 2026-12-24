@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { eventLocalTime } from "@/lib/timezones";
 import crypto from "crypto";
 import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { NextRequest, NextResponse } from "next/server";
@@ -334,7 +335,7 @@ export async function POST(request: NextRequest) {
           attendeeName: attendeeName ?? "Guest",
           eventTitle: eventRow?.title ?? metadata.eventTitle ?? "Your Event",
           eventDate: eventRow?.startsAt
-            ? format(new Date(eventRow.startsAt), "PPP p")
+            ? format(eventLocalTime(eventRow.startsAt), "PPP p")
             : metadata.eventDate ?? "",
           orderNumber,
           tickets: cartItems.map((item) => ({

@@ -41,9 +41,13 @@ export async function readSeatMapPrices(db: ReturnType<typeof createSupabaseAdmi
   return prices;
 }
 
+/** Lowest and highest seat map price of one event, or nulls when seats aren't chosen on a map. */
+export async function readSeatPriceRange(db: ReturnType<typeof createSupabaseAdminClient>, eventId: string, settings: unknown) {
+  return cardPriceRange(settings, [], (await readSeatMapPrices(db, [eventId])).get(eventId));
+}
+
 /** Lowest and highest price for an event card, in hundredths. Sold-out choices count only when nothing else is left. */
 export function cardPriceRange(settings: unknown, tickets: Ticket[], seatMap?: Price[]) {
-  const publicPage = (settings as { publicPage?: { isPaidEvent?: boolean } } | null)?.publicPage;
   const seatsIo = readSeatsIoChartKey(settings) && process.env.NEXT_PUBLIC_SEATSIO_WORKSPACE_KEY
     ? readSeatsIoPricing(settings).map(({ price }) => ({ price, available: true }))
     : [];
@@ -53,7 +57,6 @@ export function cardPriceRange(settings: unknown, tickets: Ticket[], seatMap?: P
   }));
   const all = seatsIo.length ? seatsIo : seatMap?.length ? seatMap : ticketPrices;
   if (!all.length) return { minPrice: null, maxPrice: null };
-  if (publicPage?.isPaidEvent === false) return { minPrice: 0, maxPrice: 0 };
   const open = all.filter((option) => option.available);
   const values = (open.length ? open : all).map((option) => option.price);
   return { minPrice: Math.min(...values), maxPrice: Math.max(...values) };

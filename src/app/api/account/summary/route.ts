@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { ticketExpiry, toUtcIso } from "@/lib/timezones";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
@@ -182,7 +183,9 @@ export async function GET(request: NextRequest) {
     const page = eventRecord.settings?.publicPage ?? {};
     return {
       ...eventRecord,
-      settings: { publicPage: { venueName: page.venueName, locationText: page.locationText, coverImage: page.coverImage, heroImage: page.heroImage, isPaidEvent: page.isPaidEvent } },
+      settings: { publicPage: { venueName: page.venueName, locationText: page.locationText, coverImage: page.coverImage, heroImage: page.heroImage } },
+      ...("starts_at" in eventRecord ? { starts_at: toUtcIso(eventRecord.starts_at) } : {}),
+      ...("ends_at" in eventRecord ? { ends_at: ticketExpiry(eventRecord.starts_at, eventRecord.ends_at) } : {}),
       transfers_enabled: transfersEnabled(eventRecord.settings),
     };
   };

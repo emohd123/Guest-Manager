@@ -2,6 +2,7 @@
 // cache, while avoiding a database round-trip for every page view.
 export const revalidate = 30;
 
+import { EVENT_TIME_ZONE, toUtcIso } from "@/lib/timezones";
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { cardPriceRange, readSeatMapPrices } from "@/server/event-card-prices";
@@ -198,9 +199,9 @@ export async function GET(request: NextRequest) {
           shortDescriptionAr: getLocalizedText(localized.shortDescription, "ar", "") || null,
           coverImageUrl: event.cover_image_url,
           coverVideo: readCoverVideo(publicPage),
-          startsAt: event.starts_at,
-          endsAt: event.ends_at,
-          timezone: event.timezone,
+          startsAt: toUtcIso(event.starts_at) ?? event.starts_at,
+          endsAt: toUtcIso(event.ends_at),
+          timezone: EVENT_TIME_ZONE,
           companyName: company.name,
           organizerName,
           organizerSlug: typeof organizer.slug === "string" ? organizer.slug : null,
@@ -220,7 +221,7 @@ export async function GET(request: NextRequest) {
             id: ticket.id,
             name: ticket.name,
             description: ticket.description,
-            price: publicPage.isPaidEvent === false ? 0 : (ticket.price ?? 0),
+            price: ticket.price ?? 0,
             currency: ticket.currency ?? currency,
             quantityTotal: ticket.quantity_total,
             quantitySold: ticket.quantity_sold,

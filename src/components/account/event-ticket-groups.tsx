@@ -1,5 +1,6 @@
 "use client";
 
+import { parseDbTimestamp, ticketExpiry } from "@/lib/timezones";
 import { Children, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -85,7 +86,7 @@ export function groupTicketsByEvent(tickets: AnyRecord[], now = Date.now()) {
         event,
         startsAt,
         endsAt,
-        isPast: transferred || isTicketExpired(endsAt || startsAt, now),
+        isPast: transferred || isTicketExpired(ticketExpiry(startsAt, endsAt), now),
         transferred,
         tickets: [],
       };
@@ -135,7 +136,7 @@ function eventUrl(event: AnyRecord | null) {
 
 function formatEventDate(value: string | null, locale: string, options: Intl.DateTimeFormatOptions) {
   if (!value) return "";
-  const date = new Date(value);
+  const date = parseDbTimestamp(value);
   if (Number.isNaN(date.getTime())) return "";
   return new Intl.DateTimeFormat(locale === "ar" ? "ar-BH" : "en-GB", { timeZone: EVENT_TIME_ZONE, ...options }).format(date);
 }
@@ -388,7 +389,7 @@ export function EventTicketsDetail({ group, onChanged }: { group: EventTicketGro
   const inApp = useIsInApp();
   const { event, tickets } = group;
   const title = event?.title ?? tr("Event");
-  const expiresAt = group.endsAt || group.startsAt;
+  const expiresAt = ticketExpiry(group.startsAt, group.endsAt);
   const info = eventDetails(group, tr.locale);
 
   return (
@@ -450,8 +451,7 @@ function ClassicTicketCard({ ticket, event, expiresAt, onChanged }: { ticket: An
   const label = ticketLabel(ticket);
   const state = ticketState(ticket, expiresAt);
   const seat = seatText(ticket, tr);
-  const isPaidEvent = publicPage.isPaidEvent !== false;
-  const price = isPaidEvent ? Number(metadata.seat?.price ?? metadata.price ?? ticketType?.price ?? 0) : 0;
+  const price = Number(metadata.seat?.price ?? metadata.price ?? ticketType?.price ?? 0);
   const currency = metadata.currency ?? ticketType?.currency ?? "BHD";
   const qrValue = ticket.barcode ? createTicketQrPayload(ticket.barcode, expiresAt) : "";
   const scannable = state === "valid";
@@ -509,7 +509,7 @@ function ClassicTicketCard({ ticket, event, expiresAt, onChanged }: { ticket: An
           <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
             <div><p className="text-slate-500 dark:text-slate-400">{tr("Ticket type")}</p><p className="font-black">{tr(label)}</p></div>
             <div><p className="text-slate-500 dark:text-slate-400">{tr("Status")}</p><p className="font-black">{statusLabel}</p></div>
-            <div><p className="text-slate-500 dark:text-slate-400">{tr("Price")}</p><p className="font-black">{isPaidEvent ? formatMoney(price, currency, tr.locale) : tr("Free")}</p></div>
+            <div><p className="text-slate-500 dark:text-slate-400">{tr("Price")}</p><p className="font-black">{price > 0 ? formatMoney(price, currency, tr.locale) : tr("Free")}</p></div>
             <div><p className="text-slate-500 dark:text-slate-400">{tr("Ticket number")}</p><p dir="ltr" className="truncate font-mono text-xs font-black rtl:text-end">{ticket.barcode}</p></div>
             {seat ? <div className="col-span-2"><p className="text-slate-500 dark:text-slate-400">{tr("Seat")}</p><p className="font-black">{seat}</p></div> : null}
             {transferredTo ? (

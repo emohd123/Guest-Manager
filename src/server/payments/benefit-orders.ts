@@ -10,6 +10,7 @@ import {
   type CreateHostedCheckoutInput,
   type PaymentOutcome,
 } from "@/server/payments/fulfil-order";
+import { createPendingOrder } from "@/server/payments/ticket-availability";
 import {
   describeBenefitFailure,
   generateBenefitTrackId,
@@ -54,13 +55,11 @@ export async function createBenefitCheckout(input: CreateBenefitCheckoutInput) {
     checkout: checkoutSnapshot(input),
   };
 
-  const [order] = await db
-    .insert(orders)
-    .values({
+  const order = await createPendingOrder(
+    {
       companyId: input.companyId,
       eventId: input.eventId,
       orderNumber: generateOrderNumber(),
-      status: "pending",
       email: input.attendeeEmail,
       name: input.attendeeName,
       subtotal: Math.round(input.subtotal),
@@ -70,8 +69,9 @@ export async function createBenefitCheckout(input: CreateBenefitCheckoutInput) {
       currency: "BHD",
       paymentMethod: "benefit",
       metadata,
-    })
-    .returning({ id: orders.id });
+    },
+    input,
+  );
 
   const init = await startBenefitPayment({
     trackId,

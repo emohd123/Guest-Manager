@@ -6,7 +6,7 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { Ban, Mail, RotateCcw, Ticket } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime } from "@/lib/timezones";
 import { formatAmount } from "@/lib/marketplace";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -162,7 +162,7 @@ export function OrderDetailsDialog({
               <dt className="text-muted-foreground">Email</dt>
               <dd className="break-all">{order.email || "No email"}</dd>
               <dt className="text-muted-foreground">Date</dt>
-              <dd>{format(parseDbTimestamp(order.completedAt ?? order.createdAt), "d MMM yyyy, h:mm a")}</dd>
+              <dd>{format(eventLocalTime(order.completedAt ?? order.createdAt), "d MMM yyyy, h:mm a")}</dd>
             </dl>
 
             <div className="rounded-2xl border border-border">

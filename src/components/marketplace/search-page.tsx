@@ -69,7 +69,7 @@ export function SearchPage({ events, guide, locale, initialQuery, initialFilters
     <EventRow
       key={event.id}
       title={(ar && event.titleAr) || event.title}
-      date={`${parseDbTimestamp(event.startsAt).toLocaleString(ar ? "ar-BH" : "en-GB", { timeZone: event.timezone || "Asia/Bahrain", hour: "numeric", minute: "2-digit", hour12: true, ...(timeOnly ? {} : { weekday: "short", day: "numeric", month: "short" }) })} · ${formatEventPrice(event, locale)}`}
+      date={`${parseDbTimestamp(event.startsAt).toLocaleString(ar ? "ar-BH" : "en-GB", { timeZone: "Asia/Bahrain", hour: "numeric", minute: "2-digit", hour12: true, ...(timeOnly ? {} : { weekday: "short", day: "numeric", month: "short" }) })} · ${formatEventPrice(event, locale)}`}
       place={event.venueName || event.locationText || event.companyName}
       imageUrl={event.coverImageUrl}
       href={withPublicLocale(event.publicUrl, locale)}

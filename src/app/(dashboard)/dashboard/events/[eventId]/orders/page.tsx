@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime } from "@/lib/timezones";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
 import { Download, Loader2, ShoppingCart } from "lucide-react";
@@ -86,7 +86,7 @@ export default function OrdersPage({ params }: { params: Promise<{ eventId: stri
     {
       accessorKey: "createdAt",
       header: "Date",
-      cell: ({ row }: any) => <span>{format(parseDbTimestamp(row.original.createdAt), "MMM d, yyyy")}</span>
+      cell: ({ row }: any) => <span>{format(eventLocalTime(row.original.createdAt), "MMM d, yyyy")}</span>
     },
     {
       accessorKey: "total",

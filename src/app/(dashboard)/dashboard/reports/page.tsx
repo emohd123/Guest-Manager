@@ -1,6 +1,6 @@
 "use client";
 
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime } from "@/lib/timezones";
 import Link from "next/link";
 import { format } from "date-fns";
 import { trpc } from "@/lib/trpc/client";
@@ -49,7 +49,7 @@ export default function ReportsPage() {
       return [
         event.title,
         event.status,
-        event.startsAt ? format(parseDbTimestamp(event.startsAt), "yyyy-MM-dd HH:mm") : "",
+        event.startsAt ? format(eventLocalTime(event.startsAt), "yyyy-MM-dd HH:mm") : "",
         entry?.ticketsSold ?? 0,
         entry?.capacity || "",
         entry?.orders ?? 0,
@@ -204,7 +204,7 @@ export default function ReportsPage() {
                           </Badge>
                         </td>
                         <td className="py-6 px-8 font-bold text-muted-foreground dark:text-white/40 italic">
-                          {format(parseDbTimestamp(event.startsAt), "MMM d, yyyy")}
+                          {format(eventLocalTime(event.startsAt), "MMM d, yyyy")}
                         </td>
                         <td className="py-6 px-8">
                           {(() => {

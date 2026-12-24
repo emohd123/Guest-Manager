@@ -185,7 +185,7 @@ export const reportsRouter = router({
       const { guests } = await loadReportData(ctx, input.eventId);
       const rows = guests
         .filter((guest) => guest.status === "checked_in")
-        .map((guest) => [guest.first_name, guest.last_name, guest.email, guest.status, guest.checked_in_at]);
+        .map((guest) => [guest.first_name, guest.last_name, guest.email, guest.status, bahrainTime(guest.checked_in_at)]);
 
       return {
         filename: `checkins-${input.eventId}.csv`,
@@ -232,7 +232,7 @@ export const reportsRouter = router({
         const fallbackDeviceName = typeof scan.device_info?.deviceName === "string" ? scan.device_info.deviceName : null;
 
         return [
-          scan.scanned_at,
+          bahrainTime(scan.scanned_at),
           scan.scan_type,
           scan.result,
           scan.barcode ?? ticket?.barcode ?? "",
