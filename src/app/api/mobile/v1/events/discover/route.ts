@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 
-import { readCoverVideo } from "@/lib/cover-video";
+import { readCoverVideos } from "@/lib/cover-video";
 import { EVENT_TIME_ZONE, toUtcIso } from "@/lib/timezones";
 import { NextResponse } from "next/server";
 import { jsonError } from "../../utils";
@@ -311,7 +311,7 @@ export async function GET() {
             event.short_description ?? event.description ?? ""
           ),
           coverImageUrl: event.cover_image_url,
-          coverVideo: readCoverVideo(publicPage),
+          ...readCoverVideos(publicPage),
           startsAt: toUtcIso(event.starts_at) ?? event.starts_at,
           endsAt: toUtcIso(event.ends_at),
           timezone: EVENT_TIME_ZONE,

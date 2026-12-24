@@ -7,6 +7,7 @@ import { CoverVideo } from "@/components/shared/CoverVideo";
 import { useFavorites } from "@/components/marketplace/use-favorites";
 import { formatEventPrice, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
 import { parseDbTimestamp } from "@/lib/timezones";
+import { useComputer } from "@/lib/use-computer";
 import { cn } from "@/lib/utils";
 import { bahrainToday, whatsOnCategoryLabel, whatsOnDates, type WhatsOnGuide, type WhatsOnItem } from "@/lib/whats-on";
 import type { MarketplaceEvent } from "@/types/marketplace";
@@ -110,16 +111,20 @@ function Slide({ featured, locale, first, active, saved, onSave, onGuide }: { fe
   const poster = useRef<HTMLImageElement>(null);
   const [fills, setFills] = useState(false);
   const [size, setSize] = useState<{ width: number; ratio: number }>();
-  const [computer, setComputer] = useState(false);
-  const video = own?.coverVideo;
+  const [pictureIsWide, setPictureIsWide] = useState<boolean>();
+  const computer = useComputer();
+  // On a computer a wide video covers the whole card. An upright one can't, so it only stands in for an upright picture.
+  const cover = computer ? own?.coverVideoWide : null;
+  const video = computer && (cover || pictureIsWide !== false) ? null : own?.coverVideo;
   const videoWidth = video?.width, videoHeight = video?.height;
   // An upright picture fills a phone, but only when it is big enough to stay sharp there.
   // Every other picture shows whole, and on a computer never much larger than its real size.
   // With a cover video the video's size counts, and the picture under it is cut to the same shape.
   const measure = useCallback(() => {
+    const picture = poster.current;
+    if (picture?.naturalWidth) setPictureIsWide(picture.naturalWidth / picture.naturalHeight >= 1.2);
     const width = videoWidth ?? poster.current?.naturalWidth, height = videoHeight ?? poster.current?.naturalHeight;
     if (!width || !height || !card.current) return;
-    setComputer(window.matchMedia("(min-width: 1024px)").matches);
     const stretch = Math.max(card.current.clientWidth / width, card.current.clientHeight / height) * window.devicePixelRatio;
     setFills(width / height < 0.9 && stretch <= MAX_STRETCH);
     setSize({ width, ratio: width / height });
@@ -144,7 +149,7 @@ function Slide({ featured, locale, first, active, saved, onSave, onGuide }: { fe
   return (
     <article ref={card} aria-roledescription="slide" className="relative isolate h-full w-full shrink-0 snap-start snap-always overflow-hidden text-white">
       {fills ? <img src={featured.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover lg:hidden" /> : null}
-      {video && fills && !computer ? <CoverVideo url={video.url} active={active} className="absolute inset-0 h-full w-full object-cover" /> : null}
+      {video && fills && computer === false ? <CoverVideo url={video.url} active={active} className="absolute inset-0 h-full w-full object-cover" /> : null}
       <div className={cn("absolute inset-0", fills && "hidden lg:block")}>
         <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl" />
         <div className="absolute inset-x-0 bottom-[222px] top-[52px] flex justify-center [container-type:size] items-center lg:bottom-0 lg:end-0 lg:start-[33%] lg:top-[72px] lg:justify-end">
@@ -153,10 +158,11 @@ function Slide({ featured, locale, first, active, saved, onSave, onGuide }: { fe
             <img src={featured.imageUrl} alt="" loading={loading} style={shape} className="absolute inset-x-0 bottom-[calc(100%-6px)] w-full -scale-y-100 object-cover blur-md" />
             <img src={featured.imageUrl} alt="" loading={loading} style={shape} className="absolute inset-x-0 top-[calc(100%-6px)] w-full -scale-y-100 object-cover blur-md" />
             <img ref={poster} onLoad={measure} src={featured.imageUrl} alt="" loading={loading} fetchPriority={first ? "high" : undefined} style={shape} className="relative block w-full object-cover" />
-            {video && size && (computer || !fills) ? <CoverVideo url={video.url} active={active} className="absolute inset-0 h-full w-full object-cover" /> : null}
+            {video && size && computer !== null && (computer || !fills) ? <CoverVideo url={video.url} active={active} className="absolute inset-0 h-full w-full object-cover" /> : null}
           </div>
         </div>
       </div>
+      {cover ? <CoverVideo url={cover.url} active={active} className="absolute inset-0 h-full w-full object-cover" /> : null}
       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,8,20,0.6)_0%,rgba(5,8,20,0)_20%,rgba(5,8,20,0)_48%,rgba(5,8,20,0.8)_74%,rgba(5,8,20,0.94)_100%)] lg:bg-[linear-gradient(180deg,rgba(5,8,20,0.55)_0%,rgba(5,8,20,0)_16%,rgba(5,8,20,0)_90%,rgba(5,8,20,0.55)_100%)]" />
       <div className="absolute inset-0 hidden bg-gradient-to-r from-[#050814]/90 from-10% via-[#050814]/45 via-35% to-transparent to-55% rtl:bg-gradient-to-l lg:block" />
       <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-10 sm:px-8 sm:pb-11 lg:bottom-auto lg:top-1/2 lg:max-w-[37%] lg:-translate-y-1/2 lg:pb-0 lg:pe-0 lg:ps-20">

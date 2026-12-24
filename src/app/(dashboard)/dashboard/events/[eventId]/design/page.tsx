@@ -13,7 +13,7 @@ import { trpc } from "@/lib/trpc/client";
 import { AppPictureCheck } from "@/components/shared/AppPictureCheck";
 import { CoverVideoUpload } from "@/components/shared/CoverVideoUpload";
 import { ImageUpload } from "@/components/shared/ImageUpload";
-import { readCoverVideo, type CoverVideo } from "@/lib/cover-video";
+import { savedCoverVideos, type CoverVideo } from "@/lib/cover-video";
 import { toast } from "sonner";
 import Link from "next/link";
 import { DesignSettings, type EventFaqItem, type LineupArtist, type PublicPageArabic } from "@/types/event";
@@ -46,6 +46,7 @@ export default function DesignSetupPage({
   // ---------- Branding + event page state ----------
   const [coverImageUrl, setCoverImageUrl] = useState("");
   const [coverVideo, setCoverVideo] = useState<CoverVideo | null>(null);
+  const [coverVideoWide, setCoverVideoWide] = useState<CoverVideo | null>(null);
   const [logoUrl, setLogoUrl] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#2563EB");
   const [backgroundColor, setBackgroundColor] = useState("#FFFFFF");
@@ -128,7 +129,9 @@ export default function DesignSetupPage({
           emailDesigns?: EmailDesignState;
           agenda?: AgendaSettings;
         }) || {};
-        setCoverVideo(readCoverVideo(settings.publicPage));
+        const videos = savedCoverVideos(settings.publicPage);
+        setCoverVideo(videos.phone);
+        setCoverVideoWide(videos.computer);
         setLogoUrl(settings.logoUrl || "");
         setPrimaryColor(settings.primaryColor || "#2563EB");
         setBackgroundColor(settings.backgroundColor || "#FFFFFF");
@@ -253,6 +256,7 @@ export default function DesignSetupPage({
         galleryImages: galleryUrls.split("\n").map((line) => line.trim()).filter(Boolean),
         videoUrl: videoUrl.trim(),
         coverVideo,
+        coverVideoWide,
         showAgenda,
         showSponsors,
         lineup,
@@ -529,7 +533,14 @@ export default function DesignSetupPage({
                     {event?.eventType === "conference" ? null : (
                       <>
                         <Separator className="bg-border dark:bg-white/5" />
-                        <CoverVideoUpload value={coverVideo} picture={coverImageUrl} onChange={setCoverVideo} onPicture={setCoverImageUrl} />
+                        <div className="space-y-6">
+                          <p className="text-sm font-bold uppercase tracking-wider text-muted-foreground">EVENT COVER VIDEOS</p>
+                          <div className="grid items-start gap-10 min-[1800px]:grid-cols-2">
+                            <CoverVideoUpload shape="upright" value={coverVideo} picture={coverImageUrl} onChange={setCoverVideo} onPicture={setCoverImageUrl} />
+                            <CoverVideoUpload shape="wide" value={coverVideoWide} picture={coverImageUrl} onChange={setCoverVideoWide} onPicture={setCoverImageUrl} />
+                          </div>
+                          <p className="text-xs text-muted-foreground">Cover videos play by themselves without sound on the home page and at the top of the event page, where visitors can turn the sound on. Best: 10 to 30 seconds. Keep a cover picture too: it shows while the video loads, on small cards, on tickets and when the link is shared. If there is no picture, one is taken from the video.</p>
+                        </div>
                       </>
                     )}
                     <Separator className="bg-border dark:bg-white/5" />
