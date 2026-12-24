@@ -162,6 +162,28 @@ async function lockedSeatsFor(admin: ReturnType<typeof createSupabaseAdminClient
   return result;
 }
 
+/** Every seat of a plan with its section|row|seat key and whether it is sold, held or blocked. */
+async function seatsWithKeys(admin: ReturnType<typeof createSupabaseAdminClient>, planId: string) {
+  const { data: sections } = await admin
+    .from("seat_sections")
+    .select("name,seat_rows(label,reserved_seats(id,label,inventory_status,sold_ticket_id,seat_holds(status,expires_at)))")
+    .eq("plan_id", planId);
+  const result: Array<{ id: string; key: string; sold: boolean; held: boolean; blocked: boolean }> = [];
+  for (const section of (sections ?? []) as any[])
+    for (const row of section.seat_rows ?? [])
+      for (const seat of row.reserved_seats ?? [])
+        result.push({
+          id: seat.id,
+          key: seatKey(section.name, row.label, seat.label),
+          sold: Boolean(seat.sold_ticket_id),
+          held: holdList(seat.seat_holds).some(
+            (hold: any) => hold.status === "purchased" || (hold.status === "pending" && new Date(hold.expires_at).getTime() > Date.now()),
+          ),
+          blocked: seat.inventory_status === "blocked",
+        });
+  return result;
+}
+
 /** A seat's holds; a single hold comes back as one record, not a list. */
 function holdList(value: unknown): any[] {
   return Array.isArray(value) ? value : value ? [value] : [];
@@ -395,6 +417,11 @@ export const seatingRouter = router({
           `These seats are already sold, so the new map must still have them: ${names}${more}. Keep those tables or rows (same name, row and seat number), or cancel those orders first.`,
         );
       }
+      // Tables and seats the organizer blocked stay blocked on the new map.
+      const { data: previousPlan } = await admin.from("seating_plans").select("metadata").eq("event_id", input.eventId).maybeSingle();
+      const keptBlocks: string[] = Array.isArray((previousPlan?.metadata as any)?.blockedKeys)
+        ? ((previousPlan?.metadata as any).blockedKeys as string[]).filter((key) => newKeys.has(key))
+        : [];
       const { data: plan, error } = await admin
         .from("seating_plans")
         .upsert(
@@ -409,6 +436,7 @@ export const seatingRouter = router({
               ...(input.layout ?? {}),
               ...(input.rises && Object.keys(input.rises).length ? { sectionRise: input.rises } : {}),
               ...(input.seatStyles && Object.keys(input.seatStyles).length ? { seatStyle: input.seatStyles } : {}),
+              ...(keptBlocks.length ? { blockedKeys: keptBlocks } : {}),
             },
             updated_at: new Date().toISOString(),
           },
@@ -524,6 +552,49 @@ export const seatingRouter = router({
         const { error: deleteError } = await admin.from("seat_sections").delete().in("id", oldSectionIds);
         if (deleteError) throw new Error(deleteError.message);
       }
+      if (keptBlocks.length) {
+        const seats = await seatsWithKeys(admin, plan.id);
+        const ids = seats.filter((seat) => keptBlocks.includes(seat.key) && !seat.sold).map((seat) => seat.id);
+        for (let i = 0; i < ids.length; i += 200)
+          await admin.from("reserved_seats").update({ inventory_status: "blocked" }).in("id", ids.slice(i, i + 200));
+      }
+      return nestedPlan(admin, input.eventId);
+    }),
+  /**
+   * The organizer blocks or frees tables and seats, so blocked ones can't be
+   * bought. Gets the full list of seats that should be blocked. Sold seats and
+   * seats in someone's checkout right now are left as they are.
+   */
+  setBlocked: protectedProcedure
+    .input(z.object({ eventId: z.string().uuid(), blockedSeatIds: z.array(z.string().uuid()).max(10000) }))
+    .mutation(async ({ ctx, input }) => {
+      const { data: event } = await ctx.supabase
+        .from("events")
+        .select("id")
+        .eq("id", input.eventId)
+        .eq("company_id", ctx.companyId)
+        .maybeSingle();
+      if (!event) throw new Error("Event not found");
+      const admin = createSupabaseAdminClient();
+      const { data: plan } = await admin.from("seating_plans").select("id,metadata").eq("event_id", input.eventId).maybeSingle();
+      if (!plan) throw new Error("This event has no seat map yet");
+      const wanted = new Set(input.blockedSeatIds);
+      const seats = await seatsWithKeys(admin, plan.id);
+      const toBlock = seats.filter((seat) => wanted.has(seat.id) && !seat.blocked && !seat.sold && !seat.held).map((seat) => seat.id);
+      const toFree = seats.filter((seat) => !wanted.has(seat.id) && seat.blocked).map((seat) => seat.id);
+      for (let i = 0; i < toBlock.length; i += 200)
+        await admin.from("reserved_seats").update({ inventory_status: "blocked" }).in("id", toBlock.slice(i, i + 200));
+      for (let i = 0; i < toFree.length; i += 200)
+        await admin.from("reserved_seats").update({ inventory_status: "available" }).in("id", toFree.slice(i, i + 200));
+      const blockedNow = new Set([...toBlock, ...seats.filter((seat) => seat.blocked && wanted.has(seat.id)).map((seat) => seat.id)]);
+      const { error } = await admin
+        .from("seating_plans")
+        .update({
+          metadata: { ...((plan.metadata as any) ?? {}), blockedKeys: seats.filter((seat) => blockedNow.has(seat.id)).map((seat) => seat.key) },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", plan.id);
+      if (error) throw new Error(error.message);
       return nestedPlan(admin, input.eventId);
     }),
   /** Show or hide the map for buyers without rebuilding it (works after sales). */
