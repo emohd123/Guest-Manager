@@ -289,7 +289,7 @@ function AccountSettings() {
         <div className="absolute -right-20 -bottom-20 h-64 w-64 bg-primary/5 rounded-full blur-[100px]" />
       </motion.div>
 
-      {/* Identity & Danger Section */}
+      {/* Profile */}
       <div className="space-y-8">
         <motion.div
            initial={{ opacity: 0, y: 10 }}
@@ -331,9 +331,6 @@ function AccountSettings() {
                       <p className="text-[10px] font-black uppercase tracking-widest text-white/20">Email</p>
                       <p className="text-sm font-bold text-slate-600 dark:text-white/60">{user?.email}</p>
                     </div>
-                    <Button variant="ghost" className="h-10 px-4 rounded-xl text-white/20 hover:text-white hover:bg-white/5 font-black text-[10px] uppercase tracking-widest">
-                      Edit
-                    </Button>
                   </div>
                 </div>
                 <Button
@@ -345,33 +342,6 @@ function AccountSettings() {
                 </Button>
               </div>
             )}
-          </div>
-        </motion.div>
-
-        <motion.div
-           initial={{ opacity: 0, y: 10 }}
-           animate={{ opacity: 1, y: 0 }}
-           transition={{ delay: 0.2 }}
-           className="rounded-[40px] bg-red-500/5 border border-red-500/20 p-10 relative overflow-hidden group"
-        >
-          <div className="relative z-10 space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="h-10 w-10 rounded-xl bg-red-500/10 flex items-center justify-center text-red-500">
-                <Trash2 className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-xl font-black text-white italic leading-none mb-1 uppercase tracking-tighter">Danger Zone</h3>
-                <p className="text-red-500/40 text-[10px] font-bold uppercase tracking-widest">Irreversible deletion</p>
-              </div>
-            </div>
-            
-            <p className="text-white/30 text-xs leading-relaxed max-w-[300px]">
-              Delete your workspace and its data permanently. This cannot be undone.
-            </p>
-
-            <Button variant="outline" className="border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white font-black uppercase tracking-widest text-[10px] rounded-2xl h-12 w-full transition-all">
-              Delete Workspace
-            </Button>
           </div>
         </motion.div>
       </div>

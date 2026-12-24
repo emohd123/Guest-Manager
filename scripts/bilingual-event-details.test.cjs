@@ -138,7 +138,10 @@ test("A complete event duplicates with matching English and Arabic copy names", 
   let saved;
   const original = { title: valid.title, description: valid.description, short_description: valid.shortDescription, settings: details.withBilingualEventDetails(valid) };
   const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: original, error: null }), insert: (payload) => { saved = payload; return q; }, single: async () => ({ data: { id: "copy", ...saved }, error: null }) };
-  await eventsRouter.duplicate.handler({ ctx: { companyId: "test-company", userId: "test-user", supabase: { from: () => q } }, input: { id: "test" } });
+  let copiedTypes;
+  const types = { select: () => types, eq: () => types, order: async () => ({ data: [{ id: "vip", event_id: "test", name: "VIP", price: 2000, quantity_sold: 7 }], error: null }), insert: async (rows) => { copiedTypes = rows; return { error: null }; } };
+  await eventsRouter.duplicate.handler({ ctx: { companyId: "test-company", userId: "test-user", supabase: { from: (table) => (table === "ticket_types" ? types : q) } }, input: { id: "test" } });
+  assert.deepEqual(JSON.parse(JSON.stringify(copiedTypes)), [{ event_id: "copy", name: "VIP", price: 2000, quantity_sold: 0 }]);
   assert.equal(saved.settings.localized.title.en, `${valid.title} (Copy)`);
   assert.equal(saved.settings.localized.title.ar, `${valid.titleAr} (نسخة)`);
   assert.equal(saved.settings.localized.description.ar, valid.descriptionAr);

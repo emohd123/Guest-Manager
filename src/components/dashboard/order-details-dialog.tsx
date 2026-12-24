@@ -9,6 +9,7 @@ import { trpc } from "@/lib/trpc/client";
 import { eventLocalTime } from "@/lib/timezones";
 import { formatAmount } from "@/lib/marketplace";
 import { cn } from "@/lib/utils";
+import { OrderFixActions, PaidNoTicketBadge } from "@/components/orders/paid-no-ticket";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -121,7 +122,8 @@ export function OrderDetailsDialog({
   };
 
   const currency = order?.currency ?? "BHD";
-  const canChange = order?.status === "completed" || order?.status === "pending";
+  const { data: access } = trpc.settings.getAccess.useQuery();
+  const canChange = access?.readOnly === false && (order?.status === "completed" || order?.status === "pending");
 
   return (
     <Dialog
@@ -150,9 +152,13 @@ export function OrderDetailsDialog({
         ) : (
           <div className="space-y-5 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge className={cn("rounded-full border-none px-3 py-1 font-bold", orderStatusClass(order.status))}>
-                {orderStatusLabel(order.status)}
-              </Badge>
+              {order.attentionReason ? (
+                <PaidNoTicketBadge order={order} />
+              ) : (
+                <Badge className={cn("rounded-full border-none px-3 py-1 font-bold", orderStatusClass(order.status))}>
+                  {orderStatusLabel(order.status)}
+                </Badge>
+              )}
               <span className="text-muted-foreground">{paymentMethodLabel(order.paymentMethod)}</span>
             </div>
 
@@ -217,7 +223,9 @@ export function OrderDetailsDialog({
                   Its tickets will stop working at the door.
                   {confirm === "refunded"
                     ? " This only records the refund here. Send the money back to the buyer from your bank's merchant portal."
-                    : " No money is sent back automatically."}
+                    : order.attentionReason
+                      ? " The bank already took this payment, so send the money back from your bank's merchant portal."
+                      : " No money is sent back automatically."}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -234,6 +242,7 @@ export function OrderDetailsDialog({
               </div>
             ) : (
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+                {order.attentionReason && canChange ? <OrderFixActions order={order} /> : null}
                 {order.status === "completed" ? (
                   <Button variant="outline" disabled={sending || !order.email} onClick={() => void resendTickets()}>
                     <Mail className="mr-2 h-4 w-4" />

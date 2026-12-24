@@ -40,12 +40,38 @@ export async function assertTicketsAvailable(tx: Tx, { eventId, email, items }: 
   }
 }
 
+/** Refuses the order when the event's Maximum Capacity is reached. Seats and tables count too. */
+export async function assertEventCapacity(tx: Tx, { eventId, email, quantity }: { eventId: string; email: string; quantity: number }) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`tickets:${eventId}`}, 0))`);
+  const [row] = (await tx.execute(sql`
+    select e.max_capacity as capacity,
+      (select count(*) from tickets t where t.event_id = e.id and t.status in ('valid', 'used')) as issued,
+      (
+        select coalesce(sum((cart->>'quantity')::int), 0)
+        from orders o, jsonb_array_elements(case jsonb_typeof(o.metadata->'checkout'->'cartItems')
+          when 'array' then o.metadata->'checkout'->'cartItems' else '[]'::jsonb end) cart
+        where o.event_id = e.id and o.status = 'pending'
+          and o.created_at > now() - make_interval(mins => ${HOLD_MINUTES})
+          and lower(o.email) <> lower(${email})
+      ) as held
+    from events e where e.id = ${eventId}::uuid`)) as unknown as Array<{ capacity: number | null; issued: string; held: string }>;
+  if (!row || row.capacity == null) return;
+  const free = Math.max(0, Number(row.capacity) - Number(row.issued));
+  if (quantity > free) {
+    throw new TicketsUnavailableError(free ? `Only ${free} ${free === 1 ? "place is" : "places are"} left for this event.` : "This event is full.");
+  }
+  if (quantity > free - Number(row.held)) {
+    throw new TicketsUnavailableError(`Someone else is paying for the last places. Please try again in ${HOLD_MINUTES} minutes.`);
+  }
+}
+
 /** Saves the order that waits for the bank. From then on its tickets are kept for the buyer. */
 export async function createPendingOrder(
   values: typeof orders.$inferInsert & { eventId: string; email: string },
   cart: { cartItems: Item[]; seatHoldToken: string | null },
 ) {
   return getDb().transaction(async (tx) => {
+    await assertEventCapacity(tx, { eventId: values.eventId, email: values.email, quantity: cart.cartItems.reduce((sum, item) => sum + item.quantity, 0) });
     // Chosen seats have their own hold.
     if (!cart.seatHoldToken) await assertTicketsAvailable(tx, { eventId: values.eventId, email: values.email, items: cart.cartItems });
     const [order] = await tx.insert(orders).values({ ...values, status: "pending" }).returning({ id: orders.id });

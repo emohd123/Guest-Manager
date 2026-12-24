@@ -26,7 +26,8 @@ import { hashWalkInKey, readWalkInKey } from "@/server/payments/walk-in-key";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
 import { createBenefitCheckout } from "@/server/payments/benefit-orders";
 import { isBenefitConfigured } from "@/lib/benefit";
-import { assertTicketsAvailable, TicketsUnavailableError } from "@/server/payments/ticket-availability";
+import { saveBuyerContact } from "@/server/services/buyer-contact";
+import { assertEventCapacity, assertTicketsAvailable, TicketsUnavailableError } from "@/server/payments/ticket-availability";
 import { createMpgsCheckout } from "@/server/payments/mpgs-orders";
 import { isMpgsConfigured } from "@/lib/mpgs";
 import { createClient as createSupabaseServerClient } from "@/lib/supabase/server";
@@ -635,6 +636,7 @@ export async function POST(request: NextRequest) {
 
     try {
       await db.transaction(async (tx) => {
+      await assertEventCapacity(tx, { eventId: event[0].id, email: resolvedAttendeeEmail, quantity: requestedQuantity });
       if (!isReservedSeating) {
         await assertTicketsAvailable(tx, { eventId: event[0].id, email: resolvedAttendeeEmail, items: normalizedCartItems });
       }
@@ -645,6 +647,7 @@ export async function POST(request: NextRequest) {
           eventId: event[0].id,
           orderNumber,
           status: "completed",
+          paymentMethod: "free",
           email: resolvedAttendeeEmail,
           name: resolvedAttendeeName,
           subtotal: subtotal,
@@ -804,6 +807,8 @@ export async function POST(request: NextRequest) {
         eventSettings: event[0].settings,
       }).catch((error) => console.error("[orders] ticket send failed:", error)),
     ));
+
+    await saveBuyerContact({ companyId: resolvedCompany.id, name: resolvedAttendeeName, email: resolvedAttendeeEmail });
 
     const ticketExpiresAt = ticketExpiry(event[0].startsAt, event[0].endsAt);
     return NextResponse.json({

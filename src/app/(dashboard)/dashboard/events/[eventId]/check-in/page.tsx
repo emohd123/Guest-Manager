@@ -33,8 +33,9 @@ export default function ArrivalsPage({
 
   const rows = useMemo(() => data?.scans ?? [], [data?.scans]);
   const totals = useMemo(() => {
-    const checkedIn = rows.filter((row) => row.scanType === "check_in").length;
-    const checkedOut = rows.filter((row) => row.scanType === "checkout").length;
+    // Repeat scans and refused check-outs stay in the list, but don't count as arrivals.
+    const checkedIn = rows.filter((row) => row.scanType === "check_in" && row.result === "success").length;
+    const checkedOut = rows.filter((row) => row.scanType === "checkout" && row.result === "checked_out").length;
     const invalid = rows.filter((row) => row.scanType === "invalid").length;
     return { checkedIn, checkedOut, invalid };
   }, [rows]);

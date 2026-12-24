@@ -248,7 +248,7 @@ export const eventsRouter = router({
         endsAt: z.string().datetime().optional(),
         venueId: z.string().uuid().optional(),
         categoryId: z.string().uuid().optional(),
-        maxCapacity: z.number().int().positive().optional(),
+        maxCapacity: z.number().int().positive().nullable().optional(),
         registrationEnabled: z.boolean().optional(),
         customerCompanyId: z.string().uuid().nullable().optional(),
         coverImageUrl: z.string().url().optional(),
@@ -434,6 +434,13 @@ export const eventsRouter = router({
         .single();
 
       if (error) throw new Error(error.message);
+      const { data: originalTypes, error: typesError } = await ctx.supabase.from("ticket_types").select("*").eq("event_id", input.id).eq("company_id", ctx.companyId).order("created_at", { ascending: true });
+      const copies = (originalTypes ?? []).map(({ id: _id, created_at: _created, updated_at: _updated, ...type }) => ({ ...type, event_id: data.id, quantity_sold: 0 }));
+      const { error: copyError } = typesError || !copies.length ? { error: typesError } : await ctx.supabase.from("ticket_types").insert(copies);
+      if (copyError) {
+        console.error("[events] ticket types not copied:", copyError);
+        throw new Error("The event was copied, but its ticket types were not. Please add them by hand.");
+      }
       void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: "event.duplicated", entityType: "event", entityId: data.id, eventId: data.id, metadata: { sourceEventId: input.id } });
       return mapEvent(data as EventRow);
     }),
