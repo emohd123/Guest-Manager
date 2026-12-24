@@ -11,7 +11,7 @@ export function MarketingShell({ children }: { children: ReactNode }) {
   const isConferencePortal = pathname.startsWith("/private-event/portal/");
   return <>
     {!isConferencePortal && <Suspense fallback={<div className="fixed inset-x-0 top-0 h-16 border-b border-border bg-background" />}><MarketingNavbar /></Suspense>}
-    <main className="flex-1"><Suspense fallback={<div className="min-h-[60vh] animate-pulse bg-muted/40" />}>{children}</Suspense></main>
+    <main className="flex-1"><Suspense fallback={<div className="min-h-screen animate-pulse bg-muted/40" />}>{children}</Suspense></main>
     {!isConferencePortal && <><Suspense fallback={null}><MarketingFooter /></Suspense><Suspense fallback={null}><PublicShortcutDock /></Suspense></>}
   </>;
 }
