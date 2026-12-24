@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TicketWidget } from "@/components/public/TicketWidget";
+import { CoverVideo } from "@/components/shared/CoverVideo";
+import { readCoverVideo } from "@/lib/cover-video";
 import { EventMediaSlider } from "@/components/public/EventMediaSlider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
@@ -682,12 +684,19 @@ export function PublicEventPage({
     typeof publicMedia?.videoUrl === "string" && publicMedia.videoUrl.trim()
       ? publicMedia.videoUrl
       : null;
+  const coverVideo = readCoverVideo(publicMedia);
   const mediaItems = Array.from(new Set([
+    coverVideo?.url,
     event.coverImageUrl,
     ...extraGalleryImages,
     ...(videoUrl ? [videoUrl] : []),
   ].filter((item): item is string => Boolean(item))));
   const activeMedia = mediaItems[activeMediaIndex] ?? event.coverImageUrl;
+  const showsCoverVideo = Boolean(coverVideo && activeMedia === coverVideo.url);
+  // On a phone the frame follows the shape of the video, up to 4:5. An upright video on a computer shows whole.
+  const coverRatio = coverVideo ? Math.min(Math.max(coverVideo.width / coverVideo.height, 4 / 5), 16 / 9) : null;
+  const coverIsWide = coverVideo ? coverVideo.width / coverVideo.height >= 1.5 : false;
+  const coverPicture = event.coverImageUrl;
   const expandedMedia = expandedMediaIndex === null ? null : mediaItems[expandedMediaIndex];
   const isVideoMedia = (url: string) => /\.(mp4|webm|mov)(?:[?#].*)?$/i.test(url);
   const isActiveVideo = Boolean(activeMedia && isVideoMedia(activeMedia));
@@ -776,8 +785,19 @@ export function PublicEventPage({
         </div>
 
         <section className="relative overflow-hidden rounded-2xl bg-zinc-200 shadow-[0_18px_44px_rgba(15,23,42,0.14)] sm:rounded-[32px] sm:shadow-[0_24px_70px_rgba(15,23,42,0.16)]">
-          <div className="aspect-[4/3] w-full sm:aspect-[16/7] sm:min-h-[300px]">
-            {activeMedia ? (
+          <div
+            className={`${coverRatio ? "aspect-[var(--cover-ratio)]" : "aspect-[4/3]"} w-full sm:aspect-[16/7] sm:min-h-[300px]`}
+            style={coverRatio ? ({ "--cover-ratio": coverRatio } as React.CSSProperties) : undefined}
+          >
+            {showsCoverVideo && coverVideo ? (
+              <div className="relative h-full w-full overflow-hidden bg-slate-900">
+                {coverPicture && !coverIsWide ? <Photo src={coverPicture} sizes="256px" loading="eager" className="absolute inset-0 hidden h-full w-full scale-125 object-cover blur-2xl sm:block" /> : null}
+                <div className={`relative mx-auto h-full w-full ${coverIsWide ? "" : "sm:aspect-[var(--video-ratio)] sm:w-auto"}`} style={{ "--video-ratio": coverVideo.width / coverVideo.height } as React.CSSProperties}>
+                  {coverPicture ? <Photo src={coverPicture} alt={eventTitle} sizes="(max-width: 640px) 100vw, 1216px" loading="eager" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" /> : null}
+                  <CoverVideo url={coverVideo.url} controls ar={locale === "ar"} className="absolute inset-0 h-full w-full object-cover" />
+                </div>
+              </div>
+            ) : activeMedia ? (
               isActiveVideo ? (
                 <video src={activeMedia} controls className="h-full w-full object-cover" />
               ) : (

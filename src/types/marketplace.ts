@@ -1,3 +1,5 @@
+import type { CoverVideo } from "@/lib/cover-video";
+
 export type MarketplaceTicketType = {
   id: string;
   name: string;
@@ -18,6 +20,7 @@ export type MarketplaceEvent = {
   shortDescription: string | null;
   shortDescriptionAr: string | null;
   coverImageUrl: string | null;
+  coverVideo?: CoverVideo | null;
   startsAt: string;
   endsAt: string | null;
   timezone: string | null;

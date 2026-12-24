@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Calendar, ChevronLeft, ChevronRight, Heart, MapPin } from "lucide-react";
+import { CoverVideo } from "@/components/shared/CoverVideo";
 import { useFavorites } from "@/components/marketplace/use-favorites";
 import { formatEventPrice, withPublicLocale, type LocaleCode } from "@/lib/marketplace";
 import { parseDbTimestamp } from "@/lib/timezones";
@@ -12,6 +13,8 @@ import type { MarketplaceEvent } from "@/types/marketplace";
 
 const LIMIT = 6;
 const SECONDS_EACH = 9;
+/** A video gets a little longer. */
+const VIDEO_SECONDS = 15;
 /** How far a picture may be stretched, in real screen pixels, before it looks soft. The app uses the same number. */
 const MAX_STRETCH = 1.35;
 
@@ -57,9 +60,11 @@ export function FeaturedEvents({ items, locale, onGuide }: { items: FeaturedEven
 
   useEffect(() => {
     if (items.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = window.setInterval(() => { if (!held.current && !document.hidden) show(index + 1); }, SECONDS_EACH * 1000);
+    const current = items[index];
+    const seconds = current?.kind === "event" && current.event.coverVideo ? VIDEO_SECONDS : SECONDS_EACH;
+    const timer = window.setInterval(() => { if (!held.current && !document.hidden) show(index + 1); }, seconds * 1000);
     return () => window.clearInterval(timer);
-  }, [index, items.length, show]);
+  }, [index, items, show]);
 
   const hold = () => { held.current = true; };
   const release = () => { held.current = false; };
@@ -81,7 +86,7 @@ export function FeaturedEvents({ items, locale, onGuide }: { items: FeaturedEven
         onScroll={(event) => setIndex(Math.min(items.length - 1, Math.round(Math.abs(event.currentTarget.scrollLeft) / Math.max(1, event.currentTarget.clientWidth))))}
       >
         {items.map((item, position) => (
-          <Slide key={item.id} featured={item} locale={locale} first={position === 0} saved={saved.includes(item.id)} onSave={() => toggle(item.id)} onGuide={onGuide} />
+          <Slide key={item.id} featured={item} locale={locale} first={position === 0} active={position === index} saved={saved.includes(item.id)} onSave={() => toggle(item.id)} onGuide={onGuide} />
         ))}
       </div>
       {items.length > 1 ? (
@@ -97,7 +102,7 @@ export function FeaturedEvents({ items, locale, onGuide }: { items: FeaturedEven
   );
 }
 
-function Slide({ featured, locale, first, saved, onSave, onGuide }: { featured: FeaturedEvent; locale: LocaleCode; first: boolean; saved: boolean; onSave: () => void; onGuide: (item: WhatsOnItem) => void }) {
+function Slide({ featured, locale, first, active, saved, onSave, onGuide }: { featured: FeaturedEvent; locale: LocaleCode; first: boolean; active: boolean; saved: boolean; onSave: () => void; onGuide: (item: WhatsOnItem) => void }) {
   const ar = locale === "ar";
   const own = featured.kind === "event" ? featured.event : null;
   const item = featured.kind === "guide" ? featured.item : null;
@@ -105,16 +110,20 @@ function Slide({ featured, locale, first, saved, onSave, onGuide }: { featured: 
   const poster = useRef<HTMLImageElement>(null);
   const [fills, setFills] = useState(false);
   const [size, setSize] = useState<{ width: number; ratio: number }>();
+  const [computer, setComputer] = useState(false);
+  const video = own?.coverVideo;
+  const videoWidth = video?.width, videoHeight = video?.height;
   // An upright picture fills a phone, but only when it is big enough to stay sharp there.
   // Every other picture shows whole, and on a computer never much larger than its real size.
+  // With a cover video the video's size counts, and the picture under it is cut to the same shape.
   const measure = useCallback(() => {
-    const image = poster.current;
-    if (!image?.naturalWidth || !card.current) return;
-    const { naturalWidth: width, naturalHeight: height } = image;
+    const width = videoWidth ?? poster.current?.naturalWidth, height = videoHeight ?? poster.current?.naturalHeight;
+    if (!width || !height || !card.current) return;
+    setComputer(window.matchMedia("(min-width: 1024px)").matches);
     const stretch = Math.max(card.current.clientWidth / width, card.current.clientHeight / height) * window.devicePixelRatio;
     setFills(width / height < 0.9 && stretch <= MAX_STRETCH);
     setSize({ width, ratio: width / height });
-  }, []);
+  }, [videoHeight, videoWidth]);
   useEffect(() => {
     measure();
     window.addEventListener("resize", measure);
@@ -129,19 +138,22 @@ function Slide({ featured, locale, first, saved, onSave, onGuide }: { featured: 
   const category = own ? whatsOnCategoryLabel({ category: own.categorySlug ?? "" }, locale) || own.category : item ? whatsOnCategoryLabel(item, locale) : "";
 
   const button = "flex min-h-12 flex-1 sm:min-h-[50px] items-center justify-center rounded-full bg-white px-6 text-[15px] font-black text-slate-900 transition after:absolute after:inset-0 hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:max-w-xs";
+  const shape = video ? { aspectRatio: `${video.width} / ${video.height}` } : undefined;
   const loading = first ? "eager" as const : "lazy" as const;
 
   return (
     <article ref={card} aria-roledescription="slide" className="relative isolate h-full w-full shrink-0 snap-start snap-always overflow-hidden text-white">
       {fills ? <img src={featured.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover lg:hidden" /> : null}
+      {video && fills && !computer ? <CoverVideo url={video.url} active={active} className="absolute inset-0 h-full w-full object-cover" /> : null}
       <div className={cn("absolute inset-0", fills && "hidden lg:block")}>
         <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl" />
         <div className="absolute inset-x-0 bottom-[222px] top-[52px] flex justify-center [container-type:size] items-center lg:bottom-0 lg:end-0 lg:start-[33%] lg:top-[72px] lg:justify-end">
           <div className="featured-poster relative shrink-0" style={size ? { "--width": `${size.width * MAX_STRETCH}px`, "--ratio": size.ratio } as React.CSSProperties : undefined}>
             {/* Soft mirrored copies above and under the poster carry its colours on. */}
-            <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-x-0 bottom-[calc(100%-6px)] w-full -scale-y-100 blur-md" />
-            <img src={featured.imageUrl} alt="" loading={loading} className="absolute inset-x-0 top-[calc(100%-6px)] w-full -scale-y-100 blur-md" />
-            <img ref={poster} onLoad={measure} src={featured.imageUrl} alt="" loading={loading} fetchPriority={first ? "high" : undefined} className="relative block w-full" />
+            <img src={featured.imageUrl} alt="" loading={loading} style={shape} className="absolute inset-x-0 bottom-[calc(100%-6px)] w-full -scale-y-100 object-cover blur-md" />
+            <img src={featured.imageUrl} alt="" loading={loading} style={shape} className="absolute inset-x-0 top-[calc(100%-6px)] w-full -scale-y-100 object-cover blur-md" />
+            <img ref={poster} onLoad={measure} src={featured.imageUrl} alt="" loading={loading} fetchPriority={first ? "high" : undefined} style={shape} className="relative block w-full object-cover" />
+            {video && size && (computer || !fills) ? <CoverVideo url={video.url} active={active} className="absolute inset-0 h-full w-full object-cover" /> : null}
           </div>
         </div>
       </div>

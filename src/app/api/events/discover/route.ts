@@ -5,6 +5,7 @@ export const revalidate = 30;
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { cardPriceRange, readSeatMapPrices } from "@/server/event-card-prices";
+import { readCoverVideo } from "@/lib/cover-video";
 import { eventCategories, getLocalizedText, normalizeLocale } from "@/lib/marketplace";
 import type { MarketplaceDiscoveryResponse, MarketplaceEvent } from "@/types/marketplace";
 
@@ -196,6 +197,7 @@ export async function GET(request: NextRequest) {
           shortDescription: event.short_description ?? event.description,
           shortDescriptionAr: getLocalizedText(localized.shortDescription, "ar", "") || null,
           coverImageUrl: event.cover_image_url,
+          coverVideo: readCoverVideo(publicPage),
           startsAt: event.starts_at,
           endsAt: event.ends_at,
           timezone: event.timezone,
