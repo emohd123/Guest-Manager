@@ -26,6 +26,7 @@ import { hashWalkInKey, readWalkInKey } from "@/server/payments/walk-in-key";
 import { createTicketQrPayload } from "@/lib/ticket-qr";
 import { createBenefitCheckout } from "@/server/payments/benefit-orders";
 import { isBenefitConfigured } from "@/lib/benefit";
+import { assertTicketsAvailable, TicketsUnavailableError } from "@/server/payments/ticket-availability";
 import { createMpgsCheckout } from "@/server/payments/mpgs-orders";
 import { isMpgsConfigured } from "@/lib/mpgs";
 import { createClient as createSupabaseServerClient } from "@/lib/supabase/server";
@@ -483,6 +484,7 @@ export async function POST(request: NextRequest) {
         });
         return NextResponse.json({ checkoutUrl });
       } catch (benefitError) {
+        if (benefitError instanceof TicketsUnavailableError) throw new CheckoutValidationError(benefitError.message);
         console.error("[orders] BENEFIT checkout failed:", benefitError);
         return NextResponse.json(
           { error: "BENEFIT payment could not be started. Please try again or pay by card.", code: "BENEFIT_INIT_FAILED" },
@@ -520,6 +522,7 @@ export async function POST(request: NextRequest) {
         });
         return NextResponse.json({ checkoutUrl });
       } catch (mpgsError) {
+        if (mpgsError instanceof TicketsUnavailableError) throw new CheckoutValidationError(mpgsError.message);
         console.error("[orders] Card (MPGS) checkout failed:", mpgsError);
         return NextResponse.json(
           { error: "Card payment could not be started. Please try again or pay with BENEFIT.", code: "MPGS_INIT_FAILED" },
@@ -629,6 +632,9 @@ export async function POST(request: NextRequest) {
 
     try {
       await db.transaction(async (tx) => {
+      if (!isReservedSeating) {
+        await assertTicketsAvailable(tx, { eventId: event[0].id, email: resolvedAttendeeEmail, items: normalizedCartItems });
+      }
       const [order] = await tx
         .insert(orders)
         .values({
@@ -812,7 +818,7 @@ export async function POST(request: NextRequest) {
         : {}),
     });
   } catch (error) {
-    if (error instanceof CheckoutValidationError) {
+    if (error instanceof CheckoutValidationError || error instanceof TicketsUnavailableError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     console.error("Order creation error:", error);
