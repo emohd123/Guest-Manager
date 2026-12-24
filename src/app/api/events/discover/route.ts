@@ -6,7 +6,7 @@ import { EVENT_TIME_ZONE, toUtcIso } from "@/lib/timezones";
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { cardPriceRange, readSeatMapPrices } from "@/server/event-card-prices";
-import { readCoverVideo } from "@/lib/cover-video";
+import { readCoverVideos } from "@/lib/cover-video";
 import { eventCategories, getLocalizedText, normalizeLocale } from "@/lib/marketplace";
 import type { MarketplaceDiscoveryResponse, MarketplaceEvent } from "@/types/marketplace";
 
@@ -198,7 +198,7 @@ export async function GET(request: NextRequest) {
           shortDescription: event.short_description ?? event.description,
           shortDescriptionAr: getLocalizedText(localized.shortDescription, "ar", "") || null,
           coverImageUrl: event.cover_image_url,
-          coverVideo: readCoverVideo(publicPage),
+          ...readCoverVideos(publicPage),
           startsAt: toUtcIso(event.starts_at) ?? event.starts_at,
           endsAt: toUtcIso(event.ends_at),
           timezone: EVENT_TIME_ZONE,

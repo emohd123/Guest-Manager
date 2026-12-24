@@ -21,6 +21,8 @@ export type MarketplaceEvent = {
   shortDescriptionAr: string | null;
   coverImageUrl: string | null;
   coverVideo?: CoverVideo | null;
+  /** Covers the whole area on a computer. */
+  coverVideoWide?: CoverVideo | null;
   startsAt: string;
   endsAt: string | null;
   timezone: string | null;

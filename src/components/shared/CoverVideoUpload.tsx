@@ -1,15 +1,21 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { AlertTriangle, Film, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Film, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
-import type { CoverVideo } from "@/lib/cover-video";
+import { WIDE_VIDEO, type CoverVideo } from "@/lib/cover-video";
 
 const MAX_MB = 50;
 const LONG_SECONDS = 60;
 const EXTENSIONS: Record<string, string> = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" };
+
+const BOXES = {
+  upright: { title: "Phone and app video", size: "1080 × 1920", shape: "upright (9:16)", width: 1080, height: 1920, text: "Fills the screen on phones.", input: "Phone cover video file" },
+  wide: { title: "Computer video", size: "1920 × 1080", shape: "wide (16:9)", width: 1920, height: 1080, text: "Covers the whole area on the website. Without it, computers show a wide cover picture instead.", input: "Computer cover video file" },
+};
 
 type Opened = { width: number; height: number; seconds: number; still: Blob | null };
 
@@ -59,8 +65,11 @@ async function isHevc(file: File) {
   return false;
 }
 
-/** Optional video for the event cover. When the event has no cover picture yet, one is taken from the video. */
-export function CoverVideoUpload({ value, picture, onChange, onPicture }: { value: CoverVideo | null; picture: string; onChange: (video: CoverVideo | null) => void; onPicture: (url: string) => void }) {
+/** Optional video for the event cover, for phones or for computers. When the event has no cover picture yet, one is taken from the video. */
+export function CoverVideoUpload({ shape, value, picture, onChange, onPicture }: { shape: keyof typeof BOXES; value: CoverVideo | null; picture: string; onChange: (video: CoverVideo | null) => void; onPicture: (url: string) => void }) {
+  const box = BOXES[shape];
+  // The right shape, and at least two thirds of the best size, still looks sharp.
+  const right = value ? Math.abs(value.width / value.height / (box.width / box.height) - 1) < 0.05 && value.width >= box.width * 0.66 : false;
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
@@ -72,6 +81,7 @@ export function CoverVideoUpload({ value, picture, onChange, onPicture }: { valu
     setBusy(true);
     try {
       const opened = await openVideo(file);
+      if (shape === "wide" && opened.width / opened.height < WIDE_VIDEO) throw new Error("This video is upright, so it can't cover a computer screen. Use a 1920 × 1080 one here, and put this one in the phone box.");
       const bucket = createClient().storage.from("events");
       const send = async (path: string, body: Blob, contentType: string) => {
         const { error } = await bucket.upload(path, body, { contentType, cacheControl: "31536000" });
@@ -95,9 +105,13 @@ export function CoverVideoUpload({ value, picture, onChange, onPicture }: { valu
 
   return (
     <div className="space-y-4">
-      <p className="text-sm font-bold uppercase tracking-wider text-muted-foreground">EVENT COVER VIDEO (OPTIONAL)</p>
+      <div className="space-y-1">
+        <p className="text-sm font-bold uppercase tracking-wider text-muted-foreground">{box.title} (optional)</p>
+        <p className="text-base font-black text-foreground">Correct size: <span dir="ltr" className="whitespace-nowrap">{box.size}</span> pixels, {box.shape}</p>
+        <p className="text-xs text-muted-foreground">{box.text}</p>
+      </div>
       {value ? (
-        <video key={value.url} src={value.url} controls muted playsInline preload="metadata" className="max-h-96 w-full rounded-[2rem] bg-black" />
+        <video key={value.url} src={value.url} controls muted playsInline preload="metadata" className="max-h-80 w-full rounded-[2rem] bg-black" />
       ) : (
         <button
           type="button"
@@ -106,21 +120,24 @@ export function CoverVideoUpload({ value, picture, onChange, onPicture }: { valu
           className="flex min-h-40 w-full flex-col items-center justify-center rounded-[2rem] border-2 border-dashed border-zinc-200 bg-zinc-50/50 p-6 text-center transition hover:border-primary/50 hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-800 dark:bg-zinc-900/30 dark:hover:bg-zinc-900/50"
         >
           {busy ? <Loader2 className="mb-3 h-8 w-8 animate-spin text-primary" /> : <Film className="mb-3 h-8 w-8 text-primary" />}
-          <span className="text-sm font-black text-foreground">{busy ? "Uploading video…" : "Click to upload a cover video"}</span>
+          <span className="text-sm font-black text-foreground">{busy ? "Uploading video…" : `Click to upload, ${box.size}`}</span>
           <span className="mt-1 text-xs text-muted-foreground">MP4, MOV or WebM, up to {MAX_MB} MB</span>
         </button>
       )}
       {value ? (
-        <div className="flex gap-2">
+        <p role="status" className={cn("flex items-start gap-2 text-sm font-bold", right ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400")}>
+          {right ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />}
+          {right ? `Good size (${value.width} × ${value.height}).` : `This video is ${value.width} × ${value.height}. It works, but ${box.size} looks best here.`}
+        </p>
+      ) : null}
+      {value ? (
+        <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" className="rounded-xl font-bold" disabled={busy} onClick={() => input.current?.click()}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{busy ? "Uploading video…" : "Change video"}</Button>
           <Button type="button" variant="outline" className="rounded-xl font-bold text-destructive hover:text-destructive" disabled={busy} onClick={() => { onChange(null); setNotes([]); }}>Remove video</Button>
         </div>
       ) : null}
       {notes.map((note) => <p key={note} role="status" className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{note}</p>)}
-      <p className="text-xs text-muted-foreground">
-        Plays by itself without sound on the home page and at the top of the event page. Visitors can turn the sound on in the event page. Best: 10 to 30 seconds, upright 1080 × 1920 or wide 1920 × 1080. Keep a cover picture too: it shows while the video loads, on small cards, on tickets and when the link is shared. If there is no picture, one is taken from the video.
-      </p>
-      <input ref={input} type="file" accept="video/mp4,video/quicktime,video/webm" className="hidden" aria-label="Cover video file" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file); }} />
+      <input ref={input} type="file" accept="video/mp4,video/quicktime,video/webm" className="hidden" aria-label={box.input} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file); }} />
     </div>
   );
 }

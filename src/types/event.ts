@@ -23,8 +23,9 @@ export interface DesignSettings {
     highlights?: string[];
     galleryImages?: string[];
     videoUrl?: string;
-    /** Plays in place of the cover picture. */
+    /** Play in place of the cover picture: on phones and in the app, and on computers. */
     coverVideo?: CoverVideo | null;
+    coverVideoWide?: CoverVideo | null;
     showAgenda?: boolean;
     showSponsors?: boolean;
     showAppDownload?: boolean;

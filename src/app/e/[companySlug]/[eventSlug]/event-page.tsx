@@ -30,7 +30,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { TicketWidget } from "@/components/public/TicketWidget";
 import { CoverVideo } from "@/components/shared/CoverVideo";
-import { readCoverVideo } from "@/lib/cover-video";
+import { readCoverVideos, WIDE_VIDEO } from "@/lib/cover-video";
+import { useComputer } from "@/lib/use-computer";
 import { EventMediaSlider } from "@/components/public/EventMediaSlider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
@@ -284,6 +285,8 @@ export function PublicEventPage({
   const favorites = useFavorites();
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [selectedSeatIds, setSelectedSeatIds] = useState<string[]>([]);
+  const computer = useComputer();
+  const [pictureIsUpright, setPictureIsUpright] = useState(false);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [expandedMediaIndex, setExpandedMediaIndex] = useState<number | null>(null);
   const mediaSwipeStartX = useRef<number | null>(null);
@@ -685,7 +688,11 @@ export function PublicEventPage({
     typeof publicMedia?.videoUrl === "string" && publicMedia.videoUrl.trim()
       ? publicMedia.videoUrl
       : null;
-  const coverVideo = readCoverVideo(publicMedia);
+  const coverVideos = readCoverVideos(publicMedia);
+  // On a computer a wide video covers the area. An upright one can't, so it only stands in for an upright picture.
+  const coverVideo = computer
+    ? coverVideos.coverVideoWide ?? (pictureIsUpright || !event.coverImageUrl ? coverVideos.coverVideo : null)
+    : coverVideos.coverVideo;
   const mediaItems = Array.from(new Set([
     coverVideo?.url,
     event.coverImageUrl,
@@ -696,7 +703,7 @@ export function PublicEventPage({
   const showsCoverVideo = Boolean(coverVideo && activeMedia === coverVideo.url);
   // On a phone the frame follows the shape of the video, up to 4:5. An upright video on a computer shows whole.
   const coverRatio = coverVideo ? Math.min(Math.max(coverVideo.width / coverVideo.height, 4 / 5), 16 / 9) : null;
-  const coverIsWide = coverVideo ? coverVideo.width / coverVideo.height >= 1.5 : false;
+  const coverIsWide = coverVideo ? coverVideo.width / coverVideo.height >= WIDE_VIDEO : false;
   const coverPicture = event.coverImageUrl;
   const expandedMedia = expandedMediaIndex === null ? null : mediaItems[expandedMediaIndex];
   const isVideoMedia = (url: string) => /\.(mp4|webm|mov)(?:[?#].*)?$/i.test(url);
@@ -795,14 +802,14 @@ export function PublicEventPage({
                 {coverPicture && !coverIsWide ? <Photo src={coverPicture} sizes="256px" loading="eager" className="absolute inset-0 hidden h-full w-full scale-125 object-cover blur-2xl sm:block" /> : null}
                 <div className={`relative mx-auto h-full w-full ${coverIsWide ? "" : "sm:aspect-[var(--video-ratio)] sm:w-auto"}`} style={{ "--video-ratio": coverVideo.width / coverVideo.height } as React.CSSProperties}>
                   {coverPicture ? <Photo src={coverPicture} alt={eventTitle} sizes="(max-width: 640px) 100vw, 1216px" loading="eager" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" /> : null}
-                  <CoverVideo url={coverVideo.url} controls ar={locale === "ar"} className="absolute inset-0 h-full w-full object-cover" />
+                  {computer === null ? null : <CoverVideo key={coverVideo.url} url={coverVideo.url} controls ar={locale === "ar"} className="absolute inset-0 h-full w-full object-cover" />}
                 </div>
               </div>
             ) : activeMedia ? (
               isActiveVideo ? (
                 <video src={activeMedia} controls className="h-full w-full object-cover" />
               ) : (
-                <Photo src={activeMedia} alt={eventTitle} sizes="(max-width: 640px) 70vw, (max-width: 1280px) 100vw, 1216px" loading="eager" fetchPriority="high" className="h-full w-full object-cover" />
+                <Photo src={activeMedia} alt={eventTitle} sizes="(max-width: 640px) 70vw, (max-width: 1280px) 100vw, 1216px" loading="eager" fetchPriority="high" onLoad={(loaded) => { if (activeMedia === event.coverImageUrl) setPictureIsUpright(loaded.currentTarget.naturalWidth / loaded.currentTarget.naturalHeight < 1.2); }} className="h-full w-full object-cover" />
               )
             ) : (
               <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_30%_20%,#d946ef,transparent_32%),linear-gradient(135deg,#111827,#312e81_55%,#0f172a)]">
