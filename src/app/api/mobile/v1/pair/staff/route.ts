@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
 import { staffCanUseEvent } from "@/server/auth/staff-access";
+import { recordAudit } from "@/server/audit";
+import { DEVICE_PAIRED_ACTION } from "@/server/auth/organizer-team";
 import { getBearerToken, pairWithStaff, validateStaffToken } from "@/server/services/checkin";
 import { ensureMobileV2Enabled, jsonError } from "../../utils";
 
@@ -44,6 +46,16 @@ export async function POST(request: NextRequest) {
         osVersion: parsed.device?.osVersion,
         appVersion: parsed.device?.appVersion,
       },
+    });
+
+    // Remembered so this scanner stops working if the account loses its access.
+    await recordAudit({
+      companyId: staff.companyId,
+      actorId: staff.userId,
+      eventId: parsed.eventId,
+      action: DEVICE_PAIRED_ACTION,
+      entityType: "device",
+      entityId: result.device.id,
     });
 
     return NextResponse.json({

@@ -6,7 +6,6 @@ import {
   Building2,
   Users,
   Plus,
-  Mail,
   Check,
   Zap,
   Camera,
@@ -61,10 +60,12 @@ export default function SettingsPage() {
             <Building2 className="h-4 w-4" />
             <span className="hidden sm:inline">Account</span>
           </TabsTrigger>
-          <TabsTrigger value="team" className="rounded-xl px-8 py-3 font-black text-xs uppercase tracking-widest data-[state=active]:bg-primary data-[state=active]:text-white transition-all italic flex gap-2">
-            <Users className="h-4 w-4" />
-            <span className="hidden sm:inline">Team</span>
-          </TabsTrigger>
+          {canManageAccess ? (
+            <TabsTrigger value="team" className="rounded-xl px-8 py-3 font-black text-xs uppercase tracking-widest data-[state=active]:bg-primary data-[state=active]:text-white transition-all italic flex gap-2">
+              <Users className="h-4 w-4" />
+              <span className="hidden sm:inline">Team</span>
+            </TabsTrigger>
+          ) : null}
           {canManageAccess ? (
             <TabsTrigger value="access" className="rounded-xl px-8 py-3 font-black text-xs uppercase tracking-widest data-[state=active]:bg-primary data-[state=active]:text-white transition-all italic flex gap-2">
               <UserCog className="h-4 w-4" />
@@ -90,9 +91,11 @@ export default function SettingsPage() {
             <TabsContent value="account" className="mt-0 outline-none">
               <AccountSettings />
             </TabsContent>
-            <TabsContent value="team" className="mt-0 outline-none">
-              <TeamSettings />
-            </TabsContent>
+            {canManageAccess ? (
+              <TabsContent value="team" className="mt-0 outline-none">
+                <TeamSettings />
+              </TabsContent>
+            ) : null}
             {canManageAccess ? (
               <TabsContent value="access" className="mt-0 outline-none">
                 <AccountAccessSettings />
@@ -350,70 +353,16 @@ function AccountSettings() {
 }
 
 function TeamSettings() {
-  const [inviteEmail, setInviteEmail] = useState("");
   const { data: members, isLoading } = trpc.settings.getTeamMembers.useQuery();
 
   return (
     <div className="space-y-12">
-      {/* Invite Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="rounded-[40px] bg-white/5 border border-white/10 p-10 relative overflow-hidden"
-      >
-        <div className="relative z-10 space-y-8">
-          <div>
-            <h3 className="text-2xl font-black text-white italic leading-none mb-2">Invite Team Members</h3>
-            <p className="text-white/30 text-[10px] font-bold uppercase tracking-widest">Invite teammates to collaborate</p>
-          </div>
-
-          <div className="grid gap-4 md:flex items-end">
-            <div className="flex-1 space-y-2">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40 ml-1">Email Address</Label>
-              <Input
-                type="email"
-                placeholder="team@example.com"
-                className="h-14 rounded-2xl bg-white/5 border-white/10 text-slate-900 placeholder:text-slate-500 dark:text-white dark:placeholder:text-white/30 font-bold px-6 focus:border-primary transition-all"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-              />
-            </div>
-            <div className="w-full md:w-[180px] space-y-2">
-               <Label className="text-[10px] font-black uppercase tracking-widest text-white/40 ml-1">Role</Label>
-               <Select defaultValue="manager">
-                <SelectTrigger className="h-14 rounded-2xl bg-white/5 border-white/10 text-white font-bold px-6 focus:border-primary">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="bg-[#1A1C30] border-white/10 text-white">
-                  <SelectItem value="admin">ADMIN</SelectItem>
-                  <SelectItem value="manager">MANAGER</SelectItem>
-                  <SelectItem value="staff">STAFF</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <Button
-              className="h-14 px-8 rounded-2xl bg-primary text-white font-black italic uppercase tracking-widest shadow-2xl shadow-primary/20 hover:scale-[1.05] active:scale-95 transition-all flex gap-3"
-              onClick={() => {
-                if (inviteEmail) {
-                  toast.success(`Invitation sent to ${inviteEmail}`);
-                  setInviteEmail("");
-                }
-              }}
-            >
-              <Mail className="h-5 w-5" />
-              Send Invite
-            </Button>
-          </div>
-        </div>
-        <div className="absolute -right-20 -top-20 h-64 w-64 bg-primary/5 rounded-full blur-[100px]" />
-      </motion.div>
-
       {/* Team Roster */}
       <div>
         <div className="flex items-center justify-between mb-8 px-4">
           <div>
             <h3 className="text-2xl font-black text-white italic leading-none mb-2">Team Members</h3>
-            <p className="text-white/30 text-[10px] font-bold uppercase tracking-widest">Active team members</p>
+            <p className="text-sm text-muted-foreground">Everyone with dashboard access. Add or change people in the Access tab.</p>
           </div>
         </div>
 
@@ -502,6 +451,9 @@ const ACCESS_PERMISSIONS = [
   ["scans", "Check-in & scanners"],
 ] as const;
 
+type AccessLevel = "none" | "limited" | "organizer" | "team" | "full";
+type AccessDraft = { access: AccessLevel; permissions: string[]; organizerCompanyId?: string };
+
 function AccountAccessSettings() {
   const utils = trpc.useUtils();
   const { data: accounts, isLoading, error } = trpc.settings.listAccounts.useQuery();
@@ -509,7 +461,8 @@ function AccountAccessSettings() {
     onSuccess: () => { toast.success("Account access updated"); utils.settings.listAccounts.invalidate(); },
     onError: (err) => toast.error(err.message),
   });
-  const [drafts, setDrafts] = useState<Record<string, { access: "none" | "limited" | "organizer" | "full"; permissions: string[] }>>({});
+  const { data: organizerCompanies } = trpc.customerCompanies.list.useQuery();
+  const [drafts, setDrafts] = useState<Record<string, AccessDraft>>({});
   const [search, setSearch] = useState("");
   // Team members first, then customers; the search box finds anyone who signed up.
   const shown = (accounts ?? [])
@@ -526,8 +479,9 @@ function AccountAccessSettings() {
   useEffect(() => {
     if (!accounts) return;
     setDrafts(Object.fromEntries(accounts.map((account) => [account.id, {
-      access: account.dashboardAccess as "none" | "limited" | "organizer" | "full",
+      access: account.dashboardAccess as AccessLevel,
       permissions: account.dashboardPermissions,
+      organizerCompanyId: account.dashboardAccess === "team" ? account.customerCompanyId ?? undefined : undefined,
     }])));
   }, [accounts]);
 
@@ -538,7 +492,7 @@ function AccountAccessSettings() {
           <div className="rounded-2xl bg-primary/10 p-3 text-primary"><UserCog className="h-6 w-6" /></div>
           <div>
             <h3 className="text-2xl font-black text-foreground dark:text-white italic">Customer accounts & access</h3>
-            <p className="mt-2 text-sm text-muted-foreground dark:text-white/50">New signups are customers only. Organizer lets someone create and run their own events and see only those. Full access opens the whole dashboard. Limited is a read-only view of chosen areas. Tick &ldquo;Can create guest lists&rdquo; to let someone host guest lists in Private events (it saves straight away).</p>
+            <p className="mt-2 text-sm text-muted-foreground dark:text-white/50">New signups are customers only. Organizer lets someone create and run their own events and see only those. Organizer&apos;s team is for people who help an organizer, such as a hostess: they see and do the same as that organizer. Organizers can also add them from their own Team page. Full access opens the whole dashboard. Limited is a read-only view of chosen areas. Tick &ldquo;Can create guest lists&rdquo; to let someone host guest lists in Private events (it saves straight away).</p>
           </div>
         </div>
       </div>
@@ -556,22 +510,32 @@ function AccountAccessSettings() {
       <div className="space-y-3">
         {!isLoading && accounts && !shown.length ? <p className="p-4 text-sm text-muted-foreground">No account matches that search. The person needs to sign up on iTicket first.</p> : null}
         {isLoading ? <Skeleton className="h-32 w-full" /> : shown.map((account) => {
-          const draft = drafts[account.id] ?? { access: "none" as const, permissions: [] };
+          const draft = drafts[account.id] ?? { access: "none", permissions: [] } as AccessDraft;
           return (
             <div key={account.id} className="theme-panel flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
               <div className="min-w-0"><p className="truncate font-black text-foreground dark:text-white">{account.name ?? "Customer"}</p><p className="truncate text-xs text-slate-600 dark:text-muted-foreground">{account.email}</p></div>
               <div className="flex flex-wrap items-center gap-3">
-                <Select value={draft.access} onValueChange={(value: "none" | "limited" | "organizer" | "full") => setDrafts((all) => ({ ...all, [account.id]: { ...draft, access: value } }))}>
-                  <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="none">Customer only</SelectItem><SelectItem value="organizer">Organizer</SelectItem><SelectItem value="limited">Limited access</SelectItem><SelectItem value="full">Full access</SelectItem></SelectContent>
+                <Select value={draft.access} onValueChange={(value: AccessLevel) => setDrafts((all) => ({ ...all, [account.id]: { ...draft, access: value } }))}>
+                  <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="none">Customer only</SelectItem><SelectItem value="organizer">Organizer</SelectItem><SelectItem value="team">Organizer&apos;s team</SelectItem><SelectItem value="limited">Limited access</SelectItem><SelectItem value="full">Full access</SelectItem></SelectContent>
                 </Select>
                 {draft.access === "organizer" ? <p className="max-w-xs text-xs text-muted-foreground">Creates and runs their own events only: tickets, seating, guests, orders, check-in and reports.</p> : null}
+                {draft.access === "team" ? (
+                  <Select value={draft.organizerCompanyId ?? ""} onValueChange={(value) => setDrafts((all) => ({ ...all, [account.id]: { ...draft, organizerCompanyId: value } }))}>
+                    <SelectTrigger className="w-64" aria-label="Which organizer"><SelectValue placeholder="Choose the organizer" /></SelectTrigger>
+                    <SelectContent>
+                      {(organizerCompanies ?? []).filter((company) => company.email.toLowerCase() !== account.email.toLowerCase()).map((company) => (
+                        <SelectItem key={company.id} value={company.id}>{company.displayName || company.legalName} ({company.email})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
                 {draft.access === "limited" ? <div className="flex max-w-md flex-wrap gap-2">{ACCESS_PERMISSIONS.map(([key, label]) => <label key={key} className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={draft.permissions.includes(key)} onChange={(event) => setDrafts((all) => ({ ...all, [account.id]: { ...draft, permissions: event.target.checked ? [...draft.permissions, key] : draft.permissions.filter((item) => item !== key) } }))} />{label}</label>)}</div> : null}
                 <label className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-bold dark:border-white/10">
                   <input type="checkbox" checked={account.guestListHost} disabled={guestListHost.isPending} onChange={(event) => guestListHost.mutate({ userId: account.id, enabled: event.target.checked })} />
                   Can create guest lists
                 </label>
-                <Button disabled={update.isPending} onClick={() => update.mutate({ userId: account.id, dashboardAccess: draft.access, dashboardPermissions: draft.permissions })}>Save access</Button>
+                <Button disabled={update.isPending || (draft.access === "team" && !draft.organizerCompanyId)} onClick={() => update.mutate({ userId: account.id, dashboardAccess: draft.access, dashboardPermissions: draft.permissions, organizerCompanyId: draft.access === "team" ? draft.organizerCompanyId : undefined })}>Save access</Button>
               </div>
             </div>
           );

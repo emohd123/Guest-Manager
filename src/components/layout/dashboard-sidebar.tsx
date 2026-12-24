@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   LogOut,
   LockKeyhole,
+  UserPlus,
   Users,
   Armchair,
   ShoppingCart,
@@ -153,7 +154,10 @@ export function DashboardSidebar({ collapsed, onToggle, onEventsClick, onMobileN
   const visibleNavigation = access === undefined
     ? []
     : isScoped
-      ? navigation.filter((item) => item.href === "/dashboard/events")
+      ? [
+          ...navigation.filter((item) => item.href === "/dashboard/events"),
+          ...(access.canManageTeam ? [{ label: "Team", href: "/dashboard/team", icon: UserPlus }] : []),
+        ]
       : navigation;
   // Unread messages from app users, shown as a badge on "Messages".
   const [unreadMessages, setUnreadMessages] = useState(0);

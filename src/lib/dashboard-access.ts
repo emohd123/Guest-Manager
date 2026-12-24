@@ -10,6 +10,16 @@ export function isOrganizerAccess(dashboardAccess: string | null | undefined, pe
   return dashboardAccess === "limited" && Array.isArray(permissions) && permissions.includes(ORGANIZER_PERMISSION);
 }
 
+/**
+ * Someone the organizer added to help run their events, such as a hostess.
+ * They see and do the same as the organizer, but can't change the team.
+ */
+export const TEAM_MEMBER_PERMISSION = "organizer_team";
+
+export function isOrganizerTeamMember(dashboardAccess: string | null | undefined, permissions: unknown) {
+  return isOrganizerAccess(dashboardAccess, permissions) && (permissions as string[]).includes(TEAM_MEMBER_PERMISSION);
+}
+
 /** Event pages an organizer may open (all the pages for running their own event). */
 export function organizerEventRoutes(eventId: string) {
   return [
