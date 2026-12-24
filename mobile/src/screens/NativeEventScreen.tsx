@@ -12,6 +12,7 @@ import { appPageUrl, checkoutAmounts, eventTitle, nativeEventDate, type AppLocal
 import type { DiscoverEvent } from "../types";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
 import { InAppPaymentSheet, type InAppPaymentOutcome } from "../ui/InAppPaymentSheet";
+import { CoverVideo } from "../ui/CoverVideo";
 import { EventGallerySlider } from "../ui/EventGallerySlider";
 
 type PaymentMethod = "card" | "benefit" | "mpgs";
@@ -171,7 +172,10 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     setError(outcome.message || tr("Payment was not completed. Please try again.", "لم يكتمل الدفع. يرجى المحاولة مرة أخرى."));
   }
   return <ScrollView style={s.root} contentContainerStyle={s.content}>
-    {event.coverImageUrl ? <Picture uri={event.coverImageUrl} width={windowWidth} style={{ width: "100%", aspectRatio: 2, borderRadius: 14 }} resizeMode="cover" /> : null}
+    {event.coverVideo ? <View style={{ width: "100%", aspectRatio: Math.min(Math.max(event.coverVideo.width / event.coverVideo.height, 4 / 5), 16 / 9), borderRadius: 14, overflow: "hidden", backgroundColor: "#0B1120" }}>
+      {event.coverImageUrl ? <Picture uri={event.coverImageUrl} width={windowWidth} style={{ width: "100%", height: "100%" }} resizeMode="cover" /> : null}
+      <CoverVideo url={event.coverVideo.url} controls ar={ar} active={!reviewing && !paymentUrl} />
+    </View> : event.coverImageUrl ? <Picture uri={event.coverImageUrl} width={windowWidth} style={{ width: "100%", aspectRatio: 2, borderRadius: 14 }} resizeMode="cover" /> : null}
     <View style={s.card}>
     <Text style={[s.title, direction(locale)]}>{eventTitle(event, locale)}</Text>
     <View style={[s.row, { flexDirection: ar ? "row-reverse" : "row" }]}><Feather name="calendar" size={15} color="#0891B2" /><Text style={[s.body, direction(locale), { flex: 1 }]}>{nativeEventDate(event.startsAt, locale, event.timezone, true)}</Text></View>
