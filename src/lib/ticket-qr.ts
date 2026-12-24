@@ -1,3 +1,5 @@
+import { parseDbTimestamp } from "./timezones";
+
 export type TicketQrPayload = {
   v: 1;
   ticket: string;
@@ -33,7 +35,7 @@ export function parseTicketQrValue(value: string) {
 
 export function isTicketExpired(expiresAt?: string | null, now = Date.now()) {
   if (!expiresAt) return false;
-  const timestamp = Date.parse(expiresAt);
+  const timestamp = parseDbTimestamp(expiresAt).getTime();
   return Number.isFinite(timestamp) && now >= timestamp;
 }
 

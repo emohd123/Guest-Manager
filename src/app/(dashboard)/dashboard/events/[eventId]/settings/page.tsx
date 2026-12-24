@@ -47,16 +47,10 @@ import {
   Building2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { TIMEZONE_OPTIONS, parseDbTimestamp } from "@/lib/timezones";
+import { fromBahrainInput, toBahrainInput } from "@/lib/timezones";
 import { eventCategories } from "@/lib/marketplace";
 import { BilingualEventFields } from "@/components/dashboard/bilingual-event-fields";
 import { bilingualEventDetailsSchema, readBilingualEventDetails, type EventDetailKey } from "@/lib/event-details";
-
-function formatDateTimeLocal(dateStr: string): string {
-  const d = parseDbTimestamp(dateStr);
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 export default function EventSettingsPage({
   params,
@@ -84,7 +78,6 @@ export default function EventSettingsPage({
   const [eventType, setEventType] = useState<"single" | "recurring" | "multi_day" | "session" | "conference">("single");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
-  const [timezone, setTimezone] = useState("America/Los_Angeles");
   const [maxCapacity, setMaxCapacity] = useState("");
   const [registrationEnabled, setRegistrationEnabled] = useState(false);
   const [visitorCode, setVisitorCode] = useState("");
@@ -127,9 +120,8 @@ export default function EventSettingsPage({
     setDescription(event.description ?? "");
     setShortDescription(event.shortDescription ?? "");
     setEventType(event.eventType);
-    setStartsAt(formatDateTimeLocal(event.startsAt));
-    setEndsAt(event.endsAt ? formatDateTimeLocal(event.endsAt) : "");
-    setTimezone(event.timezone ?? "America/Los_Angeles");
+    setStartsAt(toBahrainInput(event.startsAt));
+    setEndsAt(event.endsAt ? toBahrainInput(event.endsAt) : "");
     setMaxCapacity(event.maxCapacity?.toString() ?? "");
     setRegistrationEnabled(event.registrationEnabled ?? false);
     setVisitorCode(event.visitorCode ?? "");
@@ -246,6 +238,10 @@ export default function EventSettingsPage({
       return;
     }
     setDetailsErrors({});
+    if (!startsAt || !endsAt || endsAt <= startsAt) {
+      toast.error(!startsAt || !endsAt ? "Choose when the event starts and ends." : "The event must end after it starts.");
+      return;
+    }
     updateEvent.mutate({
       bilingualDetails: details.data,
       id: eventId,
@@ -253,9 +249,8 @@ export default function EventSettingsPage({
       description: description || undefined,
       shortDescription: shortDescription || undefined,
       eventType,
-      startsAt: new Date(startsAt).toISOString(),
-      endsAt: endsAt ? new Date(endsAt).toISOString() : undefined,
-      timezone,
+      startsAt: fromBahrainInput(startsAt),
+      endsAt: endsAt ? fromBahrainInput(endsAt) : undefined,
       maxCapacity: maxCapacity ? parseInt(maxCapacity) : undefined,
       registrationEnabled,
       visitorCode: eventType === "conference" && visitorCode.trim() ? visitorCode.trim().toUpperCase() : undefined,
@@ -756,21 +751,7 @@ export default function EventSettingsPage({
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="edit-timezone">Timezone</Label>
-            <Select value={timezone} onValueChange={setTimezone}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TIMEZONE_OPTIONS.map((timezoneOption) => (
-                  <SelectItem key={timezoneOption.value} value={timezoneOption.value}>
-                    {timezoneOption.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <p className="text-xs text-muted-foreground">All times are Bahrain time.</p>
 
           <div className="space-y-2">
             <Label htmlFor="edit-maxCapacity">Maximum Capacity</Label>

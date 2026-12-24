@@ -226,9 +226,8 @@ function getPublicPageSettings(
   const pageTerms = pickArabicList(locale, arabic.terms, (publicPage as any).terms);
   return {
     enabled: publicPage.enabled !== false,
-    // Checkout always charges the ticket type price, so a paid ticket must never
-    // be shown as "Free" just because the design page's FREE EVENT toggle was left on.
-    isPaidEvent: hasPaidTickets || publicPage.isPaidEvent === true,
+    // The ticket prices alone decide this, the same way checkout does.
+    isPaidEvent: hasPaidTickets,
     heroLabel: localizedValue(
       pickArabic(locale, arabic.heroLabel, publicPage.heroLabel),
       locale,
@@ -444,9 +443,10 @@ export function PublicEventPage({
 
   const isFavorite = favorites.saved.includes(event.id);
   const settings = (event.settings as DesignSettings) || {};
-  const hasPaidTickets = (ticketTypes ?? []).some(
-    (ticket) => (ticket.price ?? 0) > 0,
-  );
+  // Seat map events charge the seat prices, often with the ticket type itself at 0.
+  const hasPaidTickets =
+    (ticketTypes ?? []).some((ticket) => (ticket.price ?? 0) > 0) ||
+    (event.seatPrices?.maxPrice ?? 0) > 0;
   const publicPage = getPublicPageSettings(settings, hasPaidTickets, locale);
   const agendaItems = getAgendaItems(settings, locale);
   const sponsors = (experience?.settings?.sponsors?.featuredProfiles ?? []).filter((sponsor) => Boolean(sponsor?.id && (sponsor.company || sponsor.name)));
@@ -641,6 +641,7 @@ export function PublicEventPage({
   const pricedTickets = tickets.filter((ticket) => (ticket.price ?? 0) > 0);
   const lowestPrice =
     pricedTickets.map((ticket) => ticket.price ?? 0).sort((a, b) => a - b)[0] ??
+    event.seatPrices?.minPrice ??
     0;
   const currency = tickets[0]?.currency ?? "BHD";
   const seatingPlan = publicSeating.plan;
@@ -667,8 +668,8 @@ export function PublicEventPage({
   const priceFrom = publicPage.isPaidEvent
     ? formatMoney(lowestPrice, currency, locale)
     : t.freeEvent;
-  const eventDate = format(eventLocalTime(event.startsAt, event.timezone), "MMMM d, yyyy", { locale: locale === "ar" ? arSA : undefined });
-  const eventTime = format(eventLocalTime(event.startsAt, event.timezone), "h:mm a", { locale: locale === "ar" ? arSA : undefined });
+  const eventDate = format(eventLocalTime(event.startsAt), "MMMM d, yyyy", { locale: locale === "ar" ? arSA : undefined });
+  const eventTime = format(eventLocalTime(event.startsAt), "h:mm a", { locale: locale === "ar" ? arSA : undefined });
   const venueLabel =
     publicPage.venueName || publicPage.locationText || t.locationFallback;
   const publicMedia = settings.publicPage as
@@ -1060,7 +1061,7 @@ export function PublicEventPage({
                   {categoryEvents.map((related) => (
                     <Link key={related.id} href={`/e/${related.companySlug ?? companySlug}/${related.slug}?locale=${locale}`} className="group overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-lg">
                       <div className="aspect-[4/3] bg-zinc-100">{related.coverImageUrl ? <Photo src={related.coverImageUrl} sizes="(max-width: 640px) 70vw, 380px" className="h-full w-full object-cover transition group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-slate-900 text-white"><Ticket className="h-6 w-6" /></div>}</div>
-                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(eventLocalTime(related.startsAt, related.timezone), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
+                      <div className="p-4"><p className="text-xs font-bold text-cyan-700">{format(eventLocalTime(related.startsAt), "MMM d, yyyy", { locale: locale === "ar" ? arSA : undefined })}</p><h3 className="mt-1 line-clamp-2 font-black text-zinc-950">{related.title}</h3></div>
                     </Link>
                   ))}
                 </div>

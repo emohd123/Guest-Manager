@@ -35,6 +35,8 @@ const { eventsRouter } = loadTs("src/server/trpc/routers/events.ts", {
   "@/lib/conference-speaker": { attendeeConferenceSettings: (settings) => settings },
   "@/server/audit": { recordAudit: async () => {} },
   "@/lib/event-details": details,
+  "@/server/event-card-prices": { readSeatPriceRange: async () => ({ minPrice: null, maxPrice: null }) },
+  "@/lib/timezones": loadTs("src/lib/timezones.ts", {}),
 });
 
 test("All six bilingual fields are mandatory, including whitespace-only values", () => {

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { readCoverVideo } from "@/lib/cover-video";
+import { EVENT_TIME_ZONE, toUtcIso } from "@/lib/timezones";
 import { NextResponse } from "next/server";
 import { jsonError } from "../../utils";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
@@ -137,7 +138,7 @@ function buildSchedule(settings: Record<string, any>, sessions: SessionRow[], ev
       titleAr: arabicText(item.titleAr) || null,
       description: arabicText(item.description) || null,
       descriptionAr: arabicText(item.descriptionAr) || null,
-      startsAt: agendaStartsAt(event.starts_at, arabicText(item.time), event.timezone || "Asia/Bahrain"),
+      startsAt: agendaStartsAt(event.starts_at, arabicText(item.time), EVENT_TIME_ZONE),
       endsAt: null as string | null,
       location: arabicText(item.location) || null,
     }))
@@ -311,9 +312,9 @@ export async function GET() {
           ),
           coverImageUrl: event.cover_image_url,
           coverVideo: readCoverVideo(publicPage),
-          startsAt: event.starts_at,
-          endsAt: event.ends_at,
-          timezone: event.timezone,
+          startsAt: toUtcIso(event.starts_at) ?? event.starts_at,
+          endsAt: toUtcIso(event.ends_at),
+          timezone: EVENT_TIME_ZONE,
           companyName: company.name,
           organizerName: organizer.name ?? company.name,
           organizerNameAr: getLocalizedText(organizer.name, "ar", organizer.name ?? company.name),
@@ -337,7 +338,7 @@ export async function GET() {
             id: ticket.id,
             name: ticket.name,
             description: ticket.description,
-            price: publicPage.isPaidEvent === false ? 0 : (ticket.price ?? 0),
+            price: ticket.price ?? 0,
             currency: ticket.currency ?? currency,
             quantityTotal: ticket.quantity_total,
             quantitySold: ticket.quantity_sold,

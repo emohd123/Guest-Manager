@@ -1,6 +1,6 @@
 "use client";
 
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime } from "@/lib/timezones";
 import {
   DollarSign,
   Download,
@@ -275,7 +275,7 @@ export default function OrdersPage() {
                         <PaidNoTicketBadge order={order} className="mt-2" />
                       </td>
                       <td className="py-3 px-8 text-muted-foreground dark:text-white/40 font-bold uppercase tracking-tighter text-[10px]">
-                        {format(parseDbTimestamp(order.createdAt), "MMM d, HH:mm")}
+                        {format(eventLocalTime(order.createdAt), "MMM d, HH:mm")}
                       </td>
                       {!readOnly ? (
                         <td className="py-3 px-8">

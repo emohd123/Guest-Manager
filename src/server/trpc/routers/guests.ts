@@ -1,3 +1,4 @@
+import { eventLocalTime } from "@/lib/timezones";
 import { z } from "zod";
 import { router, protectedProcedure } from "../index";
 import { sendTicketEmail } from "@/server/actions/email";
@@ -1025,10 +1026,10 @@ export const guestsRouter = router({
       >[0]["ticketDesign"];
 
       const eventDate = eventData.starts_at
-        ? format(new Date(eventData.starts_at), "MMM d, yyyy")
+        ? format(eventLocalTime(eventData.starts_at), "MMM d, yyyy")
         : undefined;
       const eventTime = eventData.starts_at
-        ? format(new Date(eventData.starts_at), "h:mm a")
+        ? format(eventLocalTime(eventData.starts_at), "h:mm a")
         : undefined;
       const baseUrl = getAppUrl();
       const ticketUrl = `${baseUrl}/api/tickets/${ticketData.id}/pdf`;

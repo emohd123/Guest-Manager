@@ -1,6 +1,6 @@
 "use client";
 
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime } from "@/lib/timezones";
 import Link from "next/link";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -413,7 +413,7 @@ export default function DashboardPage() {
                             {event.title}
                           </p>
                           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground/70 dark:text-white/20">
-                            {format(parseDbTimestamp(event.startsAt), "MMM d, yyyy · HH:mm")}
+                            {format(eventLocalTime(event.startsAt), "MMM d, yyyy · HH:mm")}
                           </p>
                         </div>
                       </div>
@@ -516,7 +516,7 @@ export default function DashboardPage() {
                         {order.eventTitle ?? "Event"} · {formatAmount(order.total, order.currency)}
                       </p>
                       <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">
-                        {format(parseDbTimestamp(order.createdAt), "d MMM, h:mm a")}
+                        {format(eventLocalTime(order.createdAt), "d MMM, h:mm a")}
                       </p>
                     </div>
                   </Link>

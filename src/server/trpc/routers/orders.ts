@@ -310,7 +310,7 @@ export const ordersRouter = router({
                 ticketName: ticketRow.name,
                 orderNumber: order[0].orderNumber,
                 barcode: barcode,
-                eventDate: eventRow.startsAt ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(eventRow.startsAt) : undefined,
+                eventDate: eventRow.startsAt ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'Asia/Bahrain' }).format(eventRow.startsAt) : undefined,
               });
 
               if (!emailResult.success) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { fromBahrainInput, toBahrainInput } from "@/lib/timezones";
 import { useState } from "react";
 import { 
   Dialog, 
@@ -76,8 +77,8 @@ export function TicketTypeModal({ open, onOpenChange, eventId, ticketType, onSuc
         price: (ticketType.price ?? 0) / 100,
         currency: ticketType.currency ?? "BHD",
         quantityTotal: ticketType.quantityTotal ?? "",
-        saleStartsAt: ticketType.saleStartsAt ? new Date(ticketType.saleStartsAt).toISOString().slice(0, 16) : "",
-        saleEndsAt: ticketType.saleEndsAt ? new Date(ticketType.saleEndsAt).toISOString().slice(0, 16) : "",
+        saleStartsAt: toBahrainInput(ticketType.saleStartsAt),
+        saleEndsAt: toBahrainInput(ticketType.saleEndsAt),
         minPerOrder: ticketType.minPerOrder ?? 1,
         maxPerOrder: ticketType.maxPerOrder ?? 10,
         transferable: ticketType.transferable ?? false,
@@ -113,8 +114,8 @@ export function TicketTypeModal({ open, onOpenChange, eventId, ticketType, onSuc
       ...form,
       price: Math.round(Number(form.price) * 100), // Convert to cents
       quantityTotal: form.quantityTotal === "" ? undefined : Number(form.quantityTotal),
-      saleStartsAt: form.saleStartsAt || undefined,
-      saleEndsAt: form.saleEndsAt || undefined,
+      saleStartsAt: form.saleStartsAt ? fromBahrainInput(form.saleStartsAt) : undefined,
+      saleEndsAt: form.saleEndsAt ? fromBahrainInput(form.saleEndsAt) : undefined,
     };
 
     if (ticketType) {

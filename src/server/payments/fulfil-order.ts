@@ -1,3 +1,4 @@
+import { eventLocalTime } from "@/lib/timezones";
 import crypto from "crypto";
 import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -258,7 +259,7 @@ export async function fulfilPaidOrder({
   }
 
   const [eventRow] = await db
-    .select({ title: events.title, startsAt: events.startsAt, settings: events.settings })
+    .select({ title: events.title, startsAt: events.startsAt, endsAt: events.endsAt, settings: events.settings })
     .from(events)
     .where(eq(events.id, eventId))
     .limit(1);
@@ -275,6 +276,7 @@ export async function fulfilPaidOrder({
       barcode: task.barcode,
       eventName: eventRow?.title ?? metadata.checkout.eventTitle ?? "Event",
       eventStartsAt: eventRow?.startsAt ?? new Date(),
+      eventEndsAt: eventRow?.endsAt ?? undefined,
       appBaseUrl,
       eventSettings: eventRow?.settings,
     }).catch((emailErr) => console.error(`[${logTag}] Failed to send ticket email:`, emailErr)),
@@ -285,7 +287,7 @@ export async function fulfilPaidOrder({
       to: attendeeEmail,
       attendeeName: attendeeName || "Guest",
       eventTitle: eventRow?.title ?? metadata.checkout.eventTitle ?? "Your Event",
-      eventDate: eventRow?.startsAt ? format(new Date(eventRow.startsAt), "PPP p") : "",
+      eventDate: eventRow?.startsAt ? format(eventLocalTime(eventRow.startsAt), "PPP p") : "",
       orderNumber: order.orderNumber,
       tickets: cartItems.map((item) => ({
         name: item.name,

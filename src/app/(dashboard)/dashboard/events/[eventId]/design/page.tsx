@@ -52,7 +52,9 @@ export default function DesignSetupPage({
   const [customCss, setCustomCss] = useState("");
   const [publicPageEnabled, setPublicPageEnabled] = useState(true);
   const [showInApp, setShowInApp] = useState(true);
-  const [isPaidEvent, setIsPaidEvent] = useState(false);
+  const { data: ticketTypeList } = trpc.ticketTypes.list.useQuery({ eventId });
+  // Checkout decides this from the ticket and seat prices, so the page only shows it.
+  const isPaidEvent = (ticketTypeList ?? []).some((ticket) => (ticket.price ?? 0) > 0) || (event?.seatPrices?.maxPrice ?? 0) > 0;
   const [heroLabel, setHeroLabel] = useState("Event Page");
   const [pageHeadline, setPageHeadline] = useState("");
   const [pageSubheadline, setPageSubheadline] = useState("");
@@ -133,7 +135,6 @@ export default function DesignSetupPage({
         setCustomCss(settings.customCss || "");
         setPublicPageEnabled(settings.publicPage?.enabled !== false);
         setShowInApp(settings.publicPage?.showInApp !== false);
-        setIsPaidEvent(Boolean(settings.publicPage?.isPaidEvent));
         setHeroLabel(settings.publicPage?.heroLabel || "Event Page");
         setPageHeadline(settings.publicPage?.headline || "");
         setPageSubheadline(settings.publicPage?.subheadline || "");
@@ -240,7 +241,6 @@ export default function DesignSetupPage({
         ...currentPublicPage,
         enabled: publicPageEnabled,
         showInApp,
-        isPaidEvent,
         heroLabel,
         headline: pageHeadline,
         subheadline: pageSubheadline,
@@ -584,20 +584,12 @@ export default function DesignSetupPage({
                       </Button>
                     </div>
 
-                    <div className="space-y-3">
+                    <div className="col-span-full space-y-3">
                       <Label className="text-[9px] font-black uppercase tracking-[0.3em] text-muted-foreground dark:text-white/40 italic">EVENT ACCESS</Label>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className={cn(
-                          "h-14 w-full rounded-2xl border-border dark:border-white/10 font-black uppercase tracking-widest text-[10px]",
-                          isPaidEvent ? "bg-primary/20 text-foreground dark:text-white" : "bg-card text-muted-foreground dark:bg-white/5 dark:text-white/60"
-                        )}
-                        onClick={() => setIsPaidEvent((value) => !value)}
-                      >
-                        <BadgeDollarSign className="mr-2 h-4 w-4" />
-                        {isPaidEvent ? "Paid Event" : "Free Event"}
-                      </Button>
+                      <div className="flex min-h-14 w-full items-center rounded-2xl border border-border px-4 py-2 text-xs font-semibold dark:border-white/10">
+                        <BadgeDollarSign className="mr-3 h-4 w-4 shrink-0" />
+                        <span>{isPaidEvent ? "Paid event" : "Free event"}. This follows your ticket and seat prices: price 0 is free, any other price is paid.</span>
+                      </div>
                     </div>
                   </div>
 

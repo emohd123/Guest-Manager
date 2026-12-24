@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { ticketExpiry } from "@/lib/timezones";
 import crypto from "crypto";
 import { pgUuidArray } from "@/server/db/pg-uuid-array";
 import { NextRequest, NextResponse } from "next/server";
@@ -240,7 +241,6 @@ export async function POST(request: NextRequest) {
       event[0].settings && typeof event[0].settings === "object"
         ? (event[0].settings as Record<string, any>)
         : {};
-    const isPaidEvent = eventSettings.publicPage?.isPaidEvent !== false;
     if (cartItems.some((item) => normalizeQuantity(item.quantity) == null)) {
       return NextResponse.json(
         { error: "Please choose a valid ticket quantity." },
@@ -297,7 +297,7 @@ export async function POST(request: NextRequest) {
       const unitPrice = selectedSeatIds?.length ? item.price : (ticketType?.price ?? 0);
       return sum + unitPrice * item.quantity;
     }, 0);
-    if (!event[0].registrationEnabled && isPaidEvent && catalogSubtotal > 0) {
+    if (!event[0].registrationEnabled && catalogSubtotal > 0) {
       return NextResponse.json(
         { error: "Registration is not open" },
         { status: 400 },
@@ -360,11 +360,10 @@ export async function POST(request: NextRequest) {
             ? item.name.trim()
             : ticketType.name ?? item.name,
           currency: ticketType.currency ?? item.currency,
-          price: isPaidEvent
-            ? selectedSeatIds?.length
-              ? item.price
-              : (ticketType.price ?? item.price)
-            : 0,
+          // The ticket (or seat) price alone decides whether an order is free or paid.
+          price: selectedSeatIds?.length
+            ? item.price
+            : (ticketType.price ?? 0),
         };
       })
       .filter(Boolean) as Array<
@@ -791,12 +790,13 @@ export async function POST(request: NextRequest) {
         barcode: task.barcode,
         eventName: event[0].title,
         eventStartsAt: event[0].startsAt,
+        eventEndsAt: event[0].endsAt ?? undefined,
         appBaseUrl: origin,
         eventSettings: event[0].settings,
       }).catch((error) => console.error("[orders] ticket send failed:", error)),
     ));
 
-    const ticketExpiresAt = event[0].endsAt ?? event[0].startsAt ?? null;
+    const ticketExpiresAt = ticketExpiry(event[0].startsAt, event[0].endsAt);
     return NextResponse.json({
       success: true,
       orderNumber,
@@ -806,7 +806,7 @@ export async function POST(request: NextRequest) {
         ? {
             tickets: ticketTasks.map((task) => ({
               ticketTypeName: task.ticketTypeName,
-              qrValue: createTicketQrPayload(task.barcode, ticketExpiresAt ? new Date(ticketExpiresAt).toISOString() : null),
+              qrValue: createTicketQrPayload(task.barcode, ticketExpiresAt),
             })),
           }
         : {}),

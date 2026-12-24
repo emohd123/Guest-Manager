@@ -53,20 +53,44 @@ export function parseDbTimestamp(value: string | Date | null | undefined): Date 
   return new Date(isDateTime && !hasOffset ? `${trimmed.replace(" ", "T")}Z` : trimmed);
 }
 
+/** iTicket works in Bahrain time only (UTC+3 all year, no summer time). */
+export const EVENT_TIME_ZONE = "Asia/Bahrain";
+const BAHRAIN_OFFSET_MS = 3 * 60 * 60 * 1000;
+
 /**
- * The event's own local time, ready for date-fns `format`. Buyers abroad and our
- * server (which runs on UTC) then print the same date and time as buyers in Bahrain.
+ * Bahrain wall-clock time, ready for date-fns `format`. Staff and buyers abroad and
+ * our server (which runs on UTC) then print the same date and time as in Bahrain.
  */
-export function eventLocalTime(value: string | Date | null | undefined, timeZone?: string | null): Date {
+export function eventLocalTime(value: string | Date | null | undefined): Date {
   const date = parseDbTimestamp(value);
   if (Number.isNaN(date.getTime())) return date;
-  const options = { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23" } as const;
-  let formatter: Intl.DateTimeFormat;
-  try {
-    formatter = new Intl.DateTimeFormat("en-US", { ...options, timeZone: timeZone || "Asia/Bahrain" });
-  } catch {
-    formatter = new Intl.DateTimeFormat("en-US", { ...options, timeZone: "Asia/Bahrain" });
-  }
-  const part = Object.fromEntries(formatter.formatToParts(date).map(({ type, value: text }) => [type, Number(text)]));
-  return new Date(part.year, part.month - 1, part.day, part.hour, part.minute);
+  const local = new Date(date.getTime() + BAHRAIN_OFFSET_MS);
+  return new Date(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), local.getUTCHours(), local.getUTCMinutes(), local.getUTCSeconds());
+}
+
+/** Database time as ISO with "Z", so phones never read it as their own local time. */
+export function toUtcIso(value: string | Date | null | undefined): string | null {
+  const date = parseDbTimestamp(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Value for a datetime-local box, in Bahrain time. */
+export function toBahrainInput(value: string | Date | null | undefined): string {
+  const date = parseDbTimestamp(value);
+  return Number.isNaN(date.getTime()) ? "" : new Date(date.getTime() + BAHRAIN_OFFSET_MS).toISOString().slice(0, 16);
+}
+
+/** Reads a datetime-local box ("2027-01-10T20:00") as Bahrain time. */
+export function fromBahrainInput(value: string): string {
+  return new Date(`${value.slice(0, 16)}:00+03:00`).toISOString();
+}
+
+const DEFAULT_EVENT_HOURS = 12;
+
+/** When tickets stop working: the event's end. Older events without an end count as 12 hours, like the door scanner. */
+export function ticketExpiry(startsAt: string | Date | null | undefined, endsAt: string | Date | null | undefined): string | null {
+  const end = toUtcIso(endsAt);
+  if (end) return end;
+  const start = parseDbTimestamp(startsAt);
+  return Number.isNaN(start.getTime()) ? null : new Date(start.getTime() + DEFAULT_EVENT_HOURS * 60 * 60 * 1000).toISOString();
 }

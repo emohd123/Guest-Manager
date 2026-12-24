@@ -1,6 +1,6 @@
 "use client";
 
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime } from "@/lib/timezones";
 import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -185,7 +185,7 @@ export default function ContactDetailPage({
               {contact.title && contact.companyName && <span>at</span>}
               {contact.companyName && <span>{contact.companyName}</span>}
               {!contact.title && !contact.companyName && (
-                <span>Added {format(parseDbTimestamp(contact.createdAt), "MMM d, yyyy")}</span>
+                <span>Added {format(eventLocalTime(contact.createdAt), "MMM d, yyyy")}</span>
               )}
             </div>
           </div>
@@ -480,14 +480,14 @@ export default function ContactDetailPage({
                 <span className="text-muted-foreground">Created</span>
                 <span className="flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-                  {format(parseDbTimestamp(contact.createdAt), "MMM d, yyyy")}
+                  {format(eventLocalTime(contact.createdAt), "MMM d, yyyy")}
                 </span>
               </div>
               <Separator />
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Last Updated</span>
                 <span>
-                  {format(parseDbTimestamp(contact.updatedAt), "MMM d, yyyy")}
+                  {format(eventLocalTime(contact.updatedAt), "MMM d, yyyy")}
                 </span>
               </div>
             </CardContent>

@@ -135,7 +135,7 @@ function AccountSettings() {
   const [companyForm, setCompanyForm] = useState({
     name: "",
     slug: "",
-    timezone: "America/Los_Angeles",
+    timezone: "Asia/Bahrain",
   });
 
   const [userForm, setUserForm] = useState({
@@ -147,7 +147,7 @@ function AccountSettings() {
     setCompanyForm({
       name: company.name ?? "",
       slug: company.slug ?? "",
-      timezone: company.timezone ?? "America/Los_Angeles",
+      timezone: company.timezone ?? "Asia/Bahrain",
     });
   }, [company]);
 

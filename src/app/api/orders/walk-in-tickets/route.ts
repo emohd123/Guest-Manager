@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { ticketExpiry } from "@/lib/timezones";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/server/db";
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
   const [event] = order.eventId
     ? await db.select({ title: events.title, startsAt: events.startsAt, endsAt: events.endsAt }).from(events).where(eq(events.id, order.eventId)).limit(1)
     : [];
-  const expiresAt = event?.endsAt ?? event?.startsAt ?? null;
+  const expiresAt = ticketExpiry(event?.startsAt, event?.endsAt);
   const rows = await db
     .select({ barcode: tickets.barcode, metadata: tickets.metadata, typeName: ticketTypes.name })
     .from(tickets)
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
     eventTitle: event?.title ?? null,
     tickets: rows.map((row) => ({
       ticketTypeName: (row.metadata as { ticketTypeName?: string } | null)?.ticketTypeName ?? row.typeName ?? "Ticket",
-      qrValue: createTicketQrPayload(row.barcode, expiresAt ? new Date(expiresAt).toISOString() : null),
+      qrValue: createTicketQrPayload(row.barcode, expiresAt),
     })),
   });
 }

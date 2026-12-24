@@ -2,7 +2,8 @@
 
 import { use, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc/client";
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime, fromBahrainInput, parseDbTimestamp, toBahrainInput } from "@/lib/timezones";
+import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,13 +14,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DataTable } from "@/components/shared/data-table";
 import { CalendarDays, Clock3, MessageCircleQuestion, Radio, Save, Users } from "lucide-react";
 import { toast } from "sonner";
-
-function toLocalInput(date?: string | null) {
-  if (!date) return "";
-  const value = parseDbTimestamp(date);
-  const pad = (input: number) => `${input}`.padStart(2, "0");
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
-}
 
 export default function SessionsPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params);
@@ -90,7 +84,7 @@ export default function SessionsPage({ params }: { params: Promise<{ eventId: st
         header: "Time",
         cell: ({ row }: any) => (
           <div className="text-xs">
-            <div>{row.original.startsAt ? parseDbTimestamp(row.original.startsAt).toLocaleString() : "TBD"}</div>
+            <div>{row.original.startsAt ? format(eventLocalTime(row.original.startsAt), "d MMM yyyy, h:mm a") : "TBD"}</div>
             <div className="text-muted-foreground">{row.original.location || "Location TBD"}</div>
           </div>
         ),
@@ -122,8 +116,8 @@ export default function SessionsPage({ params }: { params: Promise<{ eventId: st
                   speakerTitle: row.original.speakerTitle || "",
                   speakerCompany: row.original.speakerCompany || "",
                   speakerAvatarUrl: row.original.speakerAvatarUrl || "",
-                  startsAt: toLocalInput(row.original.startsAt),
-                  endsAt: toLocalInput(row.original.endsAt),
+                  startsAt: toBahrainInput(row.original.startsAt),
+                  endsAt: toBahrainInput(row.original.endsAt),
                   location: row.original.location || "",
                   capacity: row.original.capacity?.toString?.() ?? "",
                   tags: (row.original.tags ?? []).join(", "),
@@ -159,8 +153,8 @@ export default function SessionsPage({ params }: { params: Promise<{ eventId: st
         speakerTitle: form.speakerTitle,
         speakerCompany: form.speakerCompany,
         speakerAvatarUrl: form.speakerAvatarUrl,
-        startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
-        endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
+        startsAt: form.startsAt ? fromBahrainInput(form.startsAt) : null,
+        endsAt: form.endsAt ? fromBahrainInput(form.endsAt) : null,
         location: form.location || null,
         capacity: form.capacity ? Number(form.capacity) : null,
         tags: form.tags.split(",").map((item) => item.trim()).filter(Boolean),

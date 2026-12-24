@@ -1,3 +1,5 @@
+import { EVENT_TIME_ZONE } from "@/lib/timezones";
+import { readSeatPriceRange } from "@/server/event-card-prices";
 import { attendeeConferenceSettings } from "@/lib/conference-speaker";
 import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../index";
@@ -39,6 +41,10 @@ type EventRow = {
   deleted_at: string | null;
 };
 
+function assertEndAfterStart(startsAt?: string, endsAt?: string) {
+  if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) throw new Error("The event must end after it starts.");
+}
+
 function mapEvent(row: EventRow, companySlug?: string | null) {
   return {
     id: row.id,
@@ -56,7 +62,7 @@ function mapEvent(row: EventRow, companySlug?: string | null) {
     status: row.status,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
-    timezone: row.timezone,
+    timezone: EVENT_TIME_ZONE,
     registrationEnabled: row.registration_enabled ?? false,
     registrationOpensAt: row.registration_opens_at,
     registrationClosesAt: row.registration_closes_at,
@@ -158,7 +164,8 @@ export const eventsRouter = router({
 
       if (companyError) throw new Error(companyError.message);
 
-      return mapEvent(event as EventRow, company?.slug ?? null);
+      const seatPrices = await readSeatPriceRange(createSupabaseAdminClient(), event.id, event.settings);
+      return { ...mapEvent(event as EventRow, company?.slug ?? null), seatPrices };
     }),
 
   create: protectedProcedure
@@ -167,7 +174,6 @@ export const eventsRouter = router({
         eventType: z.enum(["single", "recurring", "multi_day", "session", "conference"]).default("single"),
         startsAt: z.string().datetime(),
         endsAt: z.string().datetime().optional(),
-        timezone: z.string().optional(),
         venueId: z.string().uuid().optional(),
         categoryId: z.string().uuid().optional(),
         maxCapacity: z.number().int().positive().optional(),
@@ -179,6 +185,7 @@ export const eventsRouter = router({
       // Organizers always create events for their own company.
       const scoped = !isFullDashboardAccess(ctx);
       if (scoped && !ctx.customerCompanyId) throw new Error("Your account is not linked to an organizer company");
+      assertEndAfterStart(input.startsAt, input.endsAt);
       if (input.customerCompanyId && !scoped) {
         const { data: customer, error: customerError } = await ctx.supabase.from("customer_companies").select("id").eq("id", input.customerCompanyId).eq("owner_company_id", ctx.companyId).is("deleted_at", null).maybeSingle();
         if (customerError) throw new Error(customerError.message);
@@ -195,7 +202,7 @@ export const eventsRouter = router({
           event_type: input.eventType,
           starts_at: input.startsAt,
           ends_at: input.endsAt ?? null,
-          timezone: input.timezone ?? null,
+          timezone: EVENT_TIME_ZONE,
           venue_id: input.venueId ?? null,
           category_id: input.categoryId ?? null,
           max_capacity: input.maxCapacity ?? null,
@@ -239,7 +246,6 @@ export const eventsRouter = router({
         status: z.enum(["draft", "published", "cancelled", "completed"]).optional(),
         startsAt: z.string().datetime().optional(),
         endsAt: z.string().datetime().optional(),
-        timezone: z.string().optional(),
         venueId: z.string().uuid().optional(),
         categoryId: z.string().uuid().optional(),
         maxCapacity: z.number().int().positive().optional(),
@@ -267,6 +273,7 @@ export const eventsRouter = router({
         previousStatus = (before as { status?: string } | null)?.status ?? null;
       }
 
+      assertEndAfterStart(input.startsAt, input.endsAt);
       const payload: Record<string, unknown> = {
         updated_at: new Date().toISOString(),
       };
@@ -292,7 +299,7 @@ export const eventsRouter = router({
       if (input.status !== undefined) payload.status = input.status;
       if (input.startsAt !== undefined) payload.starts_at = input.startsAt;
       if (input.endsAt !== undefined) payload.ends_at = input.endsAt;
-      if (input.timezone !== undefined) payload.timezone = input.timezone;
+      if (input.startsAt !== undefined) payload.timezone = EVENT_TIME_ZONE;
       if (input.venueId !== undefined) payload.venue_id = input.venueId;
       if (input.categoryId !== undefined) payload.category_id = input.categoryId;
       if (input.maxCapacity !== undefined) payload.max_capacity = input.maxCapacity;
@@ -414,7 +421,7 @@ export const eventsRouter = router({
           status: "draft",
           starts_at: original.starts_at,
           ends_at: original.ends_at,
-          timezone: original.timezone,
+          timezone: EVENT_TIME_ZONE,
           registration_enabled: original.registration_enabled,
           registration_opens_at: original.registration_opens_at,
           registration_closes_at: original.registration_closes_at,
@@ -492,7 +499,8 @@ export const eventsRouter = router({
         return null;
       }
 
-      return mapPublicEvent(data as EventRow, company.slug);
+      const seatPrices = await readSeatPriceRange(supabase, data.id, data.settings);
+      return { ...mapPublicEvent(data as EventRow, company.slug), seatPrices };
     }),
 
   relatedByCompany: publicProcedure

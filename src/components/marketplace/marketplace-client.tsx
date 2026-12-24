@@ -285,7 +285,7 @@ function EventCard({
           </div>
           <div className="absolute bottom-4 left-4 right-4">
             <p className="text-xs font-black uppercase tracking-[0.18em] text-cyan-200">
-              {format(eventLocalTime(event.startsAt, event.timezone), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
+              {format(eventLocalTime(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}
             </p>
             <h3 className="mt-2 line-clamp-2 text-2xl font-black leading-[1.05] text-white">{title}</h3>
           </div>
@@ -311,7 +311,7 @@ function EventCard({
         <div className="grid gap-2 text-sm font-medium text-slate-700">
           <span className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4 shrink-0 text-blue-600" />
-            {format(eventLocalTime(event.startsAt, event.timezone), "EEE, MMM d - h:mm a", { locale: locale === "ar" ? arSA : undefined })}
+            {format(eventLocalTime(event.startsAt), "EEE, MMM d - h:mm a", { locale: locale === "ar" ? arSA : undefined })}
           </span>
           <span className="flex items-center gap-2">
             <MapPin className="h-4 w-4 shrink-0 text-blue-600" />
@@ -408,7 +408,7 @@ function CompactEventCard({
       </div>
       <div className="space-y-2 p-4">
         <h3 className="line-clamp-2 min-h-[3rem] text-base font-black leading-6 text-slate-950">{title}</h3>
-        <p className="text-xs font-bold text-slate-700">{format(eventLocalTime(event.startsAt, event.timezone), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}</p>
+        <p className="text-xs font-bold text-slate-700">{format(eventLocalTime(event.startsAt), "EEE, MMM d", { locale: locale === "ar" ? arSA : undefined })}</p>
         <p className="line-clamp-1 text-xs font-medium text-slate-700">{event.venueName || event.locationText || (locale === "ar" ? "البحرين" : "Bahrain")}</p>
       </div>
     </Link>

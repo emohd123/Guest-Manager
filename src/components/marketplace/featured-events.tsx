@@ -132,7 +132,7 @@ function Slide({ featured, locale, first, active, saved, onSave, onGuide }: { fe
 
   const title = own ? (ar && own.titleAr) || own.title : item ? (ar && item.titleAr) || item.title : "";
   const date = own
-    ? parseDbTimestamp(own.startsAt).toLocaleString(ar ? "ar-BH" : "en-GB", { timeZone: own.timezone || "Asia/Bahrain", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })
+    ? parseDbTimestamp(own.startsAt).toLocaleString(ar ? "ar-BH" : "en-GB", { timeZone: "Asia/Bahrain", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })
     : item ? whatsOnDates(item, locale) : "";
   const venue = own ? own.venueName || own.locationText || (ar ? "البحرين" : "Bahrain") : item ? (ar && item.venueAr) || item.venue : "";
   const category = own ? whatsOnCategoryLabel({ category: own.categorySlug ?? "" }, locale) || own.category : item ? whatsOnCategoryLabel(item, locale) : "";

@@ -2,7 +2,7 @@
 
 import { formatAmount } from "@/lib/marketplace";
 
-import { parseDbTimestamp } from "@/lib/timezones";
+import { eventLocalTime } from "@/lib/timezones";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
@@ -143,9 +143,9 @@ export default function EventsPage() {
       header: "Schedule",
       cell: ({ row }) => (
         <div className="flex flex-col">
-          <span className="text-sm font-bold text-foreground">{format(parseDbTimestamp(row.original.startsAt), "EEE, MMM d, yyyy")}</span>
+          <span className="text-sm font-bold text-foreground">{format(eventLocalTime(row.original.startsAt), "EEE, MMM d, yyyy")}</span>
           <span className="text-xs font-medium text-muted-foreground">
-            {format(parseDbTimestamp(row.original.startsAt), "h:mm a")}
+            {format(eventLocalTime(row.original.startsAt), "h:mm a")}
           </span>
         </div>
       ),

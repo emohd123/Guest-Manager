@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { eventLocalTime, ticketExpiry } from "@/lib/timezones";
 import { NextRequest, NextResponse } from "next/server";
 import React from "react";
 import { format } from "date-fns";
@@ -109,7 +110,7 @@ export async function GET(
     const event = eventResult.data as EventRow | null;
     const ticketType = ticketTypeResult.data as TicketTypeRow | null;
     const order = orderResult.data as OrderRow | null;
-    const expiresAt = event?.ends_at ?? event?.starts_at ?? null;
+    const expiresAt = ticketExpiry(event?.starts_at, event?.ends_at);
     const ticketUsed = ticket.status === "used" || ticket.status === "checked_in" || ticket.checked_in === true;
 
     if (ticketUsed) {
@@ -139,7 +140,6 @@ export async function GET(
 
     const settings = (event?.settings ?? {}) as Record<string, any>;
     const publicPage = (settings.publicPage ?? {}) as Record<string, any>;
-    const isPaidEvent = publicPage.isPaidEvent !== false;
     const ticketDesign = (settings.ticketDesign ?? {}) as Record<string, any>;
     const terms = Array.isArray(publicPage.terms) && publicPage.terms.length
       ? publicPage.terms.filter((term: unknown): term is string => typeof term === "string")
@@ -180,7 +180,7 @@ export async function GET(
     const ticketTypeLabel = typeof metadata.ticketTypeName === "string" && metadata.ticketTypeName.trim()
       ? metadata.ticketTypeName.trim()
       : ticketType?.name ?? (typeof seatCategory === "string" ? seatCategory : "General Admission");
-    const rawTicketPrice = isPaidEvent ? (resolvedMetadata.seat?.price ?? resolvedMetadata.price ?? ticketType?.price ?? 0) : 0;
+    const rawTicketPrice = resolvedMetadata.seat?.price ?? resolvedMetadata.price ?? ticketType?.price ?? 0;
     const ticketCurrency = typeof resolvedMetadata.currency === "string" && metadata.currency.trim()
       ? resolvedMetadata.currency.trim().toUpperCase()
       : ticketType?.currency ?? "BHD";
@@ -188,7 +188,7 @@ export async function GET(
       ? undefined
       : formatMoney(Number(rawTicketPrice), ticketCurrency);
     const formattedDate = event?.starts_at
-      ? format(new Date(event.starts_at), "MMM d, yyyy • h:mm a")
+      ? format(eventLocalTime(event.starts_at), "MMM d, yyyy • h:mm a")
       : undefined;
 
     const pdfElement = React.createElement(TicketPDFDocument, {

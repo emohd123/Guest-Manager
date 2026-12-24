@@ -1,3 +1,4 @@
+import { EVENT_TIME_ZONE } from "@/lib/timezones";
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { conferenceHasEnded } from "@/server/services/private-event-access";
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest) {
           coverImageUrl: event.cover_image_url,
           startsAt: event.starts_at,
           endsAt: event.ends_at,
-          timezone: event.timezone,
+          timezone: EVENT_TIME_ZONE,
           hasEnded: conferenceHasEnded(event.ends_at),
           accessConfigured: Boolean(event.visitor_code),
           venueName:
