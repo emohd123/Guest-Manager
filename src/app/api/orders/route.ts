@@ -23,7 +23,7 @@ import {
 } from "@/server/db/schema";
 import { generateAndSendTicket } from "@/server/actions/generateAndSendTicket";
 import { hashWalkInKey, readWalkInKey } from "@/server/payments/walk-in-key";
-import { createTicketQrPayload } from "@/lib/ticket-qr";
+import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
 import { createBenefitCheckout } from "@/server/payments/benefit-orders";
 import { isBenefitConfigured } from "@/lib/benefit";
 import { assertTicketsAvailable, TicketsUnavailableError } from "@/server/payments/ticket-availability";
@@ -177,6 +177,9 @@ export async function POST(request: NextRequest) {
     // Private events and events with their page switched off are never sold here.
     if (!event[0] || event[0].eventType === "conference" || (event[0].settings as { publicPage?: { enabled?: boolean } } | null)?.publicPage?.enabled === false) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
+    }
+    if (isTicketExpired(ticketExpiry(event[0].startsAt, event[0].endsAt))) {
+      return NextResponse.json({ error: "This event has ended, so tickets are no longer available.", code: "EVENT_ENDED" }, { status: 400 });
     }
     // Seat map events cost what the chosen seats cost. Without held seats the
     // order would fall back to the ticket type's own price, often 0.

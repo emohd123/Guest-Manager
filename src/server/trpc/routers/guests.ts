@@ -3,6 +3,7 @@ import { z } from "zod";
 import { router, protectedProcedure } from "../index";
 import { sendTicketEmail } from "@/server/actions/email";
 import { format } from "date-fns";
+import { ensureGuestTicket } from "@/server/services/guest-ticket";
 import crypto from "crypto";
 import { getAppUrl } from "@/lib/app-urls";
 import { scans } from "@/server/db/schema";
@@ -85,6 +86,25 @@ type TicketTypeRow = {
   status: string | null;
   created_at: string;
 };
+
+/** Removes guests with the tickets staff gave them. Guests who bought a ticket stay: their order has to be cancelled or refunded. */
+async function deleteGuests(ctx: { supabase: { from: (table: string) => any }; companyId: string }, ids: string[]) {
+  if (!ids.length) return;
+  const { data: linked, error: linkedError } = await ctx.supabase.from("tickets").select("id,order_id").eq("company_id", ctx.companyId).in("guest_id", ids);
+  if (linkedError) throw new Error(linkedError.message);
+  const rows = (linked ?? []) as Array<{ id: string; order_id: string | null }>;
+  if (rows.some((ticket) => ticket.order_id)) {
+    throw new Error(ids.length > 1
+      ? "Some of these guests got their ticket from an order. Cancel or refund the order first."
+      : "This guest got the ticket from an order. Cancel or refund the order instead.");
+  }
+  if (rows.length) {
+    const { error } = await ctx.supabase.from("tickets").delete().eq("company_id", ctx.companyId).in("id", rows.map((ticket) => ticket.id));
+    if (error) throw new Error("This guest has already used their ticket, so they can't be removed.");
+  }
+  const { error } = await ctx.supabase.from("guests").delete().eq("company_id", ctx.companyId).in("id", ids);
+  if (error) throw new Error(error.message);
+}
 
 function mapTicket(row: TicketRow) {
   return {
@@ -622,26 +642,14 @@ export const guestsRouter = router({
   delete: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const { error } = await ctx.supabase
-        .from("guests")
-        .delete()
-        .eq("id", input.id)
-        .eq("company_id", ctx.companyId);
-
-      if (error) throw new Error(error.message);
+      await deleteGuests(ctx, [input.id]);
       return { success: true };
     }),
 
   bulkDelete: protectedProcedure
     .input(z.object({ ids: z.array(z.string().uuid()) }))
     .mutation(async ({ ctx, input }) => {
-      const { error } = await ctx.supabase
-        .from("guests")
-        .delete()
-        .eq("company_id", ctx.companyId)
-        .in("id", input.ids);
-
-      if (error) throw new Error(error.message);
+      await deleteGuests(ctx, input.ids);
       return { deleted: input.ids.length };
     }),
 
@@ -910,114 +918,11 @@ export const guestsRouter = router({
       if (eventError) throw new Error(eventError.message);
       if (!eventData) throw new Error("Event not found");
 
-      const { data: existingTicketRows, error: existingTicketError } =
-        await ctx.supabase
-          .from("tickets")
-          .select("*")
-          .eq("guest_id", input.guestId)
-          .eq("event_id", guestData.event_id)
-          .eq("company_id", ctx.companyId)
-          .order("created_at", { ascending: false })
-          .limit(1);
-
-      if (existingTicketError) throw new Error(existingTicketError.message);
-
-      let ticketData =
-        (existingTicketRows?.[0] as TicketRow | undefined) ?? null;
-      let ticketTypeData: TicketTypeRow | null = null;
-
-      if (ticketData?.ticket_type_id) {
-        const { data: ticketType, error: ticketTypeError } = await ctx.supabase
-          .from("ticket_types")
-          .select("id,name,description,price,currency,status,created_at")
-          .eq("id", ticketData.ticket_type_id)
-          .maybeSingle();
-        if (ticketTypeError) throw new Error(ticketTypeError.message);
-        ticketTypeData = (ticketType as TicketTypeRow | null) ?? null;
-      }
-
-      if (!ticketData) {
-        const { data: activeTicketTypes, error: activeTicketTypesError } =
-          await ctx.supabase
-            .from("ticket_types")
-            .select("id,name,description,price,currency,status,created_at")
-            .eq("event_id", guestData.event_id)
-            .eq("company_id", ctx.companyId)
-            .eq("status", "active")
-            .order("created_at", { ascending: false })
-            .limit(1);
-        if (activeTicketTypesError)
-          throw new Error(activeTicketTypesError.message);
-
-        ticketTypeData =
-          (activeTicketTypes?.[0] as TicketTypeRow | undefined) ?? null;
-
-        if (!ticketTypeData) {
-          const { data: anyTicketTypes, error: anyTicketTypesError } =
-            await ctx.supabase
-              .from("ticket_types")
-              .select("id,name,description,price,currency,status,created_at")
-              .eq("event_id", guestData.event_id)
-              .eq("company_id", ctx.companyId)
-              .order("created_at", { ascending: false })
-              .limit(1);
-          if (anyTicketTypesError) throw new Error(anyTicketTypesError.message);
-          ticketTypeData =
-            (anyTicketTypes?.[0] as TicketTypeRow | undefined) ?? null;
-        }
-
-        if (!ticketTypeData) {
-          const { data: createdTicketType, error: createTicketTypeError } =
-            await ctx.supabase
-              .from("ticket_types")
-              .insert({
-                event_id: guestData.event_id,
-                company_id: ctx.companyId,
-                name: "General Admission",
-                description: "Auto-created for guest ticket delivery",
-                price: 0,
-                currency: "BHD",
-                status: "active",
-              })
-              .select("id,name,description,price,currency,status,created_at")
-              .single();
-
-          if (createTicketTypeError)
-            throw new Error(createTicketTypeError.message);
-          ticketTypeData = createdTicketType as TicketTypeRow;
-        }
-
-        const barcode = `TKT-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
-        const attendeeName =
-          `${guestData.first_name ?? ""} ${guestData.last_name ?? ""}`.trim() ||
-          "Guest";
-
-        const { data: createdTicket, error: createTicketError } =
-          await ctx.supabase
-            .from("tickets")
-            .insert({
-              company_id: ctx.companyId,
-              event_id: guestData.event_id,
-              ticket_type_id: ticketTypeData.id,
-              guest_id: guestData.id,
-              barcode,
-              attendee_name: attendeeName,
-              attendee_email: guestData.email,
-              status: "valid",
-            })
-            .select("*")
-            .single();
-
-        if (createTicketError) throw new Error(createTicketError.message);
-        ticketData = createdTicket as TicketRow;
-      }
-
-      if (!ticketData) {
-        throw new Error("Failed to create or find ticket for guest.");
-      }
+      const { ticket: ticketData, ticketType: ticketTypeData } = await ensureGuestTicket(ctx.supabase, guestData);
 
       const settings =
         (eventData.settings as Record<string, unknown> | null) ?? {};
+      const publicPage = (settings.publicPage ?? {}) as { venueName?: string; locationText?: string };
       const emailDesign = settings.emailDesign as Parameters<
         typeof sendTicketEmail
       >[0]["emailDesign"];
@@ -1045,7 +950,7 @@ export const guestsRouter = router({
         barcode: ticketData.barcode,
         eventDate,
         eventTime,
-        eventLocation: undefined,
+        eventLocation: [publicPage.venueName, publicPage.locationText].filter(Boolean).join(", ") || undefined,
         ticketUrl,
         confirmAttendanceUrl,
         emailDesign,

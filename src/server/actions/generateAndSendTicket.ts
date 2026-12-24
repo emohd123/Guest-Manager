@@ -52,13 +52,16 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
     eventName,
     eventStartsAt,
     eventEndsAt,
-    eventLocation,
+    eventLocation: givenLocation,
     appBaseUrl,
     eventSettings,
     visitorCode,
   } = payload;
 
   const settings = eventSettings ?? {};
+  // The venue staff typed on the Design page, unless the caller gives another one.
+  const page = settings.publicPage ?? {};
+  const eventLocation = givenLocation ?? ([page.venueName, page.locationText].filter((part) => typeof part === "string" && part.trim()).join(", ") || undefined);
   const ticketDesign = settings.ticketDesign ?? {};
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const emailDesigns = settings.emailDesigns ?? {} as any;

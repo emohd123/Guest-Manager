@@ -127,6 +127,7 @@ export default function EventGuestsPage({
       refetch();
       refetchStats();
     },
+    onError: (error) => toast.error(error.message),
   });
 
   const updateGuest = trpc.guests.update.useMutation({
@@ -527,7 +528,10 @@ export default function EventGuestsPage({
               </DropdownMenuItem>
               <DropdownMenuSeparator className="bg-white/5 mx-2 my-2" />
               <DropdownMenuItem
-                onClick={() => deleteGuest.mutate({ id: row.original.id })}
+                onClick={() => {
+                  const name = [row.original.firstName, row.original.lastName].filter(Boolean).join(" ") || "this guest";
+                  if (window.confirm(`Remove ${name} from the guest list?`)) deleteGuest.mutate({ id: row.original.id });
+                }}
                 className="rounded-xl font-black italic uppercase tracking-widest text-[9px] text-red-500 focus:bg-red-500/10 focus:text-red-400 py-3 gap-3"
               >
                 <Trash2 className="h-3.5 w-3.5" /> Delete Guest

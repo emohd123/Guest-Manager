@@ -292,7 +292,8 @@ export async function fulfilPaidOrder({
       tickets: cartItems.map((item) => ({
         name: item.name,
         quantity: item.quantity,
-        price: item.price,
+        // Chosen seats can cost more than the ticket type's own price: show what was really charged.
+        price: cartItems.length === 1 && order.subtotal ? order.subtotal / item.quantity : item.price,
         currency: item.currency,
       })),
       total: order.total ?? 0,

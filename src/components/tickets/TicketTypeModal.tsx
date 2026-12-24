@@ -66,10 +66,11 @@ const emptyForm = {
 
 export function TicketTypeModal({ open, onOpenChange, eventId, ticketType, onSuccess }: TicketTypeModalProps) {
   const [form, setForm] = useState(emptyForm);
-  const [lastId, setLastId] = useState<string | undefined>(undefined);
+  const [wasOpen, setWasOpen] = useState(false);
 
-  if (open && ticketType?.id !== lastId) {
-    setLastId(ticketType?.id);
+  // Start from the ticket's own values (or an empty form) every time the window opens.
+  if (open !== wasOpen) setWasOpen(open);
+  if (open && !wasOpen) {
     if (ticketType) {
       setForm({
         name: ticketType.name,
@@ -109,7 +110,11 @@ export function TicketTypeModal({ open, onOpenChange, eventId, ticketType, onSuc
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (Number(form.minPerOrder) > Number(form.maxPerOrder)) {
+      toast.error("The minimum per order can't be higher than the maximum.");
+      return;
+    }
+
     const payload = {
       ...form,
       price: Math.round(Number(form.price) * 100), // Convert to cents
