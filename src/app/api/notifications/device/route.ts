@@ -20,6 +20,7 @@ const schema = z
     token: z.string().max(200).regex(EXPO_TOKEN_PATTERN),
     platform: z.enum(["android", "ios"]),
     newEvents: z.boolean().default(false),
+    locale: z.enum(["en", "ar"]).optional(),
   })
   .strict();
 function sameOrigin(request: NextRequest) {
@@ -83,6 +84,7 @@ export async function POST(request: NextRequest) {
         : null,
       event_updates: true,
       new_events: input.newEvents,
+      locale: input.locale ?? null,
       enabled: true,
       updated_at: new Date().toISOString(),
     };

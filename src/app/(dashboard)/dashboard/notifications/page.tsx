@@ -34,6 +34,9 @@ export default function NotificationsPage() {
   const [linkEventId, setLinkEventId] = useState(NO_LINK);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [titleAr, setTitleAr] = useState("");
+  const [bodyAr, setBodyAr] = useState("");
+  const [previewAr, setPreviewAr] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
   const [testRecipients, setTestRecipients] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -78,6 +81,8 @@ export default function NotificationsPage() {
           linkEventId: audience !== "event" && linkEventId !== NO_LINK ? linkEventId : undefined,
           title: title.trim(),
           body: body.trim(),
+          titleAr: titleAr.trim() || undefined,
+          bodyAr: bodyAr.trim() || undefined,
           imageUrl: imageUrl || undefined,
         }),
       });
@@ -97,7 +102,7 @@ export default function NotificationsPage() {
               : "Nobody has turned on notifications in the app yet.") + (missing ? ` ${missing}` : "");
       setLastResult(message);
       toast.success(message);
-      if (payload.sent > 0 && audience !== "test") { setTitle(""); setBody(""); setImageUrl(""); }
+      if (payload.sent > 0 && audience !== "test") { setTitle(""); setBody(""); setTitleAr(""); setBodyAr(""); setImageUrl(""); }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Sending failed.");
     } finally {
@@ -186,16 +191,37 @@ export default function NotificationsPage() {
             </>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="push-title">Title</Label>
-            <Input id="push-title" className="h-12 rounded-xl" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Tonight: 20% off all tickets" />
-            <p className="text-right text-xs text-muted-foreground">{title.length}/100</p>
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="space-y-4 rounded-2xl border border-border p-4 dark:border-white/10">
+              <p className="text-sm font-bold text-foreground">English <span className="font-normal text-muted-foreground">(phones with the app in English)</span></p>
+              <div className="space-y-2">
+                <Label htmlFor="push-title">Title</Label>
+                <Input id="push-title" className="h-12 rounded-xl" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} onFocus={() => setPreviewAr(false)} placeholder="Tonight: 20% off all tickets" />
+                <p className="text-right text-xs text-muted-foreground">{title.length}/100</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="push-body">Message</Label>
+                <Textarea id="push-body" rows={4} className="rounded-xl" maxLength={500} value={body} onChange={(e) => setBody(e.target.value)} onFocus={() => setPreviewAr(false)} placeholder="Use code TONIGHT at checkout. Ends at midnight." />
+                <p className="text-right text-xs text-muted-foreground">{body.length}/500</p>
+              </div>
+            </div>
+            <div className="space-y-4 rounded-2xl border border-border p-4 dark:border-white/10">
+              <p className="text-sm font-bold text-foreground">العربية <span className="font-normal text-muted-foreground">(phones with the app in Arabic)</span></p>
+              <div className="space-y-2">
+                <Label htmlFor="push-title-ar">العنوان</Label>
+                <Input id="push-title-ar" dir="rtl" className="h-12 rounded-xl text-right" maxLength={100} value={titleAr} onChange={(e) => setTitleAr(e.target.value)} onFocus={() => setPreviewAr(true)} placeholder="الليلة: خصم 20% على جميع التذاكر" />
+                <p className="text-left text-xs text-muted-foreground">{titleAr.length}/100</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="push-body-ar">الرسالة</Label>
+                <Textarea id="push-body-ar" dir="rtl" rows={4} className="rounded-xl text-right" maxLength={500} value={bodyAr} onChange={(e) => setBodyAr(e.target.value)} onFocus={() => setPreviewAr(true)} placeholder="استخدم الكود TONIGHT عند الدفع. ينتهي العرض منتصف الليل." />
+                <p className="text-left text-xs text-muted-foreground">{bodyAr.length}/500</p>
+              </div>
+            </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="push-body">Message</Label>
-            <Textarea id="push-body" rows={4} className="rounded-xl" maxLength={500} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Use code TONIGHT at checkout. Ends at midnight." />
-            <p className="text-right text-xs text-muted-foreground">{body.length}/500</p>
-          </div>
+          {title.trim() && body.trim() && (!titleAr.trim() || !bodyAr.trim()) ? (
+            <p className="text-xs text-amber-600 dark:text-amber-400">Arabic is empty, so phones with the app in Arabic will get the English text.</p>
+          ) : null}
 
           <div className="space-y-2">
             <Label>Picture (optional)</Label>
@@ -210,7 +236,13 @@ export default function NotificationsPage() {
         </div>
 
         <div className="space-y-3">
-          <Label>Preview</Label>
+          <div className="flex items-center justify-between">
+            <Label>Preview</Label>
+            <div className="flex rounded-full border border-border p-0.5 text-xs dark:border-white/10">
+              <button type="button" className={cn("rounded-full px-3 py-1", !previewAr && "bg-primary text-white")} onClick={() => setPreviewAr(false)}>English</button>
+              <button type="button" className={cn("rounded-full px-3 py-1", previewAr && "bg-primary text-white")} onClick={() => setPreviewAr(true)}>العربية</button>
+            </div>
+          </div>
           <div className="rounded-[2rem] bg-gradient-to-b from-slate-800 to-slate-950 p-4 shadow-xl">
             <p className="mb-6 text-center text-xs font-semibold text-white/60">12:00</p>
             <div className="rounded-2xl bg-white/90 p-3 text-slate-900 shadow">
@@ -218,8 +250,10 @@ export default function NotificationsPage() {
                 <span className="flex h-4 w-4 items-center justify-center rounded bg-[#235CF5] text-[9px] font-black text-white">i</span>
                 iTicket · now
               </div>
-              <p className="text-sm font-bold">{title || "Your title"}</p>
-              <p className="text-sm text-slate-700">{body || "Your message will show here."}</p>
+              <div dir={previewAr ? "rtl" : "ltr"}>
+                <p className="text-sm font-bold">{(previewAr && titleAr.trim()) || title || (previewAr ? "العنوان" : "Your title")}</p>
+                <p className="text-sm text-slate-700">{(previewAr && bodyAr.trim()) || body || (previewAr ? "ستظهر رسالتك هنا." : "Your message will show here.")}</p>
+              </div>
               {imageUrl ? <img src={imageUrl} alt="" className="mt-2 aspect-[2/1] w-full rounded-xl object-cover" /> : null}
             </div>
           </div>

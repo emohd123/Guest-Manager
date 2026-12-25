@@ -20,6 +20,9 @@ interface CreateNotificationsOptions {
   recipientEmail?: string;
   /** Optional picture shown in the push notification (Android). */
   image?: string;
+  /** Arabic versions, sent to phones whose app is in Arabic. */
+  titleAr?: string | null;
+  bodyAr?: string | null;
 }
 
 export async function createEventNotifications(

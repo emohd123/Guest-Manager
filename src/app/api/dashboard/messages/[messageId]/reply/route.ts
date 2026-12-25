@@ -90,6 +90,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     await createEventNotifications({
       eventId: message.event_id,
       title: "Reply from event organizer",
+      titleAr: "رد من منظم الفعالية",
       body: replyPreview,
       type: "message_reply",
       recipientEmail: message.guest_email,
