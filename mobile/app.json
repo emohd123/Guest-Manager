@@ -60,6 +60,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/notification-icon.png",
           "defaultChannel": "general",
           "color": "#235CF5"
         }
