@@ -567,6 +567,7 @@ export function CustomerHallMap({
                   onPick={pickFrom3d}
                   onHover={hoverFrom3d}
                   onUnsupported={() => { setNo3d(true); setView3d(false); }}
+                  blockMode={blockMode}
                   compact={compactViewport}
                   locale={locale}
                 />
@@ -651,6 +652,8 @@ export function CustomerHallMap({
                           color={color}
                           selected={tableSelected}
                           soldOut={allSold || wholeBlocked}
+                          // Customers see a table they can't buy in red; organizers see the tables they closed in red.
+                          closed={blockMode ? tableSelected : allSold || wholeBlocked}
                           tableLabel={nameOf(section.name)}
                           locale={locale}
                           onTable={tableInfo.whole && !wholeBlocked ? () => { showTable(); toggleTable(section); } : undefined}
@@ -684,7 +687,9 @@ export function CustomerHallMap({
                             x: seat.x ?? 50,
                             y: seat.y ?? 50,
                             wheelchair: Boolean(seat.accessible),
-                            state: seat.unavailable || wholeBlocked ? "off" : selectedSeatIds.includes(seat.id) ? "active" : "free",
+                            state: seat.unavailable || wholeBlocked
+                              ? blockMode ? "off" : "closed"
+                              : selectedSeatIds.includes(seat.id) ? (blockMode ? "closed" : "active") : "free",
                           }))}
                         />
                       </div>
@@ -775,7 +780,7 @@ export function CustomerHallMap({
                               });
                               toggle(seat.id);
                             }}
-                            className={`pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[28%] transition hover:z-20 hover:scale-[1.6] ${sold ? "cursor-not-allowed opacity-60" : held ? "cursor-not-allowed opacity-80" : active ? "z-10 ring-2 ring-cyan-400" : ""}`}
+                            className={`pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[28%] transition hover:z-20 hover:scale-[1.6] ${seat.unavailable ? "cursor-not-allowed" : active && !blockMode ? "z-10 ring-2 ring-cyan-400" : ""}`}
                             style={{
                               width: density.dotSize,
                               height: density.dotSize,
@@ -783,7 +788,14 @@ export function CustomerHallMap({
                               top: `${seat.y ?? ((rowIndex + 1) / (section.rows.length + 1)) * 100}%`,
                             }}
                           >
-                            <ChairTop color={color} state={sold || blocked ? "off" : held ? "held" : active ? "active" : "free"} />
+                            <ChairTop
+                              color={color}
+                              state={
+                                blockMode
+                                  ? seat.unavailable ? "off" : active ? "closed" : "free"
+                                  : seat.unavailable ? "closed" : active ? "active" : "free"
+                              }
+                            />
                             <span className="sr-only">{t("Seat")} {seat.label}</span>
                           </button>
                         );
@@ -833,17 +845,13 @@ export function CustomerHallMap({
                 {money(item.price)}
               </div>
             ))}
-            <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
-              <span className="h-3 w-3 rounded-full bg-slate-300" />
-              {t("Held")}
-            </div>
             <div className={fullScreen ? "pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-500 shadow-md" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
-              <span className="h-3 w-3 rounded-full bg-slate-200" />
-              {t("Sold")}
+              <span className={`h-3 w-3 rounded-full ${blockMode ? "bg-slate-400" : "bg-red-600"}`} />
+              {blockMode ? "Sold" : t("Not available")}
             </div>
             <div className={fullScreen ? "hidden" : "flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-600 dark:text-slate-300"}>
-              <span className="h-3 w-3 rounded-full bg-white dark:bg-slate-900 ring-2 ring-cyan-500" />
-              {blockMode ? "Blocked" : t("Selected")}
+              <span className={`h-3 w-3 rounded-full ${blockMode ? "bg-red-600" : "bg-white dark:bg-slate-900 ring-2 ring-cyan-500"}`} />
+              {blockMode ? "Closed" : t("Selected")}
             </div>
           </div>
         </div>

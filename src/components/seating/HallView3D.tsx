@@ -43,7 +43,13 @@ export type HallView3DProps = {
   seatStyles?: Record<string, SeatStyle> | null;
   /** Chairs, floor, walls and lights chosen by the organizer. */
   look?: Partial<RoomLook> | null;
+  /** Organizer closing tables: picked = closed (red), taken = sold (grey). */
+  blockMode?: boolean;
 };
+
+// Not for sale: the whole table and its chairs turn this red, so it reads at a glance.
+const CLOSED_RED = "#dc2626";
+const SOLD_GREY = "#475569";
 
 // The flat board is 16:9; in 3D it becomes a room of W x H metres.
 const W = 32;
@@ -80,6 +86,7 @@ type TableRecord = {
   seatIds: string[];
   skirt: THREE.Mesh;
   top: THREE.Mesh;
+  topColor: string;
   /** High round tables become a real wooden bar table. */
   bar?: { group: THREE.Group; x: number; z: number; size: number; height: number };
 };
@@ -863,6 +870,7 @@ export default function HallView3D({
   seatStyles = null,
   look: lookInput = null,
   locale,
+  blockMode = false,
 }: HallView3DProps) {
   const t = (text: string) => seatingText(text, locale);
   const mountRef = useRef<HTMLDivElement>(null);
@@ -871,6 +879,8 @@ export default function HallView3D({
   const [spinning, setSpinning] = useState(false);
   const [seatCaption, setSeatCaption] = useState<string | null>(null);
   const selectedRef = useRef(new Set(selectedSeatIds));
+  const blockRef = useRef(blockMode);
+  blockRef.current = blockMode;
   const callbacks = useRef({ onPick, onHover });
   callbacks.current = { onPick, onHover };
   // Things the effects below share with the scene once it is built.
@@ -1264,7 +1274,8 @@ export default function HallView3D({
         if (info.shape === "round") {
           const r = Math.min(bw, bd) / 2;
           skirt = new THREE.Mesh(keep(new THREE.CylinderGeometry(r * 0.98, r * 1.06, tableHeight, 40)), skirtMaterial);
-          top = new THREE.Mesh(keep(new THREE.CylinderGeometry(r, r, 0.05, 40)), clothMaterial);
+          top = new THREE.Mesh(keep(new THREE.CylinderGeometry(r, r, 0.05, 40)), clothMaterial.clone());
+          keep(top.material as THREE.Material);
         } else {
           skirt = new THREE.Mesh(keep(new RoundedBoxGeometry(bw * 0.98, tableHeight, bd * 0.98, 2, 0.05)), skirtMaterial);
           top = new THREE.Mesh(keep(new RoundedBoxGeometry(bw, 0.05, bd, 2, 0.02)), clothMaterial.clone());
@@ -1343,6 +1354,7 @@ export default function HallView3D({
           seatIds: seatsHere.map(({ seat }) => seat.id),
           skirt,
           top,
+          topColor: "#" + (clothMaterial.color as THREE.Color).getHexString(),
           ...(info.high && info.shape === "round" ? { bar: { group, x: bcx, z: bcz, size: Math.min(bw, bd), height: tableHeight } } : {}),
         });
       } else {
@@ -1495,14 +1507,17 @@ export default function HallView3D({
     const tmpColor = new THREE.Color();
     const paint = () => {
       const picked = selectedRef.current;
+      const block = blockRef.current;
+      // Customers: anything not for sale is red. Organizers: closed (picked) is red, sold is grey.
+      const offColor = block ? SOLD_GREY : CLOSED_RED;
       let haloCount = 0;
       chairs.forEach((chair, index) => {
         const isHover =
           hovered &&
           !chair.off &&
           (hovered.seatId === chair.seatId || (chair.whole && hovered.sectionId === chair.sectionId));
-        if (chair.off) tmpColor.set("#475569");
-        else if (picked.has(chair.seatId)) tmpColor.set("#ffffff");
+        if (chair.off) tmpColor.set(offColor);
+        else if (picked.has(chair.seatId)) tmpColor.set(block ? CLOSED_RED : "#ffffff");
         else if (isHover) tmpColor.set(fabric(chair.color)).lerp(new THREE.Color("#ffffff"), 0.45);
         else tmpColor.set(fabric(chair.color));
         chairMesh.setColorAt(index, tmpColor);
@@ -1511,7 +1526,7 @@ export default function HallView3D({
         // Real chairs keep their leather and wood; the price colour tints them.
         realColor.copy(white).lerp(tmpColor, 0.7);
         for (const mesh of realMeshes) mesh.setColorAt(index, realColor);
-        if (picked.has(chair.seatId)) {
+        if (picked.has(chair.seatId) && !block) {
           dummy.position.set(chair.x, 0.02, chair.z);
           dummy.rotation.set(-Math.PI / 2, 0, 0);
           dummy.scale.setScalar(chair.scale);
@@ -1530,10 +1545,14 @@ export default function HallView3D({
         const material = table.skirt.material as THREE.MeshStandardMaterial;
         const all = table.seatIds.length > 0 && table.seatIds.every((id) => picked.has(id));
         const isHover = hovered?.sectionId === table.sectionId && table.whole && !table.off;
-        material.color.set(table.off ? "#475569" : skirtColor(table.color));
+        const closed = block && all && !table.off;
+        const red = closed || (!block && table.off);
+        material.color.set(red ? CLOSED_RED : table.off ? offColor : skirtColor(table.color));
         if (isHover) material.color.lerp(new THREE.Color("#ffffff"), 0.3);
-        material.emissive.set(all && table.whole ? "#0891b2" : "#000000");
-        material.emissiveIntensity = all && table.whole ? 0.9 : 0;
+        const glow = !block && all && table.whole;
+        material.emissive.set(glow ? "#0891b2" : red ? "#7f1d1d" : "#000000");
+        material.emissiveIntensity = glow ? 0.9 : red ? 0.35 : 0;
+        (table.top.material as THREE.MeshStandardMaterial).color.set(red ? "#ef4444" : table.off ? "#94a3b8" : table.topColor);
       }
     };
     paint();
