@@ -49,7 +49,7 @@ export type TopArea = "below" | "picture" | "bar";
 /** One line of the search or favourites list. */
 type ListRow = { key: string; event: DiscoverEvent } | { key: string; heading: true } | { key: string; guide: WhatsOnItem };
 
-export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = null, locked = false, onTopArea }: { initialLocale?: AppLocale; initialScreen?: "account" | null; /** Only shown behind the update panel: asks nothing and opens nothing. */ locked?: boolean; onTopArea: (value: TopArea) => void }) {
+export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = null, locked = false, onTopArea, onResting }: { initialLocale?: AppLocale; initialScreen?: "account" | null; /** Only shown behind the update panel: asks nothing and opens nothing. */ locked?: boolean; onTopArea: (value: TopArea) => void; /** True on the home page with nothing open: a moment when a message interrupts nobody. */ onResting: (value: boolean) => void }) {
   const appearance = useAppAppearance();
   const s = appearance.dark ? darkStyles : baseStyles;
   const customer = useCustomer();
@@ -241,6 +241,8 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
   const featured = useMemo(() => featuredEvents(events, whatsOn), [events, whatsOn]);
   const categories = useMemo(() => homeCategories(events, whatsOn.seasons, locale), [events, locale, whatsOn.seasons]);
   const onHome = tab === "home" && !selected && !screen && !webUrl;
+  const resting = onHome && !guideEvent;
+  useEffect(() => { onResting(resting); }, [onResting, resting]);
   const immersive = onHome && featured.length > 0;
   const heroHeight = Math.max(520, rootHeight - 62 - 118);
   const topArea = !immersive ? "below" : scrolled ? "bar" : "picture";

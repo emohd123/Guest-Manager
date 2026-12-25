@@ -184,7 +184,7 @@ export async function submitPrivateConferenceQuestion(token: string, eventId: st
   );
 }
 
-/** The version people can download now. Null while the website can't tell, or in the first day after a release. */
+/** `released` is in the store now. `version` is the same one once it has reached every phone. Both null while nobody has to update. */
 export function latestStoreVersion(platform: "ios" | "android") {
-  return apiRequest<{ version: string | null; minimumOs: string | null }>(`/api/mobile/v1/app-version?platform=${platform}`);
+  return apiRequest<{ released: string | null; version: string | null; minimumOs: string | null }>(`/api/mobile/v1/app-version?platform=${platform}`);
 }
