@@ -28,6 +28,7 @@
     "expo-document-picker": "~14.0.8",
     "expo-font": "~14.0.12",
     "expo-linear-gradient": "~15.0.8",
+    "expo-notification-service-extension-plugin": "1.0.2",
     "expo-notifications": "~0.32.16",
     "expo-secure-store": "~15.0.7",
     "expo-updates": "~29.0.20",

@@ -2,7 +2,7 @@
   "expo": {
     "name": "iTicket",
     "slug": "events-hub",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "scheme": "eventshub",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -12,7 +12,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "info.iticket.app",
-      "buildNumber": "1",
+      "buildNumber": "4",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -45,12 +45,20 @@
       "supportUrl": "https://www.iticket.info/contact",
       "privacyPolicyUrl": "https://www.iticket.info/privacy-policy",
       "termsOfServiceUrl": "https://www.iticket.info/terms-of-service",
-      "appVersion": "1.0.1",
+      "appVersion": "1.0.3",
       "eas": {
         "projectId": "7c69d004-775a-4522-afb7-570888702e61"
       }
     },
     "plugins": [
+      [
+        "./plugins/withNotificationPictures",
+        {
+          "mode": "production",
+          "iosNSEFilePath": "./assets/notification-service/NotificationService.m",
+          "iPhoneDeploymentTarget": "15.1"
+        }
+      ],
       "expo-apple-authentication",
       "expo-asset",
       [
@@ -68,7 +76,7 @@
       ]
     ],
     "owner": "iticket-transfer",
-    "runtimeVersion": "1.0.1",
+    "runtimeVersion": "1.0.3",
     "updates": {
       "url": "https://u.expo.dev/7c69d004-775a-4522-afb7-570888702e61",
       "checkAutomatically": "ON_LOAD",
