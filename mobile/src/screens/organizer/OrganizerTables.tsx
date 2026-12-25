@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
+import { WebView } from "react-native-webview";
 import { nativeRequest } from "../../api/nativeCustomer";
+import { getApiBaseUrl } from "../../config";
 import type { AppLocale } from "../../features/nativeMarketplace";
 import { Text } from "../../ui/typography";
 import { direction, NativeButton, useNativeStyles } from "../../ui/native-kit";
@@ -64,6 +66,7 @@ export function OrganizerTables({ eventId, token, locale, closedEvent }: { event
   const [note, setNote] = useState<{ text: string; undo?: { ids: string[]; closed: boolean } ; tone: "ok" | "warn" } | null>(null);
   const [openBlock, setOpenBlock] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [view, setView] = useState<"map" | "list">("map");
 
   useEffect(() => {
     timer.current = setInterval(() => { if (!busy) void reload(); }, 15_000);
@@ -160,7 +163,19 @@ export function OrganizerTables({ eventId, token, locale, closedEvent }: { event
         </View>
       ) : null}
 
-      {tables.length ? (
+      <View style={{ flexDirection: row, backgroundColor: p.soft, borderRadius: 999, padding: 4, alignSelf: ar ? "flex-end" : "flex-start" }}>
+        {([["map", tr("Map", "الخريطة"), "map"], ["list", tr("List", "القائمة"), "list"]] as const).map(([id, label, icon]) => (
+          <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: view === id }} onPress={() => { setView(id); if (id === "list") void reload(); }}
+            style={{ flexDirection: row, alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: view === id ? BRAND : "transparent" }}>
+            <Feather name={icon} size={14} color={view === id ? "white" : p.sub} />
+            <Text style={{ color: view === id ? "white" : p.sub, fontWeight: "900", fontSize: 13 }}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {view === "map" ? <TablesMapView eventId={eventId} token={token} dark={p.dark} onChanged={() => void reload()} /> : null}
+
+      {view === "list" && tables.length ? (
         <View style={{ flexDirection: row, flexWrap: "wrap", gap: 10 }}>
           {tables.map((table) => {
             const info = groupState(table);
@@ -199,7 +214,7 @@ export function OrganizerTables({ eventId, token, locale, closedEvent }: { event
         </View>
       ) : null}
 
-      {blocks.map((block) => {
+      {view === "list" && blocks.map((block) => {
         const info = groupState(block);
         const open = openBlock === block.id;
         const rows = Array.from(new Set(block.seats.map((seat) => seat.row)));
@@ -264,6 +279,31 @@ export function OrganizerTables({ eventId, token, locale, closedEvent }: { event
         ))}
       </View>
       {closedEvent ? <Text style={[s.muted, { textAlign: "center" }]}>{tr("This event has finished, so tables can't be changed.", "انتهت هذه الفعالية، لذلك لا يمكن تغيير الطاولات.")}</Text> : null}
+    </View>
+  );
+}
+
+/** The same 2D map as the website, inside the app; tapping a table closes or reopens it at once. */
+function TablesMapView({ eventId, token, dark, onChanged }: { eventId: string; token: () => Promise<string>; dark: boolean; onChanged: () => void }) {
+  const [auth, setAuth] = useState<string | null>(null);
+  useEffect(() => { let live = true; void token().then((value) => { if (live) setAuth(value); }).catch(() => undefined); return () => { live = false; }; }, [token]);
+  if (!auth) return <View style={{ height: 120, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={BRAND} /></View>;
+  const base = getApiBaseUrl().replace(/\/+$/, "");
+  const data = JSON.stringify({ embed: true, theme: dark ? "dark" : "light", token: auth });
+  return (
+    <View style={{ height: 560, borderRadius: 18, overflow: "hidden", borderWidth: 1, borderColor: dark ? "#292929" : "#E2E8F0" }}>
+      <WebView
+        source={{ uri: `${base}/organizer-app/tables/${encodeURIComponent(eventId)}` }}
+        injectedJavaScriptBeforeContentLoaded={`window.__ITICKET_APP__=${data};true;`}
+        originWhitelist={[base]}
+        javaScriptEnabled
+        domStorageEnabled
+        nestedScrollEnabled
+        cacheEnabled={false}
+        onMessage={() => onChanged()}
+        startInLoadingState
+        renderLoading={() => <View style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={BRAND} /></View>}
+      />
     </View>
   );
 }
