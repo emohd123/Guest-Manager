@@ -46,6 +46,9 @@ type OrganizerRule = "event" | "own" | `row:${string}`;
 export const ORGANIZER_PROCEDURES: Record<string, OrganizerRule> = {
   ...CLIENT_READS,
   "settings.updateUser": "own",
+  "settings.getMyTeam": "own",
+  "settings.addTeamMember": "own",
+  "settings.removeTeamMember": "own",
   "events.create": "own",
   "events.update": "event",
   "events.setTicketTransfers": "event",

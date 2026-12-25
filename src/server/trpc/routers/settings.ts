@@ -1,8 +1,22 @@
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, protectedProcedure, dashboardAdminProcedure } from "../index";
 import { matchEmail } from "@/server/email-match";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
-import { isOrganizerAccess, ORGANIZER_PERMISSION } from "@/lib/dashboard-access";
+import { isOrganizerAccess, isOrganizerTeamMember, ORGANIZER_PERMISSION, TEAM_MEMBER_PERMISSION } from "@/lib/dashboard-access";
+import { addTeamMemberByEmail, listTeam, ownCompanyId, removeTeamMember, TeamError } from "@/server/auth/organizer-team";
+import { TOO_MANY, withinLimit } from "@/server/rate-limit";
+import { recordAudit } from "@/server/audit";
+
+/** Only the main organizer manages a team, never someone who was added to it. */
+function teamOf(ctx: { dashboardAccess: string; dashboardPermissions: string[]; companyId: string; customerCompanyId: string | null }) {
+  if (!ctx.customerCompanyId || !isOrganizerAccess(ctx.dashboardAccess, ctx.dashboardPermissions) || isOrganizerTeamMember(ctx.dashboardAccess, ctx.dashboardPermissions)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Only the organizer can manage the team" });
+  }
+  return { companyId: ctx.companyId, customerCompanyId: ctx.customerCompanyId };
+}
+
+const asTeamError = (error: unknown) => (error instanceof TeamError ? new TRPCError({ code: "BAD_REQUEST", message: error.message }) : error);
 
 export const settingsRouter = router({
   getCompany: protectedProcedure.query(async ({ ctx }) => {
@@ -102,7 +116,33 @@ export const settingsRouter = router({
     readOnly: ctx.dashboardAccess === "limited" && !isOrganizerAccess(ctx.dashboardAccess, ctx.dashboardPermissions),
     scoped: ctx.dashboardAccess === "limited",
     organizer: isOrganizerAccess(ctx.dashboardAccess, ctx.dashboardPermissions),
+    canManageTeam: isOrganizerAccess(ctx.dashboardAccess, ctx.dashboardPermissions) && !isOrganizerTeamMember(ctx.dashboardAccess, ctx.dashboardPermissions),
   })),
+
+  /** The organizer's own team: people who see and do the same as they do. */
+  getMyTeam: protectedProcedure.query(async ({ ctx }) => {
+    const team = teamOf(ctx);
+    return listTeam(createSupabaseAdminClient(), team.companyId, team.customerCompanyId);
+  }),
+
+  addTeamMember: protectedProcedure
+    .input(z.object({ email: z.string().trim().email().max(255) }))
+    .mutation(async ({ ctx, input }) => {
+      const team = teamOf(ctx);
+      if (!(await withinLimit("team-add", ctx.userId, 30, 3600))) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: TOO_MANY });
+      const userId = await addTeamMemberByEmail(createSupabaseAdminClient(), { ...team, email: input.email }).catch((error) => { throw asTeamError(error); });
+      void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: "team.member_added", entityType: "user", entityId: userId, metadata: { customerCompanyId: team.customerCompanyId } });
+      return { ok: true };
+    }),
+
+  removeTeamMember: protectedProcedure
+    .input(z.object({ userId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const team = teamOf(ctx);
+      await removeTeamMember(createSupabaseAdminClient(), { ...team, userId: input.userId }).catch((error) => { throw asTeamError(error); });
+      void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: "team.member_removed", entityType: "user", entityId: input.userId, metadata: { customerCompanyId: team.customerCompanyId } });
+      return { ok: true };
+    }),
 
   listAccounts: dashboardAdminProcedure.query(async ({ ctx }) => {
     const admin = createSupabaseAdminClient();
@@ -111,7 +151,7 @@ export const settingsRouter = router({
       // Include both workspace members and unassigned customer accounts. New
       // buyer accounts intentionally have no company_id until an admin grants
       // access, so filtering only by the workspace hid them from this list.
-      admin.from("users").select("id, company_id, email, name, role, dashboard_access, dashboard_permissions, created_at").or(`company_id.eq.${ctx.companyId},company_id.is.null`),
+      admin.from("users").select("id, company_id, email, name, role, dashboard_access, dashboard_permissions, customer_company_id, created_at").or(`company_id.eq.${ctx.companyId},company_id.is.null`),
       admin.from("guest_list_hosts").select("user_id"),
     ]);
     if (authError) throw new Error(authError.message);
@@ -126,7 +166,9 @@ export const settingsRouter = router({
     return (authData.users ?? []).filter((account) => profileById.has(account.id) || !otherWorkspace.has(account.id)).map((account) => {
       const profile = profileById.get(account.id);
       const storedAccess = profile?.dashboard_access ?? "none";
-      const access = isOrganizerAccess(storedAccess, profile?.dashboard_permissions) ? "organizer" : storedAccess;
+      const access = isOrganizerTeamMember(storedAccess, profile?.dashboard_permissions)
+        ? "team"
+        : isOrganizerAccess(storedAccess, profile?.dashboard_permissions) ? "organizer" : storedAccess;
       return {
         id: account.id,
         email: account.email ?? profile?.email ?? "",
@@ -135,6 +177,7 @@ export const settingsRouter = router({
         companyId: profile?.company_id ?? null,
         dashboardAccess: access,
         dashboardPermissions: Array.isArray(profile?.dashboard_permissions) ? profile.dashboard_permissions : [],
+        customerCompanyId: (profile?.customer_company_id as string | null | undefined) ?? null,
         guestListHost: hostIds.has(account.id),
         createdAt: account.created_at,
       };
@@ -144,19 +187,25 @@ export const settingsRouter = router({
   updateAccountAccess: dashboardAdminProcedure
     .input(z.object({
       userId: z.string().uuid(),
-      dashboardAccess: z.enum(["none", "limited", "organizer", "full"]),
+      dashboardAccess: z.enum(["none", "limited", "organizer", "team", "full"]),
+      // For "team": the organizer whose events this person helps run.
+      organizerCompanyId: z.string().uuid().optional(),
       dashboardPermissions: z.array(z.string().max(40)).max(30).default([]),
     }))
     .mutation(async ({ ctx, input: request }) => {
       // "organizer" is stored as a limited account with the organizer permission.
       const organizer = request.dashboardAccess === "organizer";
+      const teamMember = request.dashboardAccess === "team";
       const input = {
         ...request,
-        dashboardAccess: organizer ? ("limited" as const) : request.dashboardAccess,
+        dashboardAccess: organizer || teamMember ? ("limited" as const) : request.dashboardAccess,
         dashboardPermissions: organizer
           ? [ORGANIZER_PERMISSION]
-          : request.dashboardPermissions.filter((permission) => permission !== ORGANIZER_PERMISSION),
+          : teamMember
+            ? [ORGANIZER_PERMISSION, TEAM_MEMBER_PERMISSION]
+            : request.dashboardPermissions.filter((permission) => permission !== ORGANIZER_PERMISSION && permission !== TEAM_MEMBER_PERMISSION),
       };
+      if (teamMember && input.userId === ctx.userId) throw new Error("You cannot change your own account to an organizer's team");
       if (input.userId === ctx.userId && input.dashboardAccess === "none") {
         throw new Error("You cannot remove your own dashboard access");
       }
@@ -176,9 +225,28 @@ export const settingsRouter = router({
       // An organizer runs events under their own organizer company: reuse the
       // one already linked or matching their email, or create it.
       let customerCompanyId: string | null | undefined;
+      const { data: existing, error: existingError } = await admin.from("users").select("company_id,customer_company_id,dashboard_access,dashboard_permissions").eq("id", input.userId).maybeSingle();
+      if (existingError) throw new Error(existingError.message);
+      const wasTeamMember = isOrganizerTeamMember(existing?.dashboard_access, existing?.dashboard_permissions);
+      const leavesTeam = wasTeamMember && !(teamMember && existing?.customer_company_id === input.organizerCompanyId);
+      if (teamMember) {
+        if (!input.organizerCompanyId) throw new Error("Choose which organizer this person works for");
+        const { data: target } = await admin.from("customer_companies").select("id").eq("id", input.organizerCompanyId).eq("owner_company_id", ctx.companyId).is("deleted_at", null).maybeSingle();
+        if (!target) throw new Error("Organizer not found");
+        const ownId = wasTeamMember ? null : existing?.customer_company_id;
+        if (ownId) {
+          const { count, error: countError } = await admin.from("events").select("id", { count: "exact", head: true }).eq("customer_company_id", ownId).is("deleted_at", null);
+          if (countError) throw new Error(countError.message);
+          if (count) throw new Error("This account already runs its own events, so it can't join another organizer's team");
+        }
+        customerCompanyId = target.id;
+      }
+      // Leaving a team ends the link to that organizer before anything else is set.
+      if (leavesTeam && existing?.company_id && existing.customer_company_id) {
+        await removeTeamMember(admin, { companyId: existing.company_id, customerCompanyId: existing.customer_company_id, userId: input.userId });
+      }
       if (organizer) {
-        const { data: existing } = await admin.from("users").select("customer_company_id").eq("id", input.userId).maybeSingle();
-        customerCompanyId = existing?.customer_company_id ?? null;
+        customerCompanyId = wasTeamMember ? await ownCompanyId(admin, payload.email) : existing?.customer_company_id ?? null;
         if (!customerCompanyId && payload.email) {
           const { data: match } = await matchEmail(admin.from("customer_companies").select("id").eq("owner_company_id", ctx.companyId), "email", payload.email).is("deleted_at", null).limit(1).maybeSingle();
           customerCompanyId = match?.id ?? null;
@@ -199,8 +267,16 @@ export const settingsRouter = router({
         { onConflict: "id" },
       );
       if (error) throw new Error(error.message);
-      const { recordAudit } = await import("@/server/audit");
-      void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: "account.access_updated", entityType: "user", entityId: input.userId, metadata: { dashboardAccess: request.dashboardAccess, permissions: input.dashboardPermissions } });
+      // Switching an organizer off also switches off the people they added,
+      // unless another main organizer still runs the same events.
+      const wasMainOrganizer = !wasTeamMember && isOrganizerAccess(existing?.dashboard_access, existing?.dashboard_permissions);
+      if (input.dashboardAccess === "none" && wasMainOrganizer && existing?.customer_company_id) {
+        const team = await listTeam(admin, ctx.companyId, existing.customer_company_id);
+        if (!team.some((person) => person.main)) {
+          for (const person of team) await removeTeamMember(admin, { companyId: ctx.companyId, customerCompanyId: existing.customer_company_id, userId: person.id });
+        }
+      }
+      void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: "account.access_updated", entityType: "user", entityId: input.userId, metadata: { dashboardAccess: request.dashboardAccess, permissions: input.dashboardPermissions, ...(teamMember ? { customerCompanyId } : {}) } });
       return { ok: true };
     }),
 
@@ -212,7 +288,6 @@ export const settingsRouter = router({
         ? await admin.from("guest_list_hosts").upsert({ user_id: input.userId, granted_by: ctx.userId }, { onConflict: "user_id" })
         : await admin.from("guest_list_hosts").delete().eq("user_id", input.userId);
       if (error) throw new Error(error.message);
-      const { recordAudit } = await import("@/server/audit");
       void recordAudit({ companyId: ctx.companyId, actorId: ctx.userId, action: input.enabled ? "guest_lists.host_granted" : "guest_lists.host_removed", entityType: "user", entityId: input.userId, metadata: {} });
       return { ok: true };
     }),
