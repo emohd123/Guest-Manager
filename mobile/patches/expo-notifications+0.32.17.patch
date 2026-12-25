@@ -1,0 +1,23 @@
+diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
+index 610d303..300c1ce 100644
+--- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
++++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
+@@ -149,7 +149,17 @@ open class ExpoNotificationBuilder(
+ 
+     if (notificationContent.containsImage()) {
+       val bitmap = notificationContent.getImage(context)
+-      bitmap?.let { builder.setLargeIcon(it) }
++      bitmap?.let {
++        builder.setLargeIcon(it)
++        // iTicket: show the picture big across the notification when it is opened down,
++        // like Android does for FCM notifications while the app is closed.
++        builder.setStyle(
++          NotificationCompat.BigPictureStyle()
++            .bigPicture(it)
++            .bigLargeIcon(null as Bitmap?)
++            .setSummaryText(content.text)
++        )
++      }
+     } else {
+       builder.setLargeIcon(largeIcon)
+     }
