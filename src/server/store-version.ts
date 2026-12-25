@@ -1,17 +1,8 @@
-import { createSupabaseAdminClient } from "@/server/supabase/admin";
-
 export type StorePlatform = "ios" | "android";
 export type StoreVersion = { version: string; minimumOs: string | null };
-/** `settled` is the last version that had already reached everyone when `version` appeared. */
-export type SeenVersion = { version: string; seenAt: number; settled: string | null };
 
 const APPLE_ID = "6846468591";
 const PLAY_ID = "info.iticket.app";
-const PLATFORM_COMPANY_SLUG = "iticket";
-
-// A new version takes up to a day to reach every phone's store. Asking for it sooner would
-// lock people out of the app with no Update button in their store.
-const REACHES_EVERYONE_AFTER = 24 * 60 * 60_000;
 
 const VERSION = /^\d+(\.\d+)*$/;
 
@@ -46,46 +37,13 @@ async function readStore(platform: StorePlatform) {
   return found;
 }
 
-const settledVersion = (seen: SeenVersion, now: number) => (now - seen.seenAt >= REACHES_EVERYONE_AFTER ? seen.version : seen.settled);
-
-/** What to remember and what to require, given the version in the store now. */
-export function nextSeen(seen: SeenVersion | undefined, version: string, now: number) {
-  const next = seen?.version === version ? seen : { version, seenAt: now, settled: seen ? settledVersion(seen, now) : null };
-  return { next, required: settledVersion(next, now) };
-}
-
 /**
- * Remembers when a version first showed in the store. The stores' own dates don't work for this:
- * Google's is the day the version was sent for review. Kept in the iTicket company's settings.
- */
-async function rememberVersion(platform: StorePlatform, version: string, now: number) {
-  const admin = createSupabaseAdminClient();
-  const { data: row, error } = await admin.from("companies").select("id,settings,updated_at").eq("slug", PLATFORM_COMPANY_SLUG).maybeSingle();
-  if (error || !row) throw new Error(error?.message ?? "iTicket company not found");
-  const settings = (row.settings ?? {}) as Record<string, unknown>;
-  const all = (settings.storeVersions ?? {}) as Partial<Record<StorePlatform, SeenVersion>>;
-  const { next, required } = nextSeen(all[platform], version, now);
-  if (next !== all[platform]) {
-    // Lands only if nobody saved the settings in between; otherwise the next request tries again.
-    const { error: failed } = await admin
-      .from("companies")
-      .update({ settings: { ...settings, storeVersions: { ...all, [platform]: next } }, updated_at: new Date(now).toISOString() })
-      .eq("id", row.id)
-      .eq("updated_at", row.updated_at);
-    if (failed) throw new Error(failed.message);
-  }
-  return required;
-}
-
-/**
- * The version every phone can already download, or null.
+ * The version in the store now, or null. It is required as soon as it is released.
  * The app closes itself on this answer, so any doubt means null: nobody is asked to update.
  */
 export async function requiredStoreVersion(platform: StorePlatform): Promise<StoreVersion | null> {
   try {
-    const store = await readStore(platform);
-    const required = await rememberVersion(platform, store.version, Date.now());
-    return required ? { version: required, minimumOs: store.minimumOs } : null;
+    return await readStore(platform);
   } catch (error) {
     console.error(`[app-version] ${platform}`, error);
     return null;
