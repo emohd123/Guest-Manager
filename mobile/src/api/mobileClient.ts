@@ -183,3 +183,8 @@ export async function submitPrivateConferenceQuestion(token: string, eventId: st
     token
   );
 }
+
+/** The version people can download now. Null while the website can't tell, or in the first day after a release. */
+export function latestStoreVersion(platform: "ios" | "android") {
+  return apiRequest<{ version: string | null; minimumOs: string | null }>(`/api/mobile/v1/app-version?platform=${platform}`);
+}
