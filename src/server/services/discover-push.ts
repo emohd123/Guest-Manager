@@ -1,6 +1,6 @@
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { generateEventTagline } from "@/server/ai/marketplace-ai";
-import { sendExpoPush } from "./expo-push";
+import { pushTextFor, sendExpoPush } from "./expo-push";
 
 /**
  * Push registry for the public Discover app (pre-auth marketplace users).
@@ -87,28 +87,23 @@ export async function broadcastNewEventPush(
     if (!published || published.status !== "published" || published.event_type === "conference") return;
     const company = Array.isArray(published.companies) ? published.companies[0] : published.companies;
     const url = company?.slug && published.slug ? `/e/${encodeURIComponent(company.slug)}/${encodeURIComponent(published.slug)}` : "/search";
-    const { data, error } = await admin.from("notification_devices").select("token").eq("enabled", true).eq("new_events", true).gt("updated_at", new Date(Date.now() - 90 * 86400000).toISOString());
+    const { data, error } = await admin.from("notification_devices").select("token,locale").eq("enabled", true).eq("new_events", true).gt("updated_at", new Date(Date.now() - 90 * 86400000).toISOString());
     if (error) throw new Error(error.message);
 
     // Category targeting: devices with recorded interests only get events in
     // those categories; devices without preferences receive everything.
-    const rows = (data ?? []) as { token: string; categories?: string[] | null }[];
-    const tokens = [
-      ...new Set(
-        rows
-          .filter((row) => {
-            if (!row.categories || row.categories.length === 0) return true;
-            if (!categorySlug) return true;
-            return row.categories.includes(categorySlug);
-          })
-          .map((row) => row.token)
-          .filter(Boolean)
-      ),
-    ];
+    const rows = (data ?? []) as { token: string; locale?: string | null; categories?: string[] | null }[];
+    const byToken = new Map<string, string | null>();
+    for (const row of rows) {
+      if (!row.token) continue;
+      if (row.categories?.length && categorySlug && !row.categories.includes(categorySlug)) continue;
+      byToken.set(row.token, row.locale ?? null);
+    }
+    const tokens = [...byToken.keys()];
     if (tokens.length === 0) return;
     console.log(`[discover-push] Broadcasting "${event.title}" to ${tokens.length} device(s)`);
 
-    const result = await sendExpoPush(tokens.map((to) => ({ to, title: "New event in Bahrain 🎉", body: event.title, data: { eventId: event.id, type: "new_event", category: categorySlug, url } })));
+    const result = await sendExpoPush(tokens.map((to) => ({ to, ...pushTextFor(byToken.get(to), { title: "New event in Bahrain 🎉", titleAr: "فعالية جديدة في البحرين 🎉", body: event.title }), data: { eventId: event.id, type: "new_event", category: categorySlug, url } })));
     if (result.invalidTokens.length) await admin.from("notification_devices").update({ enabled: false }).in("token", result.invalidTokens);
   } catch (pushError) {
     // Broadcasting must never break the publish flow.

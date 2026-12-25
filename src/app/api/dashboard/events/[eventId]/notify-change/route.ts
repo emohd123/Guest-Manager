@@ -58,7 +58,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     if (title.length > 150 || body.length > 1500) return Response.json({ error: "Keep the title under 150 characters and message under 1500." }, { status: 400 });
-    const result = await createEventNotifications({ eventId, title, body, type });
+    // Arabic text for the automatic notifications sent when the organizer saves the event design.
+    const arabic: Partial<Record<NotificationType, { titleAr: string; bodyAr: string }>> = {
+      event_update: { titleAr: "تم تحديث تفاصيل الفعالية", bodyAr: "قام المنظم بتحديث تفاصيل الفعالية. اضغط لعرض أحدث المعلومات." },
+      agenda_update: { titleAr: "تم تحديث الجدول", bodyAr: "تم تحديث جدول الفعالية. اطّلع على أحدث جدول." },
+    };
+    const result = await createEventNotifications({ eventId, title, body, type, ...arabic[type] });
     if (!result) return Response.json({ error: "The notification could not be saved. Please retry." }, { status: 503 });
 
     return Response.json({ success: true, ...result });

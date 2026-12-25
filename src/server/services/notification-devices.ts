@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
-import { sendExpoPush } from "./expo-push";
+import { pushTextFor, sendExpoPush } from "./expo-push";
 
 export const notificationDeviceCookie = "iticket_notification_device";
 export const hashDeviceSecret = (secret: string) =>
@@ -74,6 +74,7 @@ type Device = {
   conference_role: string | null;
   conference_expires_at: string | null;
   event_updates: boolean;
+  locale: string | null;
 };
 export async function pushEventNotification(input: {
   eventId: string;
@@ -84,6 +85,8 @@ export async function pushEventNotification(input: {
   recipientOnly?: boolean;
   audience?: "speaker" | "attendee";
   image?: string;
+  titleAr?: string | null;
+  bodyAr?: string | null;
 }) {
   const admin = createSupabaseAdminClient();
   const { data: event, error: eventError } = await admin
@@ -108,7 +111,7 @@ export async function pushEventNotification(input: {
     input.emails.map((email) => email.trim().toLowerCase()),
   );
   const columns =
-    "id,token,recipient_email,conference_event_id,conference_role,conference_expires_at,event_updates";
+    "id,token,recipient_email,conference_event_id,conference_role,conference_expires_at,event_updates,locale";
   const fresh = new Date(Date.now() - 90 * 86400000).toISOString();
   const selected: Device[] = [];
   const emailList = [...emails];
@@ -152,8 +155,7 @@ export async function pushEventNotification(input: {
   const result = await sendExpoPush(
     devices.map((device) => ({
       to: device.token,
-      title: input.title,
-      body: input.body,
+      ...pushTextFor(device.locale, input),
       image: input.image,
       data: {
         eventId: input.eventId,

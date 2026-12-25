@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { ensureAppUserForAuthUser } from "@/server/auth/app-user";
 import { createEventNotifications } from "@/server/actions/createEventNotifications";
-import { sendExpoPush } from "@/server/services/expo-push";
+import { pushTextFor, sendExpoPush } from "@/server/services/expo-push";
 
 /** Phones that have not checked in for 90 days are treated as gone. */
 const freshSince = () => new Date(Date.now() - 90 * 86400000).toISOString();
@@ -72,6 +72,9 @@ const schema = z
     eventId: z.string().uuid().optional(),
     title: z.string().trim().min(1).max(100),
     body: z.string().trim().min(1).max(500),
+    /** Arabic versions for phones whose app is in Arabic (optional; English is used otherwise). */
+    titleAr: z.string().trim().max(100).optional().or(z.literal("")),
+    bodyAr: z.string().trim().max(500).optional().or(z.literal("")),
     /** Optional event page to open when the notification is tapped ("everyone" sends). */
     linkEventId: z.string().uuid().optional().or(z.literal("")),
     /** Optional picture, uploaded to this site's own storage first. */
@@ -109,6 +112,8 @@ export async function POST(request: NextRequest) {
         eventId: input.eventId,
         title: input.title,
         body: input.body,
+        titleAr: input.titleAr || null,
+        bodyAr: input.bodyAr || null,
         type: "event_update",
         image,
       });
@@ -140,43 +145,42 @@ export async function POST(request: NextRequest) {
       if (entries.length > 10) return Response.json({ error: "Test with up to 10 accounts at a time." }, { status: 400 });
       const { userIds, emails, unknown } = await findTestAccounts(entries);
       const devices = await testDevices(userIds, emails);
-      if (!devices.length)
+      if (!devices.size)
         return Response.json({ success: true, sent: 0, failed: 0, people: 0, unknown, noPhone: entries.filter((entry) => !unknown.includes(entry)) });
       const result = await sendExpoPush(
-        devices.map((to) => ({ to, title: input.title, body: input.body, image, data: { type: "announcement", url } })),
+        [...devices].map(([to, locale]) => ({ to, ...pushTextFor(locale, input), image, data: { type: "announcement", url } })),
       );
       if (result.invalidTokens.length)
         await admin.from("notification_devices").update({ enabled: false }).in("token", result.invalidTokens);
-      return Response.json({ success: true, sent: result.accepted, failed: result.failed, people: devices.length, unknown });
+      return Response.json({ success: true, sent: result.accepted, failed: result.failed, people: devices.size, unknown });
     }
     const fresh = freshSince();
-    const tokens: string[] = [];
+    const tokens = new Map<string, string | null>();
     for (let page = 0; ; page++) {
       const { data, error } = await admin
         .from("notification_devices")
-        .select("token")
+        .select("token,locale")
         .eq("enabled", true)
         .gt("updated_at", fresh)
         .order("id")
         .range(page * 1000, page * 1000 + 999);
       if (error) throw new Error("Could not load app phones.");
-      tokens.push(...(data ?? []).map((row) => row.token as string));
+      for (const row of data ?? []) tokens.set(row.token as string, (row.locale as string | null) ?? null);
       if (!data || data.length < 1000) break;
     }
-    if (tokens.length === 0)
+    if (tokens.size === 0)
       return Response.json({ success: true, sent: 0, failed: 0, people: 0 });
     const result = await sendExpoPush(
-      [...new Set(tokens)].map((to) => ({
+      [...tokens].map(([to, locale]) => ({
         to,
-        title: input.title,
-        body: input.body,
+        ...pushTextFor(locale, input),
         image,
         data: { type: "announcement", url },
       })),
     );
     if (result.invalidTokens.length)
       await admin.from("notification_devices").update({ enabled: false }).in("token", result.invalidTokens);
-    return Response.json({ success: true, sent: result.accepted, failed: result.failed, people: tokens.length });
+    return Response.json({ success: true, sent: result.accepted, failed: result.failed, people: tokens.size });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Failed" }, { status: 500 });
   }
@@ -222,17 +226,17 @@ async function findTestAccounts(entries: string[]) {
 
 async function testDevices(userIds: string[], emails: string[]) {
   const admin = createSupabaseAdminClient();
-  const tokens = new Set<string>();
+  const tokens = new Map<string, string | null>();
   const fresh = freshSince();
   if (emails.length) {
-    const { data, error } = await admin.from("notification_devices").select("token").eq("enabled", true).gt("updated_at", fresh).in("recipient_email", emails);
+    const { data, error } = await admin.from("notification_devices").select("token,locale").eq("enabled", true).gt("updated_at", fresh).in("recipient_email", emails);
     if (error) throw new Error("Could not load test phones.");
-    for (const row of data ?? []) tokens.add(row.token as string);
+    for (const row of data ?? []) tokens.set(row.token as string, (row.locale as string | null) ?? null);
   }
   if (userIds.length) {
-    const { data, error } = await admin.from("notification_devices").select("token").eq("enabled", true).gt("updated_at", fresh).in("user_id", userIds);
+    const { data, error } = await admin.from("notification_devices").select("token,locale").eq("enabled", true).gt("updated_at", fresh).in("user_id", userIds);
     if (error) throw new Error("Could not load test phones.");
-    for (const row of data ?? []) tokens.add(row.token as string);
+    for (const row of data ?? []) tokens.set(row.token as string, (row.locale as string | null) ?? null);
   }
-  return [...tokens];
+  return tokens;
 }

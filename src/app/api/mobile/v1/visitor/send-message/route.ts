@@ -64,7 +64,9 @@ export async function POST(request: NextRequest) {
     await createEventNotifications({
       eventId: event.id,
       title: "New attendee message",
+      titleAr: "رسالة جديدة من ضيف",
       body: `${guestName} sent a message from the attendee app.`,
+      bodyAr: `أرسل ${guestName} رسالة من تطبيق الضيوف.`,
       type: "message_reply",
     });
 

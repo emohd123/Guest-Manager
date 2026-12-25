@@ -34,6 +34,8 @@ export const notificationDevices = pgTable(
     }),
     eventUpdates: boolean("event_updates").notNull().default(true),
     newEvents: boolean("new_events").notNull().default(false),
+    /** App language of the phone: "en" or "ar" (null = not reported, use English). */
+    locale: text("locale"),
     enabled: boolean("enabled").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()

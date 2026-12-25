@@ -8,6 +8,17 @@ type Message = {
   /** Optional picture URL. Android shows it as a big picture; iOS needs a service extension. */
   image?: string;
 };
+/** Title/message in English with optional Arabic versions. */
+export type LocalizedPush = { title: string; body: string; titleAr?: string | null; bodyAr?: string | null };
+/** Picks the Arabic text for phones whose app is in Arabic, falling back to English. */
+export function pushTextFor(locale: string | null | undefined, text: LocalizedPush) {
+  const ar = locale === "ar";
+  return {
+    title: (ar && text.titleAr?.trim()) || text.title,
+    body: (ar && text.bodyAr?.trim()) || text.body,
+  };
+}
+
 type Ticket = {
   status: "ok" | "error";
   id?: string;

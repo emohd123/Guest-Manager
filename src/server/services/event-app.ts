@@ -1521,6 +1521,7 @@ export async function sendVisitorChatMessage(
       eventId,
       recipientEmail: targetGuest.email,
       title: `${getGuestDisplayName(ctx.guest)} sent you a message`,
+      titleAr: `رسالة جديدة من ${getGuestDisplayName(ctx.guest)}`,
       body: trimmed,
       type: "chat_message",
     });
