@@ -53,7 +53,8 @@ export async function sendExpoPush(messages: Message[]) {
         body: JSON.stringify(
           batch.map(({ image, ...message }) => ({
             ...message,
-            ...(image ? { richContent: { image } } : {}),
+            // iPhone only runs the extension that shows the picture when mutableContent is set.
+            ...(image ? { richContent: { image }, mutableContent: true } : {}),
             title: message.title.slice(0, 150),
             body: message.body.slice(0, 1500),
             sound: "default",
