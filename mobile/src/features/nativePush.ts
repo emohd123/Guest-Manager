@@ -8,11 +8,19 @@ import { secureGet, secureSet } from "../storage/secureStorage";
 import { notificationDestination } from "./notificationRouting";
 import { loadCustomer } from "../storage/customerSession";
 import { loadPrivateConferenceSession } from "../storage/conferenceSession";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+/** Same key the app uses for its English/Arabic switch. */
+const LOCALE_KEY = "iticket_native_locale_v1";
+async function appLocale(): Promise<"en" | "ar"> {
+  try { return (await AsyncStorage.getItem(LOCALE_KEY)) === "ar" ? "ar" : "en"; } catch { return "en"; }
+}
 
 const IDENTITY = "iticket.push.identity.v1";
 const PREFS = "iticket.push.preferences.v1";
 type PushIdentity = { id: string; secret: string };
-export async function connectNativePush(accountToken?: string, conferenceToken?: string, newEvents = false) {
+/** locale: the app language, so notifications arrive in Arabic or English. Read from storage when not given. */
+export async function connectNativePush(accountToken?: string, conferenceToken?: string, newEvents = false, locale?: "en" | "ar") {
   if (!isPushConfigured()) throw new Error("Push notifications are disabled in this test build.");
   if (Platform.OS !== "android" && Platform.OS !== "ios") throw new Error("Notifications require an installed mobile app.");
   const [customer, conference] = await Promise.all([loadCustomer(), loadPrivateConferenceSession()]);
@@ -32,7 +40,7 @@ export async function connectNativePush(accountToken?: string, conferenceToken?:
       identity = { id: Crypto.randomUUID(), secret: await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, Crypto.randomUUID() + Crypto.randomUUID()) };
       await secureSet(IDENTITY, JSON.stringify(identity));
     }
-    await nativeRequest("/api/notifications/device", accountToken, { method: "POST", headers: conferenceToken ? { "x-conference-access": conferenceToken } : {}, body: JSON.stringify({ ...identity, token, platform: Platform.OS, newEvents }) });
+    await nativeRequest("/api/notifications/device", accountToken, { method: "POST", headers: conferenceToken ? { "x-conference-access": conferenceToken } : {}, body: JSON.stringify({ ...identity, token, platform: Platform.OS, newEvents, locale: locale ?? await appLocale() }) });
     await secureSet(PREFS, JSON.stringify({ enabled: true, newEvents }));
   } finally { if (timeout) clearTimeout(timeout); }
 }
@@ -89,11 +97,11 @@ export async function markPushQuestionAsked() {
  * server keeps a fresh token (sends skip phones not seen for 90 days) and links
  * the phone to the signed-in account. Never shows a permission dialog.
  */
-export async function refreshNativePush(accountToken?: string) {
+export async function refreshNativePush(accountToken?: string, locale?: "en" | "ar") {
   if (!isPushConfigured()) return;
   const prefs = await readPushPreferences();
   if (!prefs.enabled) return;
   const permission = await Notifications.getPermissionsAsync();
   if (permission.status !== "granted") return;
-  await connectNativePush(accountToken, undefined, prefs.newEvents);
+  await connectNativePush(accountToken, undefined, prefs.newEvents, locale);
 }
