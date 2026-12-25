@@ -96,6 +96,12 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
       try { await refreshNativePush(pushUserId ? await customer.token() : undefined); } catch { /* Retried on next open. */ }
     })();
   }, [pushUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // When the app language changes, tell the server so notifications arrive in that language.
+  const reportPushLocale = (next: AppLocale) => {
+    void (async () => {
+      try { await refreshNativePush(customer.session ? await customer.token() : undefined, next); } catch { /* Sent again on next open. */ }
+    })();
+  };
   // Ask once per phone, a few seconds after the app opens, whether to turn notifications on.
   useEffect(() => {
     if (!isPushConfigured()) return;
@@ -271,14 +277,14 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
   if (screen === "conference") return <NativeConferenceScreen locale={locale} onExit={() => setScreen(null)} onSignIn={() => setScreen("account")} />;
   if (screen === "account" || screen === "wallet") return <View style={s.root}>
     <View style={s.header}><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => setScreen(null)}><Text style={s.link}>‹ {c.back}</Text></Pressable><BrandWordmark /></View>
-    <NativeAccountScreen key={`${screen}-${customer.session?.userId || "guest"}`} locale={locale} wallet={screen === "wallet"} initialEventId={screen === "wallet" ? walletEventId : null} onStaff={() => setScreen("staff")} onOpenPage={openPage} onLocale={() => { const next = locale === "ar" ? "en" : "ar"; setLocale(next); void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true)); }} />
+    <NativeAccountScreen key={`${screen}-${customer.session?.userId || "guest"}`} locale={locale} wallet={screen === "wallet"} initialEventId={screen === "wallet" ? walletEventId : null} onStaff={() => setScreen("staff")} onOpenPage={openPage} onLocale={() => { const next = locale === "ar" ? "en" : "ar"; setLocale(next); void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true)); reportPushLocale(next); }} />
     <MarketplaceDock s={s} rtl={rtl} active="tickets" onNavigate={navigateDock} />
   </View>;
 
   const switchLanguage = () => {
     const next = locale === "en" ? "ar" : "en";
     setLocale(next);
-    void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true));
+    void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true)); reportPushLocale(next);
   };
 
   return <View style={s.root} onLayout={(event) => { if (onHome) setRootHeight(event.nativeEvent.layout.height + (immersive ? 0 : insets.top)); }}>
