@@ -49,7 +49,7 @@ export type TopArea = "below" | "picture" | "bar";
 /** One line of the search or favourites list. */
 type ListRow = { key: string; event: DiscoverEvent } | { key: string; heading: true } | { key: string; guide: WhatsOnItem };
 
-export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = null, onTopArea }: { initialLocale?: AppLocale; initialScreen?: "account" | null; onTopArea: (value: TopArea) => void }) {
+export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = null, locked = false, onTopArea }: { initialLocale?: AppLocale; initialScreen?: "account" | null; /** Only shown behind the update panel: asks nothing and opens nothing. */ locked?: boolean; onTopArea: (value: TopArea) => void }) {
   const appearance = useAppAppearance();
   const s = appearance.dark ? darkStyles : baseStyles;
   const customer = useCustomer();
@@ -104,7 +104,7 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
   };
   // Ask once per phone, a few seconds after the app opens, whether to turn notifications on.
   useEffect(() => {
-    if (!isPushConfigured()) return;
+    if (locked || !isPushConfigured()) return;
     let active = true;
     const timer = setTimeout(() => {
       void (async () => {
@@ -124,6 +124,7 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
     return () => { active = false; clearTimeout(timer); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useNativePushNavigation((url) => {
+    if (locked) return;
     const target = new URL(url);
     if (target.pathname.startsWith("/private-event/")) setScreen("conference");
     else if (target.pathname.startsWith("/account")) setScreen(target.pathname.includes("tickets") ? "wallet" : "account");
