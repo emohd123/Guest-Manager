@@ -66,7 +66,7 @@ const mapLabelInput = z.object({
   floor: z.string().max(40).optional(),
 });
 
-async function nestedPlan(
+export async function nestedPlan(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
   eventId: string,
 ) {

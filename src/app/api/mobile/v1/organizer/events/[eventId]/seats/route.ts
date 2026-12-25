@@ -2,16 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { changeBlockedSeats, loadBlockingMap } from "@/server/seating/blocking";
+import { nestedPlan } from "@/server/trpc/routers/seating";
 import { organizerOwnsEvent, verifyOrganizer } from "../../../access";
 
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
-async function mapFor(eventId: string) {
-  const map = await loadBlockingMap(createSupabaseAdminClient(), eventId);
+async function mapFor(eventId: string, withPlan = false) {
+  const admin = createSupabaseAdminClient();
+  const map = await loadBlockingMap(admin, eventId);
   if (!map) return { hasMap: false, groups: [] };
   return {
+    // The 2D map (same drawing as the website) for the app's map view.
+    ...(withPlan ? { plan: await nestedPlan(admin, eventId) } : {}),
     hasMap: map.groups.some((group) => group.seats.length > 0),
     groups: map.groups.map(({ id, name, kind, number, whole, seats }) => ({
       id,
@@ -31,7 +35,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { eventId } = await params;
   if (!(await organizerOwnsEvent(profile, eventId))) return NextResponse.json({ error: "You cannot access this event." }, { status: 403 });
   try {
-    return NextResponse.json(await mapFor(eventId), { headers: NO_STORE });
+    return NextResponse.json(await mapFor(eventId, request.nextUrl.searchParams.get("plan") === "1"), { headers: NO_STORE });
   } catch {
     return NextResponse.json({ error: "Unable to load the tables." }, { status: 500 });
   }
@@ -64,7 +68,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { skipped } = await changeBlockedSeats(admin, eventId, seatIds, parsed.data.closed);
     return NextResponse.json(
       {
-        ...(await mapFor(eventId)),
+        ...(await mapFor(eventId, request.nextUrl.searchParams.get("plan") === "1")),
         skipped: skipped.map((seat) => ({ id: seat.id, state: seat.state })),
       },
       { headers: NO_STORE },
