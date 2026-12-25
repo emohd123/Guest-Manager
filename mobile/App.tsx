@@ -11,7 +11,9 @@ import { KeyboardLift } from "./src/ui/KeyboardLift";
 import { LAUNCH_BACKGROUND, LaunchLogo } from "./src/ui/launch/LaunchLogo";
 import { WelcomeSlides } from "./src/ui/launch/WelcomeSlides";
 import type { AppLocale } from "./src/features/nativeMarketplace";
+import { useInternalUpdate } from "./src/features/internalUpdate";
 import { useRequiredUpdate } from "./src/features/requiredUpdate";
+import { InternalUpdatePanel } from "./src/screens/InternalUpdatePanel";
 import { UpdateRequiredScreen } from "./src/screens/UpdateRequiredScreen";
 import { preloadHome } from "./src/api/mobileClient";
 // Says whether a notification shows while the app is open, so it has to load with the app.
@@ -63,12 +65,17 @@ function NativeApplication({ launching, welcome }: { launching: boolean; welcome
   const [open, setOpen] = useState(!welcome.show);
   const [signIn, setSignIn] = useState(false);
   // While the store has a newer version, the app shows but stays locked behind the update panel.
-  const mustUpdate = useRequiredUpdate();
+  const { required: mustUpdate, openStorePage } = useRequiredUpdate();
+  // An update that doesn't need the store waits for a quiet moment on the home page. Not on the very first opening.
+  const [resting, setResting] = useState(false);
+  const internal = useInternalUpdate();
+  const canRestart = internal.ready && resting && !mustUpdate && !launching && !welcome.show;
+  const covered = mustUpdate || canRestart;
   useEffect(() => {
-    if (!mustUpdate) return;
+    if (!covered) return;
     // The language may have been changed inside the app since it opened.
     void AsyncStorage.getItem(LOCALE_KEY).then((saved) => { if (saved) setLocale(saved === "ar" ? "ar" : "en"); }).catch(() => undefined);
-  }, [mustUpdate]);
+  }, [covered]);
   function changeLocale(next: AppLocale) {
     setLocale(next);
     void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => undefined);
@@ -81,12 +88,12 @@ function NativeApplication({ launching, welcome }: { launching: boolean; welcome
   return <View style={{ flex: 1 }}>
     <View style={{ flex: 1, backgroundColor: dark ? "#000000" : "#FFFFFF", paddingTop: top === "below" ? insets.top : 0, paddingBottom: insets.bottom }}>
       <StatusBar translucent backgroundColor="transparent" barStyle={dark || launching || top === "picture" ? "light-content" : "dark-content"} />
-      {open || mustUpdate ? <View pointerEvents={mustUpdate ? "none" : "auto"} accessibilityElementsHidden={mustUpdate} importantForAccessibility={mustUpdate ? "no-hide-descendants" : "auto"} style={{ flex: 1 }}>
+      {open || mustUpdate ? <View pointerEvents={covered ? "none" : "auto"} accessibilityElementsHidden={covered} importantForAccessibility={covered ? "no-hide-descendants" : "auto"} style={{ flex: 1 }}>
         {/* The key starts the app again at its home page, which closes anything that was open on top of it. */}
-        <KeyboardLift key={mustUpdate ? "locked" : "open"}><NativeMarketplaceScreen locked={mustUpdate} onTopArea={setTop} initialLocale={locale} initialScreen={signIn && !mustUpdate ? "account" : null} /></KeyboardLift>
+        <KeyboardLift key={mustUpdate ? "locked" : "open"}><NativeMarketplaceScreen locked={mustUpdate} onTopArea={setTop} onResting={setResting} initialLocale={locale} initialScreen={signIn && !mustUpdate ? "account" : null} /></KeyboardLift>
       </View> : null}
     </View>
-    {mustUpdate ? <UpdateRequiredScreen locale={locale} /> : null}
+    {mustUpdate ? <UpdateRequiredScreen locale={locale} onStore={openStorePage} /> : canRestart ? <InternalUpdatePanel locale={locale} onRestart={internal.restart} /> : null}
     {slides && !mustUpdate ? <WelcomeSlides locale={locale} playing={!launching} onLocale={changeLocale} onFinish={finishSlides} onGone={() => setSlides(false)} /> : null}
   </View>;
 }
