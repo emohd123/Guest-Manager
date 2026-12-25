@@ -881,6 +881,10 @@ export default function HallView3D({
     setSpin: (on: boolean) => void;
   } | null>(null);
 
+  // A fresh copy of the same room (after a save or a refresh) must not rebuild it:
+  // that would throw away the zoom and angle the person set. Compare by content.
+  const roomKey = useMemo(() => JSON.stringify([sections, labels, tables]), [sections, labels, tables]);
+
   const stageLabel = useMemo(
     () => labels.find((label: any) => (label.kind ?? "stage") === "stage"),
     [labels],
@@ -1854,7 +1858,7 @@ export default function HallView3D({
     // Rebuild only when the room itself changes; picks are painted below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections, labels, tables, backgroundUrl, compact, locale, JSON.stringify(rises ?? {}), JSON.stringify(seatStyles ?? {}), JSON.stringify(lookInput ?? {})]);
+  }, [roomKey, backgroundUrl, compact, locale, JSON.stringify(rises ?? {}), JSON.stringify(seatStyles ?? {}), JSON.stringify(lookInput ?? {})]);
 
   useEffect(() => {
     selectedRef.current = new Set(selectedSeatIds);
