@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Ban, Check, Loader2, RotateCcw } from "lucide-react";
+import { Ban, Check, LayoutGrid, Loader2, Map as MapIcon, RotateCcw } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
 import { CustomerHallMap } from "@/components/seating/CustomerHallMap";
 
@@ -55,6 +55,7 @@ export function SeatBlockerView({
 }) {
   const [blocked, setBlocked] = useState<string[] | null>(null);
   const [saved, setSaved] = useState(false);
+  const [view, setView] = useState<"map" | "list">("map");
   useEffect(() => {
     if (savedOk) setSaved(true);
   }, [savedOk]);
@@ -136,6 +137,31 @@ export function SeatBlockerView({
         </div>
       </div>
 
+      <div className="mt-4 inline-flex rounded-full bg-slate-100 p-1 dark:bg-white/10" role="tablist">
+        {([["map", "Map", MapIcon], ["list", "List", LayoutGrid]] as const).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={view === id}
+            onClick={() => setView(id)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-black ${view === id ? "bg-white text-slate-900 shadow dark:bg-slate-800 dark:text-white" : "text-slate-500 dark:text-slate-400"}`}
+          >
+            <Icon className="h-4 w-4" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "list" ? (
+        <BlockList
+          plan={mapPlan}
+          blocked={blocked}
+          onChange={(ids) => {
+            setSaved(false);
+            setBlocked(ids);
+          }}
+        />
+      ) : (
       <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10">
         <CustomerHallMap
           plan={mapPlan}
@@ -150,6 +176,7 @@ export function SeatBlockerView({
           eventContext={{ title: eventTitle, date: "", time: "", location: "" }}
         />
       </div>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
@@ -189,5 +216,101 @@ export function SeatBlockerView({
         {error ? <span className="text-sm font-bold text-rose-600">{error}</span> : null}
       </div>
     </section>
+  );
+}
+
+/** The tile view: one big tile per table, seat chips row by row for other seats. */
+function BlockList({ plan, blocked, onChange }: { plan: any; blocked: string[]; onChange: (ids: string[]) => void }) {
+  const tables = (plan?.metadata?.tables ?? {}) as Record<string, { number?: number }>;
+  const sections = (plan?.sections ?? []) as any[];
+  const isBlocked = (id: string) => blocked.includes(id);
+  const toggle = (ids: string[], close: boolean) =>
+    onChange(close ? [...new Set([...blocked, ...ids])] : blocked.filter((id) => !ids.includes(id)));
+  const tableSections = sections.filter((section) => tables[section.name]);
+  const otherSections = sections.filter((section) => !tables[section.name]);
+  const seatsOf = (section: any) => (section.rows ?? []).flatMap((row: any) => row.seats ?? []) as any[];
+
+  return (
+    <div className="mt-4 space-y-5">
+      {tableSections.length ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {tableSections.map((section) => {
+            const seats = seatsOf(section);
+            const free = seats.filter((seat) => !seat.unavailable).map((seat) => seat.id as string);
+            const closed = seats.filter((seat) => isBlocked(seat.id)).length;
+            const locked = seats.length > 0 && free.length === 0;
+            const state = locked ? "sold" : closed === free.length && closed > 0 ? "closed" : closed ? "partly" : "open";
+            const number = tables[section.name]?.number;
+            const style =
+              state === "closed"
+                ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200"
+                : state === "sold"
+                  ? "border-transparent bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400"
+                  : state === "partly"
+                    ? "border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-100"
+                    : "border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200";
+            return (
+              <button
+                key={section.id}
+                type="button"
+                disabled={locked}
+                onClick={() => toggle(free, state !== "closed")}
+                className={`rounded-2xl border-2 p-3 text-left transition disabled:cursor-not-allowed ${style}`}
+              >
+                <span className="block text-base font-black text-slate-900 dark:text-white">{number != null ? `Table ${number}` : section.name}</span>
+                <span className="block text-sm font-black">
+                  {state === "closed" ? "Blocked" : state === "sold" ? "Sold" : state === "partly" ? "Partly blocked" : "On sale"}
+                </span>
+                <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400">{seats.length} seats</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {otherSections.map((section) => {
+        const free = seatsOf(section).filter((seat) => !seat.unavailable).map((seat) => seat.id as string);
+        return (
+          <div key={section.id} className="rounded-2xl border border-slate-200 p-4 dark:border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-black text-slate-900 dark:text-white">{section.name}</h4>
+              <div className="flex gap-3 text-xs font-bold">
+                <button type="button" onClick={() => toggle(free, true)} className="text-rose-600 hover:underline">Block all free seats</button>
+                <button type="button" onClick={() => toggle(free, false)} className="text-emerald-600 hover:underline">Put all back on sale</button>
+              </div>
+            </div>
+            <div className="mt-3 space-y-2">
+              {(section.rows ?? []).map((row: any) => (
+                <div key={row.id} className="flex items-start gap-2">
+                  <span className="w-6 pt-1.5 text-xs font-black text-slate-500">{row.label}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(row.seats ?? []).map((seat: any) => {
+                      const closed = isBlocked(seat.id);
+                      return (
+                        <button
+                          key={seat.id}
+                          type="button"
+                          disabled={seat.unavailable}
+                          title={seat.unavailable ? "Sold or being paid for" : closed ? "Blocked" : "On sale"}
+                          onClick={() => toggle([seat.id], !closed)}
+                          className={`h-8 min-w-8 rounded-lg border-2 px-1.5 text-xs font-black ${
+                            seat.unavailable
+                              ? "border-transparent bg-slate-100 text-slate-400 dark:bg-white/5"
+                              : closed
+                                ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200"
+                                : "border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200"
+                          }`}
+                        >
+                          {seat.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../index";
 import { createSupabaseAdminClient } from "@/server/supabase/admin";
 import { TRPCError } from "@trpc/server";
+import { applyBlockedSeats } from "@/server/seating/blocking";
 import { layoutFromPicture, SeatingAiUnavailable } from "@/server/ai/seating-ai";
 
 const sectionInput = z.object({
@@ -65,7 +66,7 @@ const mapLabelInput = z.object({
   floor: z.string().max(40).optional(),
 });
 
-async function nestedPlan(
+export async function nestedPlan(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
   eventId: string,
 ) {
@@ -576,25 +577,7 @@ export const seatingRouter = router({
         .maybeSingle();
       if (!event) throw new Error("Event not found");
       const admin = createSupabaseAdminClient();
-      const { data: plan } = await admin.from("seating_plans").select("id,metadata").eq("event_id", input.eventId).maybeSingle();
-      if (!plan) throw new Error("This event has no seat map yet");
-      const wanted = new Set(input.blockedSeatIds);
-      const seats = await seatsWithKeys(admin, plan.id);
-      const toBlock = seats.filter((seat) => wanted.has(seat.id) && !seat.blocked && !seat.sold && !seat.held).map((seat) => seat.id);
-      const toFree = seats.filter((seat) => !wanted.has(seat.id) && seat.blocked).map((seat) => seat.id);
-      for (let i = 0; i < toBlock.length; i += 200)
-        await admin.from("reserved_seats").update({ inventory_status: "blocked" }).in("id", toBlock.slice(i, i + 200));
-      for (let i = 0; i < toFree.length; i += 200)
-        await admin.from("reserved_seats").update({ inventory_status: "available" }).in("id", toFree.slice(i, i + 200));
-      const blockedNow = new Set([...toBlock, ...seats.filter((seat) => seat.blocked && wanted.has(seat.id)).map((seat) => seat.id)]);
-      const { error } = await admin
-        .from("seating_plans")
-        .update({
-          metadata: { ...((plan.metadata as any) ?? {}), blockedKeys: seats.filter((seat) => blockedNow.has(seat.id)).map((seat) => seat.key) },
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", plan.id);
-      if (error) throw new Error(error.message);
+      await applyBlockedSeats(admin, input.eventId, new Set(input.blockedSeatIds));
       return nestedPlan(admin, input.eventId);
     }),
   /** Show or hide the map for buyers without rebuilding it (works after sales). */
