@@ -143,7 +143,7 @@ export default function OrganizerTablesMapPage({ params }: { params: Promise<{ e
           role="status"
           className={`rounded-xl px-3 py-2 text-sm font-bold shadow ${!note || saving ? "bg-white/95 text-slate-700 dark:bg-slate-900/95 dark:text-slate-200" : note.tone === "ok" ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100"}`}
         >
-          {saving ? "Saving…" : note ? note.text : "Tap a table to close it at once. Tap again to reopen. Highlighted = closed."}
+          {saving ? "Saving…" : note ? note.text : "Tap a table to close it at once. Tap again to reopen. Red = closed."}
         </p>
       </div>
       <div className="overflow-hidden border-y border-slate-200 dark:border-white/10">

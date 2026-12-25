@@ -10,7 +10,7 @@ export type GlyphSeat = {
   x: number;
   y: number;
   /** free = can be picked, active = picked, off = sold/held/blocked */
-  state: "free" | "active" | "off";
+  state: "free" | "active" | "off" | "closed";
   wheelchair?: boolean;
   label?: string;
 };
@@ -37,9 +37,10 @@ export function tableBody(shape: GlyphShape) {
  * backrest. It fills its parent (the seat button). The front faces up
  * (towards the stage) unless `facing` turns it, in degrees clockwise.
  */
-export function ChairTop({ color, state = "free", facing = 0 }: { color: string; state?: "free" | "active" | "off" | "held"; facing?: number }) {
-  const base = state === "off" ? "#cbd5e1" : state === "held" ? "#94a3b8" : state === "active" ? "#ffffff" : color;
-  const frame = state === "active" ? "#0e7490" : `color-mix(in srgb, ${base} 45%, #0b0f19)`;
+export function ChairTop({ color, state = "free", facing = 0 }: { color: string; state?: "free" | "active" | "off" | "held" | "closed"; facing?: number }) {
+  // closed = not for sale: fully red so it reads at a glance.
+  const base = state === "closed" ? "#dc2626" : state === "off" ? "#cbd5e1" : state === "held" ? "#94a3b8" : state === "active" ? "#ffffff" : color;
+  const frame = state === "active" ? "#0e7490" : state === "closed" ? "#7f1d1d" : `color-mix(in srgb, ${base} 45%, #0b0f19)`;
   return (
     <span aria-hidden className="pointer-events-none absolute inset-0" style={{ transform: facing ? `rotate(${facing}deg)` : undefined, filter: "drop-shadow(0 0.12em 0.1em rgba(15,23,42,.35))" }}>
       {/* backrest */}
@@ -107,6 +108,7 @@ export function TableGlyph({
   children,
   high = false,
   locale,
+  closed = false,
 }: {
   shape: GlyphShape;
   aspect: number;
@@ -127,6 +129,8 @@ export function TableGlyph({
   /** Bar-height table: drawn with a double ring and a small "HIGH" tag. */
   high?: boolean;
   locale?: string;
+  /** Not for sale: the whole table is drawn red. */
+  closed?: boolean;
 }) {
   const body = tableBody(shape);
   const seatSize = seatSizeFor(shape, seats.length);
@@ -156,7 +160,7 @@ export function TableGlyph({
         onMouseEnter={onHoverTable}
         onMouseLeave={onLeave}
         onClick={onTable}
-        className={`${pointer} absolute grid place-items-center border-2 font-black transition ${onTable && !soldOut ? "cursor-pointer hover:brightness-95" : "cursor-default"} ${selected ? "ring-4 ring-cyan-400/70" : ""}`}
+        className={`${pointer} absolute grid place-items-center border-2 font-black transition ${onTable && !soldOut ? "cursor-pointer hover:brightness-95" : "cursor-default"} ${selected && !closed ? "ring-4 ring-cyan-400/70" : ""}`}
         style={{
           left: `${body.left}%`,
           top: `${body.top}%`,
@@ -164,15 +168,17 @@ export function TableGlyph({
           height: `${body.height}%`,
           borderRadius: body.radius,
           // A dressed table seen from above: cloth top with a coloured rim.
-          background: soldOut
+          background: closed
+            ? "radial-gradient(circle at 40% 35%, #f87171, #dc2626)"
+            : soldOut
             ? "radial-gradient(circle at 40% 35%, #f1f5f9, #cbd5e1)"
             : selected
               ? "radial-gradient(circle at 40% 35%, #67e8f9, #0891b2)"
               : "radial-gradient(120% 120% at 38% 30%, #ffffff 0%, #f8f5ef 55%, #e7e0d4 100%)",
-          borderColor: soldOut ? "#cbd5e1" : selected ? "#0f172a" : color,
+          borderColor: closed ? "#7f1d1d" : soldOut ? "#cbd5e1" : selected ? "#0f172a" : color,
           borderWidth: "max(1.5px, 1.4cqmin)",
           boxShadow: "0 0.6cqmin 2.4cqmin rgba(15,23,42,.35), inset 0 0 0 0.6cqmin rgba(255,255,255,.6)",
-          color: soldOut ? "#94a3b8" : selected ? "#ffffff" : "#1e293b",
+          color: closed ? "#ffffff" : soldOut ? "#94a3b8" : selected ? "#ffffff" : "#1e293b",
           fontSize: `calc(min(${body.width}cqw, ${body.height}cqh) * 0.42)`,
           lineHeight: 1,
         }}
@@ -189,7 +195,7 @@ export function TableGlyph({
           onMouseEnter={onHoverSeat ? () => onHoverSeat(seat.key) : undefined}
           onMouseLeave={onLeave}
           onClick={onSeat ? () => onSeat(seat.key) : undefined}
-          className={`${pointer} absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[30%] transition ${seat.state === "off" ? "cursor-not-allowed" : seat.state === "active" ? "z-10 ring-2 ring-cyan-400" : "hover:scale-110"}`}
+          className={`${pointer} absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[30%] transition ${seat.state === "off" || (seat.state === "closed" && !onSeat) ? "cursor-not-allowed" : seat.state === "closed" ? "" : seat.state === "active" ? "z-10 ring-2 ring-cyan-400" : "hover:scale-110"}`}
           style={{
             width: seatSize,
             height: seatSize,

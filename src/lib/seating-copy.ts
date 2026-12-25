@@ -48,6 +48,7 @@ const ARABIC: Record<string, string> = {
   "All ages unless organizer states otherwise": "لجميع الأعمار ما لم يذكر المنظم غير ذلك",
   "HIGH": "مرتفعة",
   "Sold": "مباع",
+  "Not available": "غير متاح",
   "Held": "محجوز مؤقتاً",
   "Unavailable": "غير متاح",
   "Available": "متاح",
