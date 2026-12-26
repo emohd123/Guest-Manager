@@ -6,6 +6,8 @@ import { Text } from "./typography";
 
 const GAP = 10;
 const PEEK = 36;
+// On a tablet the photos stay this wide, so more than one shows at a time.
+const MAX_SLIDE = 520;
 
 /**
  * Swipeable event gallery: one big photo at a time with the next one peeking
@@ -19,7 +21,7 @@ export function EventGallerySlider({ images, ar, horizontalPadding = 12 }: { ima
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [viewerActive, setViewerActive] = useState(0);
   const single = images.length === 1;
-  const slideWidth = single ? width - horizontalPadding * 2 : width - horizontalPadding * 2 - PEEK;
+  const slideWidth = Math.min(MAX_SLIDE, width - horizontalPadding * 2 - (single ? 0 : PEEK));
   const step = slideWidth + GAP;
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
 

@@ -1,5 +1,6 @@
 package com.eventshub.app
 
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 
@@ -16,6 +17,10 @@ class MainActivity : ReactActivity() {
     // coloring the background, status bar, and navigation bar.
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
+    // Phones stay upright (see the manifest). Tablets can also be used sideways.
+    if (resources.configuration.smallestScreenWidthDp >= 600) {
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    }
     super.onCreate(null)
   }
 

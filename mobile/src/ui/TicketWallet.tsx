@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Moda
 import Feather from "@expo/vector-icons/Feather";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { LinearGradient } from "expo-linear-gradient";
+import { page } from "./page";
 import { Text } from "./typography";
 import { Picture } from "./Picture";
 import { QrCode } from "./QrCode";
@@ -273,7 +274,7 @@ function TransferSheet({ visible, title, subtitle, locale, onClose, onSend }: { 
   return <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
       <Pressable accessibilityLabel={tr("Close", "إغلاق")} onPress={close} style={{ flex: 1, backgroundColor: "rgba(2,6,23,0.7)", justifyContent: "flex-end" }}>
-        <Pressable onPress={() => undefined} style={{ backgroundColor: "white", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: 36, gap: 12 }}>
+        <Pressable onPress={() => undefined} style={{ ...page(560), backgroundColor: "white", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: 36, gap: 12 }}>
           <Text style={{ fontSize: 21, fontWeight: "900", color: "#020617", textAlign: align }}>{tr("Transfer ticket", "تحويل التذكرة")}</Text>
           <Text style={{ fontSize: 14, color: "#475569", textAlign: align }}>{[title, subtitle].filter(Boolean).join(" · ")}</Text>
           <Text style={{ marginTop: 4, fontSize: 14, fontWeight: "800", color: "#334155", textAlign: align }}>{tr("Their email address", "بريده الإلكتروني")}</Text>
@@ -426,7 +427,7 @@ export function EventTicketsDetail({ group, locale, offline, transfers, onBack }
   const expiresAt = event?.ends_at || event?.starts_at || null;
   const align = ar ? "right" as const : "left" as const;
   const card = (ticket: WalletTicket) => <ClassicTicketCard ticket={ticket} event={first(ticket.events) ?? event} expiresAt={expiresAt} locale={locale} transfers={offline ? undefined : transfers} />;
-  return <ScrollView style={{ flex: 1, backgroundColor: p.dark ? "#000000" : "#F8FAFC" }} contentContainerStyle={{ padding: 16, paddingBottom: 96, gap: 16 }}>
+  return <ScrollView style={{ flex: 1, backgroundColor: p.dark ? "#000000" : "#F8FAFC" }} contentContainerStyle={{ ...page(1180), padding: 16, paddingBottom: 96, gap: 16 }}>
     <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 6, minHeight: 44, alignSelf: ar ? "flex-end" : "flex-start" }}>
       <Feather name={ar ? "arrow-right" : "arrow-left"} size={18} color={p.cyan} />
       <Text style={{ color: p.cyan, fontWeight: "900", fontSize: 14 }}>{ar ? "كل الفعاليات" : "All events"}</Text>
@@ -439,6 +440,6 @@ export function EventTicketsDetail({ group, locale, offline, transfers, onBack }
     {offline ? <Text style={{ backgroundColor: "#FFF1E5", borderRadius: 14, padding: 14, color: "#8C2D13", lineHeight: 22 }}>{ar ? "نسخة محفوظة دون اتصال. يتحقق الماسح من صلاحية الدخول وقد تكون حالة التذكرة تغيرت" : "Offline copy. Entry is always verified by the event scanner; ticket status may have changed."}</Text> : null}
     {tickets.length > 1
       ? <Slider ar={ar} showCounter label={ar ? "التذاكر" : "Tickets"} items={tickets} itemWidth={Math.min(420, Math.round((width - 32) * 0.9))} keyOf={(ticket) => ticket.id} render={card} />
-      : tickets.map((ticket) => <View key={ticket.id}>{card(ticket)}</View>)}
+      : tickets.map((ticket) => <View key={ticket.id} style={{ width: "100%", maxWidth: 460, alignSelf: ar ? "flex-end" : "flex-start" }}>{card(ticket)}</View>)}
   </ScrollView>;
 }

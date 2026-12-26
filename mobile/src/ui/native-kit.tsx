@@ -1,10 +1,11 @@
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View, type TextInputProps } from "react-native";
 import { Text, TextInput } from "./typography";
+import { page } from "./page";
 import type { AppLocale } from "../features/nativeMarketplace";
 import { useAppAppearance } from "../features/appAppearance";
 export const nativeStyles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#FFFFFF" }, content: { padding: 16, paddingBottom: 96, gap: 16 },
+  root: { flex: 1, backgroundColor: "#FFFFFF" }, content: { ...page(), padding: 16, paddingBottom: 96, gap: 16 },
   card: { padding: 18, borderRadius: 20, borderWidth: 1, borderColor: "#E2E8F0", backgroundColor: "white", gap: 10 },
   title: { fontSize: 27, fontWeight: "900", lineHeight: 35, color: "#0F172A" }, heading: { fontSize: 19, fontWeight: "900", color: "#0F172A", lineHeight: 28 },
   body: { fontSize: 15, lineHeight: 25, color: "#475569" }, muted: { fontSize: 13, lineHeight: 22, color: "#64748B" },

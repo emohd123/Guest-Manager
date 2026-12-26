@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, Switch, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
+import { page as pageWidth } from "./page";
 import { Text, TextInput } from "./typography";
 import { CategoryCircles, type CategoryCircle } from "./CategoryCircles";
 import { filterWhatsOn } from "./WhatsOnSection";
@@ -83,7 +84,7 @@ export function SearchHeader({ events, guide, locale, query, onQuery, filters, o
 
     <Modal visible={sheet} transparent animationType="slide" onRequestClose={() => setSheet(false)}><View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000A" }}>
       <Pressable accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => setSheet(false)} style={{ flex: 1 }} />
-      <View style={{ maxHeight: "88%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: page }}>
+      <View style={{ ...pageWidth(600), maxHeight: "88%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: page }}>
         <View style={{ flexDirection: row, alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8 }}>
           <Text accessibilityRole="header" style={{ color: fg, fontSize: 20, lineHeight: 29, fontWeight: "900" }}>{ar ? "عوامل التصفية" : "Filters"}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => setSheet(false)} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: surface, alignItems: "center", justifyContent: "center" }}><Feather name="x" size={19} color={fg} /></Pressable>
