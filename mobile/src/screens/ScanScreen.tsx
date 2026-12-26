@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { page, useScreen } from "../ui/page";
 import { Text, TextInput } from "../ui/typography";
 import { useAppAppearance } from "../features/appAppearance";
 
@@ -77,6 +78,7 @@ export function ScanScreen({
   const [feedback, setFeedback] = useState<ScanFeedback | null>(null);
   const scanInFlight = useRef(false);
   const lastScan = useRef<{ value: string; at: number } | null>(null);
+  const { tablet, twoColumns } = useScreen();
   const scrollRef = useRef<ScrollView>(null);
   const manualY = useRef(0);
   const resultY = useRef(0);
@@ -167,121 +169,129 @@ export function ScanScreen({
   const text = { writingDirection: ar ? "rtl" as const : "ltr" as const, textAlign: ar ? "right" as const : "left" as const };
   const row = ar ? "row-reverse" as const : "row" as const;
 
+  const manual = (
+  <View onLayout={(e) => { manualY.current = e.nativeEvent.layout.y; }} style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+      <View style={{ flexDirection: row, alignItems: "center", gap: 10 }}>
+        <View style={[styles.iconBubble, { backgroundColor: c.cardAlt, borderColor: c.border }]}><Ionicons name="keypad-outline" size={20} color={c.text} /></View>
+        <Text style={[styles.cardTitle, { color: c.text, flex: 1 }, text]}>{tr("Type ticket number", "اكتب رقم التذكرة")}</Text>
+      </View>
+      <TextInput
+        accessibilityLabel={tr("Ticket number", "رقم التذكرة")}
+        value={code}
+        onChangeText={setCode}
+        placeholder={tr("e.g. TKT-4BA02A7F9663", "مثال: TKT-4BA02A7F9663")}
+        placeholderTextColor={c.muted}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        autoComplete="off"
+        spellCheck={false}
+        returnKeyType="go"
+        onSubmitEditing={() => void submit(code)}
+        style={[styles.input, { color: c.text, backgroundColor: c.field, borderColor: c.fieldBorder }]}
+      />
+      <Text style={[styles.hint, { color: c.muted }, text]}>
+        {tr("Type the number printed under the QR code on the ticket. It starts with TKT-. Capital letters and spaces don't matter.", "اكتب الرقم المطبوع تحت رمز QR على التذكرة. يبدأ بـ TKT-. لا يهم استخدام الأحرف الكبيرة أو المسافات")}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        disabled={!code.trim() || busy || !!feedback}
+        onPress={() => void submit(code)}
+        style={({ pressed }) => [styles.button, { backgroundColor: c.accent, borderColor: c.accent }, (!code.trim() || busy || !!feedback) && { opacity: 0.45 }, pressed && { opacity: 0.85 }]}
+      >
+        {busy ? <ActivityIndicator color="#FFFFFF" /> : <>
+          <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" />
+          <Text style={[styles.buttonText, { color: "#FFFFFF" }]}>{tr("Check ticket", "تحقق من التذكرة")}</Text>
+        </>}
+      </Pressable>
+    </View>
+  );
+
+  const scanner = <>
+    {/* Result first, big and coloured, so door staff see it at a glance. */}
+    <View onLayout={(e) => { resultY.current = e.nativeEvent.layout.y; }}>
+      {feedback ? (
+        <View accessibilityLiveRegion="assertive" style={[styles.result, { backgroundColor: resultColor }]}>
+          <Ionicons name={feedback.outcome === "success" ? "checkmark-circle" : feedback.outcome === "offline" ? "cloud-offline" : feedback.outcome === "invalid" ? "close-circle" : "alert-circle"} size={64} color="#FFFFFF" />
+          <Text style={styles.resultTitle}>{resultTitle}</Text>
+          {feedback.attendeeName ? <Text style={styles.resultName}>{feedback.attendeeName}</Text> : null}
+          <Text style={styles.resultMessage}>{feedback.message}</Text>
+          <Pressable accessibilityRole="button" onPress={next} style={({ pressed }) => [styles.nextButton, pressed && { opacity: 0.85 }]}>
+            <Ionicons name="scan-outline" size={20} color="#0F172A" />
+            <Text style={styles.nextText}>{tr("Scan next ticket", "مسح التذكرة التالية")}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+
+    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+      <View style={{ flexDirection: row, alignItems: "center", gap: 10 }}>
+        <View style={[styles.iconBubble, { backgroundColor: c.cardAlt, borderColor: c.border }]}><Ionicons name="qr-code-outline" size={20} color={c.text} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.cardTitle, { color: c.text }, text]}>{tr("Scan with camera", "المسح بالكاميرا")}</Text>
+          <Text style={[styles.cardBody, { color: c.muted }, text]}>{tr("Point the camera at the QR code on the ticket.", "وجّه الكاميرا إلى رمز QR على التذكرة")}</Text>
+        </View>
+      </View>
+      {cameraOn && permission?.granted ? (
+        <View style={[styles.cameraWrap, tablet && { height: 440 }]}>
+          <CameraView
+            style={StyleSheet.absoluteFill}
+            facing={facing}
+            barcodeScannerSettings={{ barcodeTypes: ["qr", "code128", "code39", "ean13"] }}
+            onBarcodeScanned={feedback || busy ? undefined : ({ data }) => { void submit(data, true); }}
+            onMountError={() => { setCameraOn(false); setNotice(tr("The camera could not start. Type the ticket number below instead.", "تعذر تشغيل الكاميرا. اكتب رقم التذكرة بالأسفل")); }}
+          />
+          <View pointerEvents="none" style={tablet ? [styles.frame, styles.tabletFrame] : styles.frame} />
+          {busy ? <View style={styles.cameraBusy}><ActivityIndicator color="#FFFFFF" size="large" /></View> : null}
+        </View>
+      ) : null}
+      <View style={{ flexDirection: row, gap: 10 }}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={asking}
+          onPress={() => void toggleCamera()}
+          style={({ pressed }) => [styles.button, { flex: 1, backgroundColor: cameraOn ? c.cardAlt : c.accent, borderColor: cameraOn ? c.border : c.accent }, pressed && { opacity: 0.85 }]}
+        >
+          {asking ? <ActivityIndicator color="#FFFFFF" /> : <>
+            <Ionicons name={cameraOn ? "close-outline" : "camera-outline"} size={20} color={cameraOn ? c.text : "#FFFFFF"} />
+            <Text style={[styles.buttonText, { color: cameraOn ? c.text : "#FFFFFF" }]}>{cameraOn ? tr("Close camera", "إغلاق الكاميرا") : tr("Open camera", "فتح الكاميرا")}</Text>
+          </>}
+        </Pressable>
+        {cameraOn ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Switch camera", "تبديل الكاميرا")} onPress={() => setFacing(facing === "back" ? "front" : "back")} style={({ pressed }) => [styles.button, styles.square, { backgroundColor: c.cardAlt, borderColor: c.border }, pressed && { opacity: 0.85 }]}>
+            <Ionicons name="camera-reverse-outline" size={22} color={c.text} />
+          </Pressable>
+        ) : null}
+      </View>
+      {notice ? <Text accessibilityRole="alert" style={[styles.notice, { color: c.text, backgroundColor: c.redSoft }, text]}>{notice}</Text> : null}
+    </View>
+  </>;
+
   return (
     <ScrollView
       ref={scrollRef}
       style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={[styles.content, Platform.OS === "android" && keyboardInset > 1 ? { paddingBottom: keyboardInset + 24 } : null]}
+      contentContainerStyle={[styles.content, twoColumns ? { ...page(1180), flexDirection: row, alignItems: "flex-start", gap: 20 } : null, Platform.OS === "android" && keyboardInset > 1 ? { paddingBottom: keyboardInset + 24 } : null]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       automaticallyAdjustKeyboardInsets
       showsVerticalScrollIndicator={false}
     >
-      {header}
+      {/* Held sideways, a tablet has the event on one side and the scanner on the other. */}
+      {twoColumns ? <View style={{ flex: 2, gap: 14 }}>{header}{manual}</View> : header}
 
-      {/* Result first, big and coloured, so door staff see it at a glance. */}
-      <View onLayout={(e) => { resultY.current = e.nativeEvent.layout.y; }}>
-        {feedback ? (
-          <View accessibilityLiveRegion="assertive" style={[styles.result, { backgroundColor: resultColor }]}>
-            <Ionicons name={feedback.outcome === "success" ? "checkmark-circle" : feedback.outcome === "offline" ? "cloud-offline" : feedback.outcome === "invalid" ? "close-circle" : "alert-circle"} size={64} color="#FFFFFF" />
-            <Text style={styles.resultTitle}>{resultTitle}</Text>
-            {feedback.attendeeName ? <Text style={styles.resultName}>{feedback.attendeeName}</Text> : null}
-            <Text style={styles.resultMessage}>{feedback.message}</Text>
-            <Pressable accessibilityRole="button" onPress={next} style={({ pressed }) => [styles.nextButton, pressed && { opacity: 0.85 }]}>
-              <Ionicons name="scan-outline" size={20} color="#0F172A" />
-              <Text style={styles.nextText}>{tr("Scan next ticket", "مسح التذكرة التالية")}</Text>
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-
-      <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-        <View style={{ flexDirection: row, alignItems: "center", gap: 10 }}>
-          <View style={[styles.iconBubble, { backgroundColor: c.cardAlt, borderColor: c.border }]}><Ionicons name="qr-code-outline" size={20} color={c.text} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.cardTitle, { color: c.text }, text]}>{tr("Scan with camera", "المسح بالكاميرا")}</Text>
-            <Text style={[styles.cardBody, { color: c.muted }, text]}>{tr("Point the camera at the QR code on the ticket.", "وجّه الكاميرا إلى رمز QR على التذكرة")}</Text>
-          </View>
-        </View>
-        {cameraOn && permission?.granted ? (
-          <View style={styles.cameraWrap}>
-            <CameraView
-              style={StyleSheet.absoluteFill}
-              facing={facing}
-              barcodeScannerSettings={{ barcodeTypes: ["qr", "code128", "code39", "ean13"] }}
-              onBarcodeScanned={feedback || busy ? undefined : ({ data }) => { void submit(data, true); }}
-              onMountError={() => { setCameraOn(false); setNotice(tr("The camera could not start. Type the ticket number below instead.", "تعذر تشغيل الكاميرا. اكتب رقم التذكرة بالأسفل")); }}
-            />
-            <View pointerEvents="none" style={styles.frame} />
-            {busy ? <View style={styles.cameraBusy}><ActivityIndicator color="#FFFFFF" size="large" /></View> : null}
-          </View>
-        ) : null}
-        <View style={{ flexDirection: row, gap: 10 }}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={asking}
-            onPress={() => void toggleCamera()}
-            style={({ pressed }) => [styles.button, { flex: 1, backgroundColor: cameraOn ? c.cardAlt : c.accent, borderColor: cameraOn ? c.border : c.accent }, pressed && { opacity: 0.85 }]}
-          >
-            {asking ? <ActivityIndicator color="#FFFFFF" /> : <>
-              <Ionicons name={cameraOn ? "close-outline" : "camera-outline"} size={20} color={cameraOn ? c.text : "#FFFFFF"} />
-              <Text style={[styles.buttonText, { color: cameraOn ? c.text : "#FFFFFF" }]}>{cameraOn ? tr("Close camera", "إغلاق الكاميرا") : tr("Open camera", "فتح الكاميرا")}</Text>
-            </>}
-          </Pressable>
-          {cameraOn ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={tr("Switch camera", "تبديل الكاميرا")} onPress={() => setFacing(facing === "back" ? "front" : "back")} style={({ pressed }) => [styles.button, styles.square, { backgroundColor: c.cardAlt, borderColor: c.border }, pressed && { opacity: 0.85 }]}>
-              <Ionicons name="camera-reverse-outline" size={22} color={c.text} />
-            </Pressable>
-          ) : null}
-        </View>
-        {notice ? <Text accessibilityRole="alert" style={[styles.notice, { color: c.text, backgroundColor: c.redSoft }, text]}>{notice}</Text> : null}
-      </View>
-
-      <View onLayout={(e) => { manualY.current = e.nativeEvent.layout.y; }} style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-        <View style={{ flexDirection: row, alignItems: "center", gap: 10 }}>
-          <View style={[styles.iconBubble, { backgroundColor: c.cardAlt, borderColor: c.border }]}><Ionicons name="keypad-outline" size={20} color={c.text} /></View>
-          <Text style={[styles.cardTitle, { color: c.text, flex: 1 }, text]}>{tr("Type ticket number", "اكتب رقم التذكرة")}</Text>
-        </View>
-        <TextInput
-          accessibilityLabel={tr("Ticket number", "رقم التذكرة")}
-          value={code}
-          onChangeText={setCode}
-          placeholder={tr("e.g. TKT-4BA02A7F9663", "مثال: TKT-4BA02A7F9663")}
-          placeholderTextColor={c.muted}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          autoComplete="off"
-          spellCheck={false}
-          returnKeyType="go"
-          onSubmitEditing={() => void submit(code)}
-          style={[styles.input, { color: c.text, backgroundColor: c.field, borderColor: c.fieldBorder }]}
-        />
-        <Text style={[styles.hint, { color: c.muted }, text]}>
-          {tr("Type the number printed under the QR code on the ticket. It starts with TKT-. Capital letters and spaces don't matter.", "اكتب الرقم المطبوع تحت رمز QR على التذكرة. يبدأ بـ TKT-. لا يهم استخدام الأحرف الكبيرة أو المسافات")}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          disabled={!code.trim() || busy || !!feedback}
-          onPress={() => void submit(code)}
-          style={({ pressed }) => [styles.button, { backgroundColor: c.accent, borderColor: c.accent }, (!code.trim() || busy || !!feedback) && { opacity: 0.45 }, pressed && { opacity: 0.85 }]}
-        >
-          {busy ? <ActivityIndicator color="#FFFFFF" /> : <>
-            <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" />
-            <Text style={[styles.buttonText, { color: "#FFFFFF" }]}>{tr("Check ticket", "تحقق من التذكرة")}</Text>
-          </>}
-        </Pressable>
-      </View>
+      {twoColumns ? <View style={{ flex: 3, gap: 14 }}>{scanner}</View> : <>{scanner}{manual}</>}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 120, gap: 14 },
+  content: { ...page(), padding: 16, paddingBottom: 120, gap: 14 },
   card: { borderRadius: 18, borderWidth: 1, padding: 16, gap: 14 },
   iconBubble: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   cardTitle: { fontSize: 17, fontWeight: "800" },
   cardBody: { fontSize: 13, lineHeight: 19, marginTop: 2 },
   cameraWrap: { height: 320, borderRadius: 16, overflow: "hidden", backgroundColor: "#000000" },
+  tabletFrame: { top: 60, bottom: 60, left: "50%", right: undefined, width: 320, marginLeft: -160 },
   frame: { position: "absolute", top: "18%", bottom: "18%", left: "18%", right: "18%", borderWidth: 3, borderColor: "rgba(255,255,255,0.9)", borderRadius: 18 },
   cameraBusy: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
   button: { minHeight: 52, borderRadius: 14, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16 },

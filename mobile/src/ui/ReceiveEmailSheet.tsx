@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
+import { page } from "./page";
 import { Text } from "./typography";
 import { confirmReceiveEmail, removeReceiveEmail, sendReceiveEmailCode } from "../api/nativeCustomer";
 import type { AppLocale } from "../features/nativeMarketplace";
@@ -45,7 +46,7 @@ export function ReceiveEmailSheet({ visible, prompt, locale, current, token, onC
   return <Modal visible={visible} transparent animationType="slide" onRequestClose={() => !busy && onClose()}>
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
       <Pressable accessibilityLabel={tr("Close", "إغلاق")} onPress={() => !busy && onClose()} style={{ flex: 1, backgroundColor: "rgba(2,6,23,0.7)", justifyContent: "flex-end" }}>
-        <Pressable onPress={() => undefined} style={{ backgroundColor: "white", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: 36, gap: 12 }}>
+        <Pressable onPress={() => undefined} style={{ ...page(560), backgroundColor: "white", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: 36, gap: 12 }}>
           <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: "#ECFEFF", alignItems: "center", justifyContent: "center", alignSelf: ar ? "flex-end" : "flex-start" }}><Feather name="mail" size={24} color="#0E7490" /></View>
           <Text style={{ fontSize: 22, fontWeight: "900", color: "#020617", textAlign: align }}>{prompt ? tr("Add your email so friends can send you tickets", "أضف بريدك ليتمكن أصدقاؤك من إرسال التذاكر إليك") : tr("Email for receiving tickets", "البريد لاستلام التذاكر")}</Text>
           {step === "email" ? <>

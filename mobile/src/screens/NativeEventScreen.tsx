@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from "react-native";
+import { Image, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "../ui/typography";
 import Feather from "@expo/vector-icons/Feather";
@@ -12,6 +12,7 @@ import { appPageUrl, checkoutAmounts, eventTitle, nativeEventDate, type AppLocal
 import type { DiscoverEvent } from "../types";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
 import { InAppPaymentSheet, type InAppPaymentOutcome } from "../ui/InAppPaymentSheet";
+import { page, useScreen } from "../ui/page";
 import { CoverVideo } from "../ui/CoverVideo";
 import { EventGallerySlider } from "../ui/EventGallerySlider";
 
@@ -40,7 +41,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     try { return new Date(value).toLocaleTimeString(ar ? "ar-BH" : "en-BH", { ...options, timeZone: event.timezone || "Asia/Bahrain" }); }
     catch { return new Date(value).toLocaleTimeString(ar ? "ar-BH" : "en-BH", { ...options, timeZone: "Asia/Bahrain" }); }
   };
-  const windowWidth = useWindowDimensions().width;
+  const { width: windowWidth, twoColumns } = useScreen();
   const customer = useCustomer();
   const setQuantities = (next: Record<string, number> | ((previous: Record<string, number>) => Record<string, number>)) => onQuantitiesChange(typeof next === "function" ? next(quantities) : next);
   const [busy, setBusy] = useState(false);
@@ -171,7 +172,7 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     }
     setError(outcome.message || tr("Payment was not completed. Please try again.", "لم يكتمل الدفع. يرجى المحاولة مرة أخرى."));
   }
-  return <ScrollView style={s.root} contentContainerStyle={s.content}>
+  const about = <>
     {event.coverVideo ? <View style={{ width: "100%", aspectRatio: Math.min(Math.max(event.coverVideo.width / event.coverVideo.height, 4 / 5), 16 / 9), borderRadius: 14, overflow: "hidden", backgroundColor: "#0B1120" }}>
       {event.coverImageUrl ? <Picture uri={event.coverImageUrl} width={windowWidth} style={{ width: "100%", height: "100%" }} resizeMode="cover" /> : null}
       <CoverVideo url={event.coverVideo.url} controls ar={ar} active={!reviewing && !paymentUrl} />
@@ -194,6 +195,8 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     {event.sponsors?.length ? <><Text style={[s.heading, direction(locale)]}>{tr("Sponsors & partners", "الرعاة والشركاء")}</Text>{event.sponsors.map((sponsor) => <Pressable key={sponsor.id} disabled={!sponsor.url} accessibilityRole={sponsor.url ? "link" : undefined} onPress={() => { if (sponsor.url) void Linking.openURL(sponsor.url).catch(() => undefined); }} style={[s.card, { flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 14 }]}>{sponsor.imageUrl ? <Image source={{ uri: sponsor.imageUrl }} style={{ width: 52, height: 52, borderRadius: 14 }} resizeMode="cover" /> : <View style={{ width: 52, height: 52, borderRadius: 14, backgroundColor: "#ECFEFF", alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#7C3AED", fontWeight: "900", fontSize: 20 }}>{sponsor.name.slice(0, 1).toUpperCase()}</Text></View>}<View style={{ flex: 1, gap: 2 }}><Text style={[s.muted, direction(locale), { color: "#0891B2", fontWeight: "900" }]}>{sponsor.kind === "exhibitor" ? tr("Exhibitor", "عارض") : sponsor.kind === "partner" ? tr("Partner", "شريك") : tr("Sponsor", "راعٍ")}</Text><Text style={[s.heading, direction(locale)]}>{sponsor.name}</Text>{sponsor.headline ? <Text numberOfLines={2} style={[s.muted, direction(locale)]}>{sponsor.headline}</Text> : null}</View></Pressable>)}</> : null}
     {faq.length ? <View style={s.card}><Text style={[s.heading, direction(locale)]}>{tr("Frequently asked questions", "الأسئلة الشائعة")}</Text>{faq.map((item, index) => { const open = openFaq === index; return <View key={index} style={{ borderTopWidth: index ? 1 : 0, borderColor: s.header.borderColor, paddingVertical: 8 }}><Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpenFaq(open ? -1 : index)} style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 8, minHeight: 36 }}><Text style={[s.body, direction(locale), { flex: 1, fontWeight: "800" }]}>{item.question}</Text><Feather name={open ? "chevron-up" : "chevron-down"} size={18} color="#7C3AED" /></Pressable>{open ? <Text style={[s.body, direction(locale)]}>{item.answer}</Text> : null}</View>; })}</View> : null}
     {terms.length ? <View style={s.card}><Text style={[s.heading, direction(locale)]}>{tr("Event terms", "شروط الفعالية")}</Text>{terms.map((item, index) => <Text key={index} style={[s.body, direction(locale)]}>• {item}</Text>)}</View> : null}
+  </>;
+  const tickets = <>
     <View style={s.card}>
     <Text style={s.heading}>{tr("Tickets", "التذاكر")}</Text>
     {hasReservedSeating ? <View style={[s.card, { gap: 12 }]}>
@@ -222,6 +225,13 @@ export function NativeEventScreen({ event, locale, saved, onSave, onSignIn, onTi
     </View>
     <PolicyRow title={tr("Terms and conditions", "الشروط والأحكام")} onPress={() => onOpenPage("/terms-of-service")} />
     <PolicyRow title={tr("Refund policy", "سياسة الاسترداد")} onPress={() => onOpenPage("/refund-policy")} />
+  </>;
+  return <ScrollView style={s.root} contentContainerStyle={[s.content, twoColumns && page(1240)]}>
+    {/* Held sideways, a tablet shows the tickets beside the event. */}
+    {twoColumns ? <View style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "flex-start", gap: 20 }}>
+      <View style={{ flex: 3, minWidth: 0, gap: 12 }}>{about}</View>
+      <View style={{ flex: 2, minWidth: 0, gap: 12 }}>{tickets}</View>
+    </View> : <>{about}{tickets}</>}
     <Modal visible={reviewing} animationType="slide" onRequestClose={closeReview}>
       <InAppPaymentSheet url={paymentUrl} siteHost={new URL(getApiBaseUrl()).hostname} locale={locale} onFinish={onPaymentFinished} />
       <View style={[s.root, { flex: 1 }]} {...edgeSwipe.panHandlers}>

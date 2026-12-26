@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, BackHandler, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, Alert, Animated, BackHandler, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
 import { NativePolicyScreen } from "./NativePolicyScreen";
@@ -28,6 +28,7 @@ import { NativeAccountScreen } from "./NativeAccountScreen";
 import { NativeConferenceScreen } from "./NativeConferenceScreen";
 import { NativeStaffScreen } from "./NativeStaffScreen";
 import { NativeEventScreen } from "./NativeEventScreen";
+import { useScreen } from "../ui/page";
 import { useCustomer } from "../features/customerContext";
 import { connectNativePush, markPushQuestionAsked, pushQuestionAsked, readPushPreferences, refreshNativePush, useNativePushNavigation } from "../features/nativePush";
 import { isPushConfigured } from "../config";
@@ -47,7 +48,20 @@ const copy = {
 export type TopArea = "below" | "picture" | "bar";
 
 /** One line of the search or favourites list. */
-type ListRow = { key: string; event: DiscoverEvent } | { key: string; heading: true } | { key: string; guide: WhatsOnItem };
+type ListItem = { key: string; event: DiscoverEvent } | { key: string; heading: true } | { key: string; guide: WhatsOnItem };
+/** On a tablet, events of the same kind share a line. */
+type ListRow = ListItem | { key: string; cells: ListItem[] };
+
+function inColumns(items: ListItem[], columns: number): ListRow[] {
+  if (columns === 1) return items;
+  const rows: { key: string; cells: ListItem[] }[] = [];
+  for (const item of items) {
+    const line = rows[rows.length - 1];
+    if (line && line.cells.length < columns && !("heading" in item) && ("event" in item ? "event" in line.cells[0] : "guide" in line.cells[0])) line.cells.push(item);
+    else rows.push({ key: item.key, cells: [item] });
+  }
+  return rows;
+}
 
 export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScreen({ initialLocale = "en", initialScreen = null, locked = false, onTopArea, onResting }: { initialLocale?: AppLocale; initialScreen?: "account" | null; /** Only shown behind the update panel: asks nothing and opens nothing. */ locked?: boolean; onTopArea: (value: TopArea) => void; /** True on the home page with nothing open: a moment when a message interrupts nobody. */ onResting: (value: boolean) => void }) {
   const appearance = useAppAppearance();
@@ -62,7 +76,7 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
   const [selected, setSelected] = useState<DiscoverEvent | null>(null);
   const [guideEvent, setGuideEvent] = useState<WhatsOnItem | null>(null);
   const insets = useSafeAreaInsets();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, tablet, twoColumns } = useScreen();
   const [rootHeight, setRootHeight] = useState(windowHeight - insets.bottom);
   const [scrolled, setScrolled] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -244,7 +258,9 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
   const resting = onHome && !guideEvent;
   useEffect(() => { onResting(resting); }, [onResting, resting]);
   const immersive = onHome && featured.length > 0;
-  const heroHeight = Math.max(520, rootHeight - 62 - 118);
+  // On a tablet held upright, only as tall as a picture from edge to edge and the words under it need.
+  const roomForHero = Math.max(520, rootHeight - 62 - 118);
+  const heroHeight = tablet ? Math.min(roomForHero, Math.round(windowWidth * 9 / 16) + insets.top + 60 + 270) : roomForHero;
   const topArea = !immersive ? "below" : scrolled ? "bar" : "picture";
   useLayoutEffect(() => { onTopArea(topArea); }, [onTopArea, topArea]);
   // The list starts at the top again each time the home page opens, so the bar starts clear too.
@@ -259,10 +275,11 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
   // "This week" and "Next week" show everything on a line of dates instead of a list.
   const week = tab === "search" && isWeek(filters.day) ? chosenDays(filters.day) : null;
 
-  const rows = useMemo<ListRow[]>(() => week ? [] : [
+  const columns = twoColumns ? 3 : tablet ? 2 : 1;
+  const rows = useMemo<ListRow[]>(() => week ? [] : inColumns([
     ...listed.map((event) => ({ key: event.id, event })),
     ...(guideResults.length ? [{ key: "guide-heading", heading: true as const }, ...guideResults.map((guide) => ({ key: `guide-${guide.id}`, guide }))] : []),
-  ], [guideResults, listed, !week]); // eslint-disable-line react-hooks/exhaustive-deps
+  ], columns), [columns, guideResults, listed, !week]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openSearch = useCallback((category: string) => { setQuery(""); setFilters({ ...noFilters, category }); setTab("search"); }, []);
   const openPageRef = useRef(openPage);
@@ -288,6 +305,31 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
     const next = locale === "en" ? "ar" : "en";
     setLocale(next);
     void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true)); reportPushLocale(next);
+  };
+
+  const listItem = (line: ListItem) => {
+    if ("heading" in line) return <View style={{ marginBottom: 5 }}><WhatsOnHeading locale={locale} /></View>;
+    if ("guide" in line) return <View style={{ paddingHorizontal: 16 }}><EventRow locale={locale} title={(rtl && line.guide.titleAr) || line.guide.title} date={whatsOnDates(line.guide, locale)} place={(rtl && line.guide.venueAr) || line.guide.venue} imageUrl={line.guide.imageUrl} onPress={() => setGuideEvent(line.guide)} /></View>;
+    const item = line.event;
+    return <View style={s.card}>
+    <Pressable accessibilityRole="button" accessibilityLabel={eventTitle(item, locale)} onPress={() => setSelected(item)}>
+      <View style={s.cover}>
+        {item.coverImageUrl ? <Picture uri={item.coverImageUrl} width={windowWidth} style={{ width: "100%", height: "100%" }} resizeMode="cover" /> : <View style={[s.cover, s.placeholder]}><BrandWordmark /></View>}
+        <LinearGradient colors={["transparent", "rgba(0,0,0,0.18)", "rgba(0,0,0,0.86)"]} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }} />
+        <View style={{ position: "absolute", left: 16, top: 16, borderRadius: 999, backgroundColor: "white", paddingHorizontal: 12, paddingVertical: 5 }}><Text style={{ fontSize: 12, fontWeight: "900", color: "#0F172A" }}>{eventPrice(item, locale)}</Text></View>
+        <View style={{ position: "absolute", left: 16, right: 16, bottom: 16, gap: 6 }}><Text style={{ color: "#A5F3FC", fontSize: 11, fontWeight: "900" }}>{date(item)}</Text><Text numberOfLines={2} style={{ color: "white", fontSize: 24, lineHeight: 27, fontWeight: "900", textAlign: rtl ? "right" : "left" }}>{eventTitle(item, locale)}</Text></View>
+      </View>
+      <View style={s.cardCopy}>
+        <Text style={[s.section, textDirection]} numberOfLines={2}>{eventTitle(item, locale)}</Text>
+        <Text style={[s.eyebrow, textDirection]}>{(rtl ? item.organizerNameAr : null) || item.organizerName || item.companyName}</Text>
+        {item.shortDescription ? <Text style={[s.meta, textDirection]} numberOfLines={2}>{(rtl ? item.shortDescriptionAr : null) || item.shortDescription}</Text> : null}
+        <View style={[s.row, rtl && s.reverse]}><Feather name="calendar" size={15} color="#2563EB" /><Text style={s.meta}>{date(item)}</Text></View>
+        <Text style={[s.meta, textDirection]} numberOfLines={1}>{(rtl ? item.venueNameAr : null) || item.venueName || item.companyName}</Text>
+        <View style={{ backgroundColor: "#2563EB", borderRadius: 999, paddingVertical: 11, marginTop: 12, alignItems: "center" }}><Text style={{ color: "white", fontSize: 14, fontWeight: "900" }}>{rtl ? "شراء التذاكر" : "Buy tickets"}</Text></View>
+      </View>
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={saved.includes(item.id) ? c.unsave : c.save} accessibilityState={{ selected: saved.includes(item.id) }} style={s.heart} onPress={() => toggleSaved(item.id)}><Feather name="heart" size={20} color={saved.includes(item.id) ? "#DB2777" : "#475569"} /></Pressable>
+    </View>;
   };
 
   return <View style={s.root} onLayout={(event) => { if (onHome) setRootHeight(event.nativeEvent.layout.height + (immersive ? 0 : insets.top)); }}>
@@ -319,30 +361,11 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
       </View>}
       ListEmptyComponent={tab === "home" ? <View style={{ gap: 26 }}>{events.length ? <DiscoveryShelves events={events} locale={locale} saved={saved} onSave={toggleSaved} onOpen={setSelected} onViewAll={openSearch} /> : null}<WhatsOnSection onOpen={setGuideEvent} guide={whatsOn} locale={locale} refreshing={busy} showEmpty={!events.length} onViewAll={openSearch} onListEvent={listEvent} /></View> : busy ? <ActivityIndicator color="#235CF5" accessibilityLabel={rtl ? "جار التحميل" : "Loading events"} /> : listed.length + guideResults.length ? null : <View style={{ paddingHorizontal: 16, gap: 14, alignItems: rtl ? "flex-end" : "flex-start" }}><Text style={[s.body, textDirection]}>{tab === "saved" ? c.emptySaved : c.empty}</Text>{tab === "search" && (query || filterCount(filters)) ? <Pressable accessibilityRole="button" onPress={() => openSearch("")} style={s.smallButton}><Text style={s.link}>{rtl ? "عرض جميع الفعاليات" : "Show all events"}</Text></Pressable> : null}</View>}
       ListFooterComponent={week ? listed.length + guideResults.length ? <EventTimeline days={week} events={listed} items={guideResults} locale={locale} onEvent={setSelected} onGuide={setGuideEvent} /> : null : null}
-      renderItem={({ item: line }) => {
-        if ("heading" in line) return <View style={{ marginBottom: 5 }}><WhatsOnHeading locale={locale} /></View>;
-        if ("guide" in line) return <View style={{ paddingHorizontal: 16 }}><EventRow locale={locale} title={(rtl && line.guide.titleAr) || line.guide.title} date={whatsOnDates(line.guide, locale)} place={(rtl && line.guide.venueAr) || line.guide.venue} imageUrl={line.guide.imageUrl} onPress={() => setGuideEvent(line.guide)} /></View>;
-        const item = line.event;
-        return <View style={s.card}>
-        <Pressable accessibilityRole="button" accessibilityLabel={eventTitle(item, locale)} onPress={() => setSelected(item)}>
-          <View style={s.cover}>
-            {item.coverImageUrl ? <Picture uri={item.coverImageUrl} width={windowWidth} style={{ width: "100%", height: "100%" }} resizeMode="cover" /> : <View style={[s.cover, s.placeholder]}><BrandWordmark /></View>}
-            <LinearGradient colors={["transparent", "rgba(0,0,0,0.18)", "rgba(0,0,0,0.86)"]} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }} />
-            <View style={{ position: "absolute", left: 16, top: 16, borderRadius: 999, backgroundColor: "white", paddingHorizontal: 12, paddingVertical: 5 }}><Text style={{ fontSize: 12, fontWeight: "900", color: "#0F172A" }}>{eventPrice(item, locale)}</Text></View>
-            <View style={{ position: "absolute", left: 16, right: 16, bottom: 16, gap: 6 }}><Text style={{ color: "#A5F3FC", fontSize: 11, fontWeight: "900" }}>{date(item)}</Text><Text numberOfLines={2} style={{ color: "white", fontSize: 24, lineHeight: 27, fontWeight: "900", textAlign: rtl ? "right" : "left" }}>{eventTitle(item, locale)}</Text></View>
-          </View>
-          <View style={s.cardCopy}>
-            <Text style={[s.section, textDirection]} numberOfLines={2}>{eventTitle(item, locale)}</Text>
-            <Text style={[s.eyebrow, textDirection]}>{(rtl ? item.organizerNameAr : null) || item.organizerName || item.companyName}</Text>
-            {item.shortDescription ? <Text style={[s.meta, textDirection]} numberOfLines={2}>{(rtl ? item.shortDescriptionAr : null) || item.shortDescription}</Text> : null}
-            <View style={[s.row, rtl && s.reverse]}><Feather name="calendar" size={15} color="#2563EB" /><Text style={s.meta}>{date(item)}</Text></View>
-            <Text style={[s.meta, textDirection]} numberOfLines={1}>{(rtl ? item.venueNameAr : null) || item.venueName || item.companyName}</Text>
-            <View style={{ backgroundColor: "#2563EB", borderRadius: 999, paddingVertical: 11, marginTop: 12, alignItems: "center" }}><Text style={{ color: "white", fontSize: 14, fontWeight: "900" }}>{rtl ? "شراء التذاكر" : "Buy tickets"}</Text></View>
-          </View>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={saved.includes(item.id) ? c.unsave : c.save} accessibilityState={{ selected: saved.includes(item.id) }} style={s.heart} onPress={() => toggleSaved(item.id)}><Feather name="heart" size={20} color={saved.includes(item.id) ? "#DB2777" : "#475569"} /></Pressable>
-      </View>;
-      }}
+      renderItem={({ item: line }) => "cells" in line
+        ? <View style={{ flexDirection: rtl ? "row-reverse" : "row", paddingHorizontal: 8 }}>
+          {"heading" in line.cells[0] ? <View style={{ flex: 1, marginHorizontal: -8 }}>{listItem(line.cells[0])}</View> : Array.from({ length: columns }, (_, index) => <View key={line.cells[index]?.key ?? index} style={{ flex: 1, marginHorizontal: -8 }}>{line.cells[index] ? listItem(line.cells[index]) : null}</View>)}
+        </View>
+        : listItem(line)}
     />}
     {immersive ? <HomeTopBar scrollY={scrollY} fade={fade} topInset={insets.top} locale={locale} dark={appearance.dark} userInitial={customer.session ? customer.session.name?.slice(0, 1).toUpperCase() || "M" : null}
       colors={{ background: s.root.backgroundColor, border: s.header.borderColor, icon: s.link.color }} onAppearance={appearance.toggle} onLanguage={switchLanguage} onAccount={() => openPage("/account")} /> : null}
@@ -352,7 +375,8 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
 });
 
 function MarketplaceDock({ s, rtl, active, onNavigate }: { s: typeof baseStyles; rtl: boolean; active: "home" | "search" | "saved" | "private" | "tickets" | null; onNavigate: (target: "home" | "search" | "saved" | "private" | "tickets") => void }) {
-  return <View accessibilityRole="tablist" style={[s.tabs, rtl && s.reverse]}>
+  const { width } = useScreen();
+  return <View accessibilityRole="tablist" style={[s.tabs, rtl && s.reverse, width > 712 && { paddingHorizontal: (width - 700) / 2 }]}>
     {(["home", "search", "saved", "private", "tickets"] as const).map((key) => {
       const selected = active === key;
       const label = { home: rtl ? "الرئيسية" : "Home", search: rtl ? "بحث" : "Search", saved: rtl ? "المفضلة" : "Favourite", private: rtl ? "فعالية خاصة" : "Private Event", tickets: rtl ? "تذاكري" : "My Tickets" }[key];
@@ -371,7 +395,7 @@ const baseStyles = StyleSheet.create({
   circleButton: { width: 36, height: 36, borderRadius: 999, borderWidth: 1, borderColor: "#E2E8F0", alignItems: "center", justifyContent: "center" },
   loginButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, height: 36, backgroundColor: "#0891B2", borderRadius: 999 },
   smallButton: { minHeight: 36, paddingHorizontal: 12, justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: "#E2E8F0" }, link: { color: "#334155", fontWeight: "700", fontSize: 13 },
-  content: { paddingVertical: 8, paddingBottom: 100, gap: 9, maxWidth: 700, width: "100%", alignSelf: "center" },
+  content: { paddingVertical: 8, paddingBottom: 100, gap: 9, width: "100%" },
   title: { fontSize: 29, fontWeight: "900", color: "#0F172A", lineHeight: 37 },
   meta: { color: "#53647A", fontSize: 14, lineHeight: 23, marginVertical: 6 },
   body: { color: "#334155", fontSize: 16, lineHeight: 27 },
@@ -381,7 +405,7 @@ const baseStyles = StyleSheet.create({
   section: { fontSize: 19, color: "#101B32", fontWeight: "700", lineHeight: 29 },
   heart: { position: "absolute", right: 12, top: 12, borderRadius: 24, backgroundColor: "white", width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   notice: { padding: 14, borderRadius: 16, backgroundColor: "#FFF1E5", marginVertical: 12 },
-  tabs: { position: "absolute", bottom: 0, alignSelf: "center", width: "100%", maxWidth: 700, flexDirection: "row", backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: "#E2E8F0", padding: 6, elevation: 8, shadowColor: "#0F172A", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 18 }, tab: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 48, gap: 3, paddingHorizontal: 2, borderRadius: 12 },
+  tabs: { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: "#E2E8F0", padding: 6, elevation: 8, shadowColor: "#0F172A", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 18 }, tab: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 48, gap: 3, paddingHorizontal: 2, borderRadius: 12 },
   activeTab: { backgroundColor: "#ECFEFF" }, tabIcon: { fontSize: 20, color: "#1E293B" }, tabText: { fontSize: 9, color: "#334155", fontWeight: "900", textAlign: "center" }, active: { color: "#2563EB" },
 });
 const darkStyles = StyleSheet.create({ ...baseStyles,

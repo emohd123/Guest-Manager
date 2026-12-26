@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Image, PixelRatio, Platform, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Image, PixelRatio, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { CoverVideo } from "./CoverVideo";
+import { page, useScreen } from "./page";
 import { Picture } from "./Picture";
 import { Text } from "./typography";
 import { whatsOnCategory } from "./WhatsOnSection";
@@ -47,8 +48,7 @@ export const FeaturedEvents = React.memo(function FeaturedEvents({ items, guide,
   items: FeaturedEvent[]; guide: WhatsOnGuide; locale: AppLocale; height: number; top: number;
   saved: string[]; onSave: (id: string) => void; onEvent: (event: DiscoverEvent) => void; onGuide: (item: WhatsOnItem) => void;
 }) {
-  const { width: windowWidth } = useWindowDimensions();
-  const width = Math.min(windowWidth, 700);
+  const { width } = useScreen();
   const ar = locale === "ar";
   const list = useRef<FlatList<FeaturedEvent>>(null);
   const touching = useRef(false);
@@ -94,7 +94,8 @@ function Card({ featured, active, guide, locale, width, height, top, saved, onSa
   const shape = video ? { w: video.width, h: video.height } : size;
   const ratio = shape ? shape.w / shape.h : 16 / 9;
   // Only an upright picture that is big enough fills the screen. Every other picture is shown whole, so it stays sharp.
-  const fills = !!shape && ratio < 0.9 && Math.max(width / shape.w, height / shape.h) * PixelRatio.get() <= MAX_STRETCH;
+  // A card wider than it is tall, on a tablet, would cut most of it away.
+  const fills = !!shape && ratio < 0.9 && width < height && Math.max(width / shape.w, height / shape.h) * PixelRatio.get() <= MAX_STRETCH;
 
   const own = featured.kind === "event" ? featured.event : null;
   const item = featured.kind === "guide" ? featured.item : null;
@@ -107,7 +108,7 @@ function Card({ featured, active, guide, locale, width, height, top, saved, onSa
     {fills ? <><Image accessible={false} source={{ uri: featured.imageUrl }} resizeMode="cover" style={[StyleSheet.absoluteFill, { width, height }]} />{video && active ? <CoverVideo url={video.url} /> : null}</> : <WholePoster uri={featured.imageUrl} ratio={ratio} sourceWidth={size?.w ?? 1120} width={width} height={height} top={top} video={active ? video?.url : undefined} />}
     <LinearGradient pointerEvents="none" colors={["rgba(5,8,20,0.6)", "rgba(5,8,20,0)", "rgba(5,8,20,0)", "rgba(5,8,20,0.8)", "rgba(5,8,20,0.94)"]} locations={[0, 0.2, 0.48, 0.74, 1]} style={StyleSheet.absoluteFill} />
     <View style={{ flex: 1, justifyContent: "flex-end", paddingHorizontal: 16, paddingBottom: 44 }}>
-      <View style={{ gap: 7 }}>
+      <View style={{ ...page(700), gap: 7 }}>
         {category ? <View style={{ alignSelf: ar ? "flex-end" : "flex-start", backgroundColor: "#FFFFFF2E", borderRadius: 99, paddingHorizontal: 11, paddingVertical: 4 }}><Text style={{ color: "white", fontSize: 11, lineHeight: 17, fontWeight: "700" }}>{category}</Text></View> : null}
         <Text numberOfLines={3} style={{ color: "white", fontSize: 31, lineHeight: ar ? 46 : 36, fontWeight: "900", textAlign: align }}>{title}</Text>
         {([["calendar", date], ["map-pin", venue]] as const).map(([icon, text]) => <View key={icon} style={{ flexDirection: row, alignItems: "center", gap: 8 }}><Feather name={icon} size={14} color="#A5F3FC" /><Text numberOfLines={1} style={{ flex: 1, color: "#E2E8F0", fontSize: 14, lineHeight: 22, fontWeight: "700", textAlign: align }}>{text}</Text></View>)}

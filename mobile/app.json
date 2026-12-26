@@ -2,7 +2,7 @@
   "expo": {
     "name": "iTicket",
     "slug": "events-hub",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "scheme": "eventshub",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -10,9 +10,9 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "info.iticket.app",
-      "buildNumber": "4",
+      "buildNumber": "5",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -45,7 +45,7 @@
       "supportUrl": "https://www.iticket.info/contact",
       "privacyPolicyUrl": "https://www.iticket.info/privacy-policy",
       "termsOfServiceUrl": "https://www.iticket.info/terms-of-service",
-      "appVersion": "1.0.3",
+      "appVersion": "1.0.4",
       "eas": {
         "projectId": "7c69d004-775a-4522-afb7-570888702e61"
       }

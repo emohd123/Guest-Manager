@@ -12,6 +12,7 @@ import type { PairingSession } from "../types";
 import type { AppLocale } from "../features/nativeMarketplace";
 import { normalizeNativeBarcode } from "../features/nativeMarketplace";
 import { useCustomer } from "../features/customerContext";
+import { page } from "../ui/page";
 import { ScanScreen, useKeyboardInset, useScanColors, type ScanColors, type ScanFeedback } from "./ScanScreen";
 
 type ScanApiResult = { status: string; result: string; attendeeName: string | null; message?: string | null; ticketEventName?: string | null };
@@ -345,7 +346,7 @@ const styles = StyleSheet.create({
   backButton: { minHeight: 40, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, alignItems: "center", gap: 2 },
   backText: { fontSize: 15, fontWeight: "700" },
   topTitle: { fontSize: 19, fontWeight: "900" },
-  pairContent: { padding: 16, paddingBottom: 120, gap: 14 },
+  pairContent: { ...page(560), padding: 16, paddingBottom: 120, gap: 14 },
   card: { borderRadius: 18, borderWidth: 1, padding: 16, gap: 12 },
   iconBubble: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   cardTitle: { fontSize: 20, fontWeight: "900" },

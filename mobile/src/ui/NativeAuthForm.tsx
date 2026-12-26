@@ -3,6 +3,7 @@ import { Pressable, ScrollView, View, type TextInputProps } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { LinearGradient } from "expo-linear-gradient";
+import { page } from "./page";
 import { Text, TextInput } from "./typography";
 import type { AppLocale } from "../features/nativeMarketplace";
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -54,7 +55,7 @@ export function NativeAuthForm(props: NativeAuthFormProps) {
   useEffect(() => { let active = true; void appleSignInAvailable().then((ok) => { if (active) setApple(ok); }); return () => { active = false; }; }, []);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 28, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ ...page(520), paddingHorizontal: 20, paddingTop: 28, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={{ color: c.text, fontSize: 34, lineHeight: 41, fontWeight: "900", letterSpacing: -0.8, textAlign: align }}>
         {signup ? tr("Create your account", "أنشئ حسابك") : tr("Welcome back", "مرحباً بعودتك")}
       </Text>

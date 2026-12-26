@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FlatList, Linking, Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { FlatList, Linking, Modal, Pressable, ScrollView, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Picture } from "./Picture";
+import { page, useScreen } from "./page";
 import { Text } from "./typography";
 import { useAppAppearance } from "../features/appAppearance";
 import { bahrainDate, chosenDays, discoveryCategories, type SearchFilters } from "../features/discoveryFilters";
@@ -77,7 +78,7 @@ export function WhatsOnHeading({ locale }: { locale: AppLocale }) {
 /** The home page rows. */
 export const WhatsOnSection = React.memo(function WhatsOnSection({ guide, locale, refreshing, showEmpty, onOpen, onViewAll, onListEvent }: { guide: WhatsOnGuide; locale: AppLocale; refreshing: boolean; showEmpty: boolean; onOpen: (item: WhatsOnItem) => void; onViewAll: (category: string) => void; onListEvent: () => void }) {
   const { dark } = useAppAppearance();
-  const { width } = useWindowDimensions();
+  const { width, tablet } = useScreen();
   const ar = locale === "ar";
   const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
   const fg = dark ? "#F1F5F9" : "#101B32", muted = dark ? "#A4B4CB" : "#53647A", accent = dark ? "#67E8F9" : "#007F99";
@@ -122,7 +123,7 @@ export const WhatsOnSection = React.memo(function WhatsOnSection({ guide, locale
     {now.length ? <>{heading(ar ? "هذا الأسبوع" : "This week")}
       {cards(now)}</> : null}
     {later.length ? <>{heading(ar ? "قريبًا" : "Coming up")}
-      <View style={{ paddingHorizontal: 16, gap: 9 }}>{later.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onOpen(item)} style={{ flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 66 }}>
+      <View style={{ paddingHorizontal: 16, gap: 9, ...(tablet ? { flexDirection: row, flexWrap: "wrap" as const } : {}) }}>{later.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onOpen(item)} style={{ ...(tablet ? { width: Math.floor((width - 41) / 2) } : {}), flexDirection: row, alignItems: "center", borderRadius: 12, overflow: "hidden", backgroundColor: surface, minHeight: 66 }}>
         <View style={{ width: 54, alignSelf: "stretch", alignItems: "center", justifyContent: "center", backgroundColor: block }}><Text style={{ color: fg, fontSize: 17, lineHeight: 23, fontWeight: "800" }}>{whatsOnDay(item.from, locale, { day: "numeric" })}</Text><Text style={{ color: muted, fontSize: 11, lineHeight: 17 }}>{whatsOnDay(item.from, locale, { month: "short" })}</Text></View>
         <View style={{ flex: 1, paddingHorizontal: 11, paddingVertical: 9, gap: 2 }}><Text numberOfLines={1} style={{ color: fg, fontSize: 13, lineHeight: 20, fontWeight: "700", textAlign: align }}>{title(item)}</Text><Text numberOfLines={1} style={{ color: muted, fontSize: 11, lineHeight: 17, textAlign: align }}>{label(item)} · {venue(item)}</Text></View>
         {/* Absolute, so the picture fills the row and never sets its height. */}
@@ -139,14 +140,14 @@ export const WhatsOnSection = React.memo(function WhatsOnSection({ guide, locale
 /** One guide event with its date, place and link, sliding up from the bottom. */
 export function WhatsOnDetails({ guide, item: open, locale, onClose }: { guide: WhatsOnGuide; item: WhatsOnItem | null; locale: AppLocale; onClose: () => void }) {
   const { dark } = useAppAppearance();
-  const { width } = useWindowDimensions();
+  const { width } = useScreen();
   const ar = locale === "ar";
   const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
   const fg = dark ? "#F1F5F9" : "#101B32", muted = dark ? "#A4B4CB" : "#53647A", accent = dark ? "#67E8F9" : "#007F99";
   const surface = dark ? "#181818" : "#F1F5FC", block = dark ? "#111111" : "#E5EBF5";
   const illustration = ar ? "صورة توضيحية" : "Illustration photo";
   return <Modal visible={!!open} transparent animationType="slide" onRequestClose={() => onClose()}><View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000A" }}>
-    {open ? <View style={{ maxHeight: "90%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF" }}><ScrollView>
+    {open ? <View style={{ ...page(600), maxHeight: "90%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF" }}><ScrollView>
       <View style={{ aspectRatio: 16 / 9, backgroundColor: block }}><Picture uri={open.imageUrl} width={width} style={{ width: "100%", height: "100%" }} resizeMode="cover" /><Pressable accessibilityRole="button" accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => onClose()} style={{ position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "#0F172ABF", alignItems: "center", justifyContent: "center" }}><Feather name="x" size={20} color="white" /></Pressable></View>
       {!open.officialImage || open.imageCredit ? <Text style={{ color: muted, fontSize: 11, lineHeight: 17, paddingHorizontal: 18, paddingTop: 10, textAlign: align }}>{[open.officialImage ? "" : illustration, open.imageCredit].filter(Boolean).join(" · ")}</Text> : null}
       <View style={{ padding: 18, gap: 12 }}>

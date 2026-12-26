@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Image, Linking, Modal, Platform, Pressable, S
 import Feather from "@expo/vector-icons/Feather";
 import * as DocumentPicker from "expo-document-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { page } from "../ui/page";
 import { Text, TextInput } from "../ui/typography";
 import { LinearGradient } from "expo-linear-gradient";
 import { direction, NativeButton, NativeField, useNativeStyles } from "../ui/native-kit";
@@ -322,7 +323,7 @@ function DetailView({ code, locale, tr, onSignIn, onManage }: { code: string; lo
       <View style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: L.goldSoft, alignItems: "center", justifyContent: "center", backgroundColor: L.iconBg }}><Feather name={icon} size={16} color={L.gold} /></View>
       <View style={{ flex: 1 }}><Text style={[{ color: L.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.4 }, direction(locale)]}>{label}</Text><Text style={[{ color: L.text, fontSize: 16, fontWeight: "700", marginTop: 2 }, direction(locale)]}>{value}</Text></View>
     </View>;
-  return <ScrollView ref={scrollRef} automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" style={{ flex: 1, backgroundColor: L.bg }} contentContainerStyle={{ padding: 18, paddingBottom: 110, gap: 18 }} keyboardShouldPersistTaps="handled">
+  return <ScrollView ref={scrollRef} automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" style={{ flex: 1, backgroundColor: L.bg }} contentContainerStyle={{ ...page(), padding: 18, paddingBottom: 110, gap: 18 }} keyboardShouldPersistTaps="handled">
     {list.imageUrl ? <View style={{ borderRadius: 28, padding: 1.5, overflow: "hidden" }}>
       <LinearGradient colors={[L.goldLight, L.gold, L.goldDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <View style={{ borderRadius: 27, overflow: "hidden" }}><FullImage uri={list.imageUrl} radius={27} /></View>
