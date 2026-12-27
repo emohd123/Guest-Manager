@@ -1,5 +1,6 @@
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { reportProblem } from "../features/problemReports";
 
 type Props = {
   children: React.ReactNode;
@@ -18,6 +19,7 @@ export class AppErrorBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error("[AppErrorBoundary] Unhandled render error", error, errorInfo);
+    void reportProblem("crash", error.message, `${error.stack ?? ""}\n${errorInfo.componentStack ?? ""}`);
   }
 
   private reset = () => {
@@ -33,16 +35,15 @@ export class AppErrorBoundary extends React.Component<Props, State> {
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.card}>
           <Text style={styles.eyebrow}>iTicket</Text>
-          <Text style={styles.title}>The app hit a startup problem</Text>
+          <Text style={styles.title}>Something went wrong</Text>
           <Text style={styles.body}>
-            We kept the app from closing so you can retry. If this keeps happening,
-            install the latest APK and we can inspect the device log next.
+            Sorry about that. Our team has been told. Please try again.
           </Text>
-          <Text selectable style={styles.errorText}>
-            {this.state.error.message}
+          <Text style={styles.arabic}>
+            نعتذر عن هذا الخطأ. تم إبلاغ فريقنا. يرجى المحاولة مرة أخرى.
           </Text>
           <Pressable onPress={this.reset} style={styles.button}>
-            <Text style={styles.buttonText}>Try again</Text>
+            <Text style={styles.buttonText}>Try again · حاول مرة أخرى</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -85,10 +86,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
-  errorText: {
-    color: "#FCA5A5",
-    fontSize: 13,
-    lineHeight: 18,
+  arabic: {
+    color: "#D1D5DB",
+    fontSize: 15,
+    lineHeight: 24,
+    textAlign: "right",
+    writingDirection: "rtl",
   },
   button: {
     marginTop: 8,
