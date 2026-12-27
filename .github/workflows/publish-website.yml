@@ -1,0 +1,64 @@
+name: Publish website
+
+# Builds main on Vercel as a hidden copy, checks it, and only then puts it on www.iticket.info.
+# This repository is public: never add pull_request or pull_request_target here.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time, and never stop one halfway.
+concurrency:
+  group: publish-website
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'emohd123/Guest-Manager' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERCEL_CLI: vercel@69.10.0
+      VERCEL_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # Vercel does the build, because its hidden settings can't be downloaded here.
+      - name: Build a hidden copy on Vercel
+        id: build
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::The VERCEL_TOKEN secret is missing"; exit 1; fi
+          url=$(npx --yes "$VERCEL_CLI" deploy --prod --skip-domain --yes --token="$VERCEL_TOKEN" | grep -oE 'https://[a-z0-9-]+\.vercel\.app' | tail -n 1)
+          if [ -z "$url" ]; then echo "::error::Vercel gave no address for the new copy"; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Check the hidden copy
+        env:
+          SITE: ${{ steps.build.outputs.url }}
+        run: node scripts/check-website.mjs "$SITE"
+
+      - name: Put it on www.iticket.info
+        env:
+          SITE: ${{ steps.build.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes "$VERCEL_CLI" promote "$SITE" --yes --timeout 3m --token="$VERCEL_TOKEN"
+
+      - name: Check the live website
+        run: node scripts/check-website.mjs https://www.iticket.info
