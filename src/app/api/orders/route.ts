@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
 import { promoLimitMessage } from "@/lib/promo-limit";
 import { eventRequiresSeats } from "@/server/seat-map-required";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getStripeClient } from "@/lib/stripe";
 import { toStripeUnitAmount } from "@/lib/marketplace";
 import { getDb } from "@/server/db";
@@ -185,8 +185,20 @@ export async function POST(request: NextRequest) {
     // Seat map events cost what the chosen seats cost. Without held seats the
     // order would fall back to the ticket type's own price, often 0.
     const seating = await eventRequiresSeats(db, event[0].id, event[0].settings);
-    if ((seating === "own" && !seatHoldToken) || (seating === "seats.io" && !selectedSeatIds?.length)) {
+    if (seating === "seats.io" && !selectedSeatIds?.length) {
       return NextResponse.json({ error: "Please choose your seats on the seat map first." }, { status: 400 });
+    }
+    if (seating === "own" && !seatHoldToken) {
+      // Tickets without a seat (general admission) can still be sold at their own
+      // price. A ticket type priced 0 is only the seat map's base, so it needs seats.
+      const wanted = cartItems.map((item) => item.ticketTypeId).filter(Boolean);
+      const types = wanted.length
+        ? await db.select({ id: ticketTypes.id, price: ticketTypes.price }).from(ticketTypes).where(and(eq(ticketTypes.eventId, event[0].id), inArray(ticketTypes.id, wanted)))
+        : [];
+      const plainTickets = wanted.length > 0 && !selectedSeatIds?.length && wanted.every((id) => Number(types.find((type) => type.id === id)?.price ?? 0) > 0);
+      if (!plainTickets) {
+        return NextResponse.json({ error: "Please choose your seats on the seat map first." }, { status: 400 });
+      }
     }
     if (seating !== "seats.io" && selectedSeatIds?.length && !seatHoldToken) {
       return NextResponse.json({ error: "Your seat hold expired. Please select your seats again." }, { status: 409 });
