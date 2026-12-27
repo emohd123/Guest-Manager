@@ -1,6 +1,7 @@
 import type { WhatsOnGuide } from "../features/whatsOn";
 import type { DiscoverEvent, PairingSession, SummaryMetrics } from "../types";
 import { getApiBaseUrl } from "../config";
+import { reportServerFault } from "../features/problemReports";
 
 const baseUrl = getApiBaseUrl();
 
@@ -57,6 +58,7 @@ async function apiRequest<T>(
   }
 
   if (!response.ok) {
+    reportServerFault(response.status, path, options.method);
     let message = `Request failed: ${response.status}`;
     try {
       const data = (await response.json()) as { error?: string };

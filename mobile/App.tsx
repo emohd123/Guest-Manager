@@ -18,7 +18,9 @@ import { UpdateRequiredScreen } from "./src/screens/UpdateRequiredScreen";
 import { preloadHome } from "./src/api/mobileClient";
 // Says whether a notification shows while the app is open, so it has to load with the app.
 import "./src/features/nativeNotifications";
+import { watchForProblems } from "./src/features/problemReports";
 
+watchForProblems();
 preloadHome();
 
 // Saved once the welcome slides were finished or skipped on this phone.

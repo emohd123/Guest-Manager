@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "../config";
+import { reportServerFault } from "../features/problemReports";
 import type { VisitorSession, VisitorSessionItem } from "../types";
 
 export class NativeApiError extends Error {
@@ -12,6 +13,7 @@ export async function nativeRequest<T>(path: string, token?: string, init: Reque
       headers: { ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         "x-iticket-native": "1",
         ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } });
+    reportServerFault(response.status, path, init.method);
     const payload = await response.json();
     if (!response.ok) throw new NativeApiError(payload.error || "Please try again.", response.status);
     return payload as T;
