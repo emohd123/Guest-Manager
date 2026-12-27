@@ -106,11 +106,31 @@ async function findBenefitOrder(trackId: string) {
   return order ?? null;
 }
 
+async function findBenefitOrderByPaymentId(paymentId: string) {
+  if (!/^\d+$/.test(paymentId)) return null;
+  const db = getDb();
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.paymentMethod, "benefit"), sql`${orders.metadata}->'benefit'->>'paymentId' = ${paymentId}`))
+    .limit(1);
+  return order ?? null;
+}
+
 export type BenefitOutcome = PaymentOutcome;
 
-/** Marks a pending BENEFIT order as failed (called from the error URL). */
-export async function failBenefitOrder(trackId: string, reason: string, detail?: string): Promise<BenefitOutcome> {
-  const order = await findBenefitOrder(trackId);
+/**
+ * Marks a pending BENEFIT order as failed (called from the error URL).
+ * BENEFIT does not always send the track id back on a declined or cancelled
+ * payment, so the payment id is used to find the order when it is missing.
+ */
+export async function failBenefitOrder(
+  trackId: string,
+  reason: string,
+  detail?: string,
+  paymentId?: string,
+): Promise<BenefitOutcome> {
+  const order = (trackId ? await findBenefitOrder(trackId) : null) ?? (paymentId ? await findBenefitOrderByPaymentId(paymentId) : null);
   if (!order) return { status: "not_found", message: reason };
   if (order.status === "pending") {
     const metadata = order.metadata as BenefitOrderMetadata;
@@ -132,9 +152,9 @@ export async function completeBenefitPayment(
   payment: BenefitPaymentResult,
   appBaseUrl: string,
 ): Promise<BenefitOutcome> {
-  const order = await findBenefitOrder(payment.trackId);
+  const order = (await findBenefitOrder(payment.trackId)) ?? (payment.paymentId ? await findBenefitOrderByPaymentId(payment.paymentId) : null);
   if (!order) {
-    console.error("[benefit] Result for unknown track id:", payment.trackId);
+    console.error("[benefit] Result for unknown track id:", payment.trackId, payment.paymentId);
     return { status: "not_found", message: "We could not find this order." };
   }
 

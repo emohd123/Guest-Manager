@@ -24,9 +24,11 @@ async function handle(request: NextRequest) {
     outcome = { status: "failed", message: "BENEFIT payments are not available right now." };
   } else if (!trandata) {
     const trackId = getParam(params, "trackid");
+    const paymentId = getParam(params, "paymentid");
     const reason = "The payment was not completed. No money was taken.";
     const detail = [getParam(params, "Error"), getParam(params, "ErrorText")].filter(Boolean).join(" ");
-    outcome = trackId ? await failBenefitOrder(trackId, reason, detail) : { status: "failed", message: reason };
+    console.warn("[benefit] Response URL without trandata:", { method: request.method, keys: [...new Set([...params.keys()])], trackId, paymentId, detail });
+    outcome = trackId || paymentId ? await failBenefitOrder(trackId, reason, detail, paymentId) : { status: "failed", message: reason };
   } else {
     try {
       const payment = parseBenefitTrandata(trandata);
