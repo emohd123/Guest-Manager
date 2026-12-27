@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { sendEmail } from "@/lib/send-email";
 import { getAppUrl } from "@/lib/app-urls";
 import { SUPPORT_EMAIL, supportReplyTo } from "@/lib/support-email";
 
@@ -56,7 +57,7 @@ export async function sendTransferRequestEmail(data: { to: string; fromName: str
     ],
     button: { label: "View ticket request", href: data.link },
   });
-  return resend.emails.send({
+  return sendEmail(resend, {
     from,
     replyTo: supportReplyTo(),
     to: data.to,
@@ -76,7 +77,7 @@ export async function sendTransferAcceptedEmail(data: { to: string; toName: stri
     ],
     button: { label: "My tickets", href: data.link },
   });
-  return resend.emails.send({
+  return sendEmail(resend, {
     from,
     replyTo: supportReplyTo(),
     to: data.to,
@@ -96,7 +97,7 @@ export async function sendTransferDeclinedEmail(data: { to: string; toEmail: str
     ],
     button: { label: "My tickets", href: data.link },
   });
-  return resend.emails.send({
+  return sendEmail(resend, {
     from,
     replyTo: supportReplyTo(),
     to: data.to,
@@ -117,7 +118,7 @@ export async function sendReceiveEmailCode(data: { to: string; code: string }) {
       `<span style="color:#6b7280;font-size:13px;">The code works for 15 minutes. If you didn't ask for it, you can ignore this email.</span>`,
     ],
   });
-  const result = await resend.emails.send({
+  const result = await sendEmail(resend, {
     from,
     replyTo: supportReplyTo(),
     to: data.to,

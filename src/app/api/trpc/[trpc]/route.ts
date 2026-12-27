@@ -11,6 +11,10 @@ const handler = (req: Request) =>
     req,
     router: appRouter,
     createContext: createTRPCContext,
+    // Wrong input or missing access is an answer, not a fault. The rest is reported.
+    onError: ({ error, path }) => {
+      if (error.code === "INTERNAL_SERVER_ERROR") console.error(`[dashboard] ${path ?? "unknown"} failed:`, error.cause ?? error);
+    },
   });
 
 export { handler as GET, handler as POST };

@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { sendEmail } from "@/lib/send-email";
 import { supportReplyTo } from "@/lib/support-email";
 import { render } from "@react-email/components";
 import TicketEmail from "@/emails/TicketEmail";
@@ -154,7 +155,7 @@ export async function sendTicketEmail({
       }
     }
 
-    const data = await resend.emails.send(sendOptions);
+    const data = await sendEmail(resend, sendOptions);
 
     try {
       const supabase = createSupabaseAdminClient();
@@ -176,8 +177,9 @@ export async function sendTicketEmail({
           email_address: toEmail,
           subject: sendOptions.subject as string,
           type: "Ticket sent",
-          state: "Sending",
+          state: data.error ? "Failed" : "Sending",
           status: "Unopened",
+          reason: data.error?.message ?? null,
           resend_id: data.data?.id,
         });
 
@@ -189,6 +191,7 @@ export async function sendTicketEmail({
       console.error("Failed to log email to db:", logErr);
     }
 
+    if (data.error) return { success: false, code: "EMAIL_SEND_FAILED", error: new Error(data.error.message) };
     return { success: true, data };
   } catch (error) {
     console.error("Error sending ticket email:", error);

@@ -168,7 +168,7 @@ export async function resendOrderTickets(orderId: string, companyId: string, app
       }),
     ),
   );
-  const sent = results.filter((result) => result.status === "fulfilled").length;
+  const sent = results.filter((result) => result.status === "fulfilled" && result.value).length;
   return { sent, total: sendable.length, emails: [...new Set(sendable.map((row) => row.attendeeEmail!))] };
 }
 

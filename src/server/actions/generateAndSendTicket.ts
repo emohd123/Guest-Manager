@@ -7,6 +7,7 @@
 import { createTicketQrPayload } from "@/lib/ticket-qr";
 import { eventLocalTime, ticketExpiry } from "@/lib/timezones";
 import { renderToBuffer } from "@react-pdf/renderer";
+import { sendEmail } from "@/lib/send-email";
 import { supportReplyTo } from "@/lib/support-email";
 import type { DocumentProps } from "@react-pdf/renderer";
 import React, { type ReactElement } from "react";
@@ -58,7 +59,8 @@ async function eventCoverUrl(ticketId: string): Promise<string | null> {
   }
 }
 
-export async function generateAndSendTicket(payload: TicketEmailPayload): Promise<void> {
+/** Returns whether the email was accepted for sending. */
+export async function generateAndSendTicket(payload: TicketEmailPayload): Promise<boolean> {
   const {
     ticketId,
     toEmail,
@@ -178,8 +180,8 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
   // 4. Send ticket email
   const resendApiKey = process.env.RESEND_API_KEY;
   if (!resendApiKey) {
-    console.log("[generateAndSendTicket] RESEND_API_KEY not set — skipping email");
-    return;
+    console.error("[generateAndSendTicket] RESEND_API_KEY is not set, so no ticket email was sent");
+    return false;
   }
 
   const resend = new Resend(resendApiKey);
@@ -247,9 +249,10 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
   // Organizer's own reply-to if they set one, otherwise iTicket support.
   sendOptions.replyTo = ticketSentEmail.replyTo || supportReplyTo();
 
+  let refused: string | null = null;
   try {
-    const data = await resend.emails.send(sendOptions);
-    console.log(`[generateAndSendTicket] Email sent to ${toEmail}`);
+    const data = await sendEmail(resend, sendOptions);
+    refused = data.error?.message ?? null;
     
     // Log the sent email to the database
     try {
@@ -264,15 +267,18 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
           emailAddress: toEmail,
           subject: sendOptions.subject as string,
           type: "Ticket sent",
-          state: "Sending",
+          state: refused ? "Failed" : "Sending",
           status: "Unopened",
           resendId: data.data?.id,
+          reason: refused,
         });
       }
     } catch (logErr) {
       console.error("[generateAndSendTicket] Failed to log email to db:", logErr);
     }
+    return !refused;
   } catch (emailErr) {
     console.error("[generateAndSendTicket] Email send failed:", emailErr);
+    return false;
   }
 }
