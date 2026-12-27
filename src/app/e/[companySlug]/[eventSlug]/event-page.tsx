@@ -546,7 +546,13 @@ export function PublicEventPage({
       0,
     );
     let seatHoldToken: string | undefined;
-    if (hasNativeSeatMap) {
+    // No seats picked: ordinary tickets (general admission) at their own price.
+    const buyingSeats = hasNativeSeatMap && selectedSeatIds.length > 0;
+    if (hasNativeSeatMap && !buyingSeats && cartItems.some((item) => !(item.price > 0) && publicPage.isPaidEvent)) {
+      toast.error(`Select ${requestedQuantity} seat${requestedQuantity === 1 ? "" : "s"} before checkout.`);
+      return;
+    }
+    if (buyingSeats) {
       if (selectedSeatIds.length !== requestedQuantity) {
         toast.error(
           `Select ${requestedQuantity} seat${requestedQuantity === 1 ? "" : "s"} before checkout.`,
@@ -569,7 +575,7 @@ export function PublicEventPage({
     }
     // Show each chosen seat (section, row, seat and its own price) on checkout.
     const checkoutItems =
-      hasNativeSeatMap && seatItems?.length === selectedSeatIds.length && cartItems[0]
+      buyingSeats && seatItems?.length === selectedSeatIds.length && cartItems[0]
         ? seatItems.reduce<Array<Record<string, any>>>((lines, seat) => {
             const price = publicPage.isPaidEvent ? seat.price : 0;
             const last = lines[lines.length - 1];
@@ -591,7 +597,7 @@ export function PublicEventPage({
       event: eventSlug,
       items: JSON.stringify(checkoutItems),
     });
-    if (selectedSeatIds.length) checkoutParams.set("seats", selectedSeatIds.join(","));
+    if (buyingSeats || (!hasNativeSeatMap && selectedSeatIds.length)) checkoutParams.set("seats", selectedSeatIds.join(","));
     if (seatHoldToken) checkoutParams.set("hold", seatHoldToken);
     window.location.assign(`/checkout/tickets?${checkoutParams.toString()}`);
   };
