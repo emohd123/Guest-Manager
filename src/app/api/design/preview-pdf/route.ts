@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadStaffAccess } from "@/server/auth/staff-access";
 import QRCode from "qrcode";
 import { TicketPDFDocument, type TicketPDFData, type TicketPDFDesign } from "@/lib/pdf/TicketPDF";
+import { loadTicketPicture } from "@/lib/pdf/ticket-picture";
 import React from "react";
 
 export async function POST(req: NextRequest) {
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
       price:        "Free",
       orderNumber:  "PREVIEW-001",
       qrCodeDataUri,
-      design,
+      design: { ...design, backgroundImageUrl: await loadTicketPicture([design.backgroundImageUrl], req.url) },
     };
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

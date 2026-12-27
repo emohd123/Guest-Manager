@@ -8,6 +8,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import type { DocumentProps } from "@react-pdf/renderer";
 import type { JSXElementConstructor, ReactElement } from "react";
 import { TicketPDFDocument } from "@/lib/pdf/TicketPDF";
+import { loadTicketPicture } from "@/lib/pdf/ticket-picture";
 import { formatMoney } from "@/lib/marketplace";
 import { generateQRCodeDataUri } from "@/server/utils/qrcode";
 import { createTicketQrPayload, isTicketExpired } from "@/lib/ticket-qr";
@@ -191,6 +192,11 @@ export async function GET(
       ? format(eventLocalTime(event.starts_at), "MMM d, yyyy • h:mm a")
       : undefined;
 
+    const picture = await loadTicketPicture(
+      [ticketDesign.backgroundImageUrl, event?.cover_image_url, publicPage.coverImage, publicPage.heroImage],
+      req.url,
+    );
+
     const pdfElement = React.createElement(TicketPDFDocument, {
       data: {
         eventName: event?.title ?? "Event",
@@ -206,7 +212,7 @@ export async function GET(
         qrCodeDataUri,
         logoUrl: new URL("/iticket-mark.png", req.url).toString(),
         design: {
-          backgroundImageUrl: ticketDesign.backgroundImageUrl ?? event?.cover_image_url ?? publicPage.coverImage ?? publicPage.heroImage ?? undefined,
+          backgroundImageUrl: picture,
           labelColor: ticketDesign.labelColor ?? "#2563EB",
           textColor: ticketDesign.textColor ?? "#111111",
           showVisitorCode: ticketDesign.showVisitorCode,

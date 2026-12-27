@@ -16,10 +16,11 @@ import { render } from "@react-email/components";
 import { nanoid } from "nanoid";
 import { generateQRCodeDataUri, generateAndUploadQRCode } from "@/server/utils/qrcode";
 import { TicketPDFDocument } from "@/lib/pdf/TicketPDF";
+import { loadTicketPicture } from "@/lib/pdf/ticket-picture";
 import { AgendaPDFDocument } from "@/lib/pdf/AgendaPDF";
 import TicketEmail from "@/emails/TicketEmail";
 import { getDb } from "@/server/db";
-import { tickets, sentEmails } from "@/server/db/schema";
+import { events, tickets, sentEmails } from "@/server/db/schema";
 import { eq } from "drizzle-orm";
 
 export interface TicketEmailPayload {
@@ -39,6 +40,22 @@ export interface TicketEmailPayload {
   eventSettings?: any;
   /** Unique visitor code for this event (shown on ticket when showVisitorCode is enabled) */
   visitorCode?: string;
+}
+
+/** The event's cover picture, looked up here so every kind of ticket email gets it. */
+async function eventCoverUrl(ticketId: string): Promise<string | null> {
+  try {
+    const [row] = await getDb()
+      .select({ cover: events.coverImageUrl })
+      .from(tickets)
+      .innerJoin(events, eq(events.id, tickets.eventId))
+      .where(eq(tickets.id, ticketId))
+      .limit(1);
+    return row?.cover ?? null;
+  } catch (error) {
+    console.error("[generateAndSendTicket] Could not look up the event picture:", error);
+    return null;
+  }
 }
 
 export async function generateAndSendTicket(payload: TicketEmailPayload): Promise<void> {
@@ -91,6 +108,11 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
   let pdfBuffer: any = null;
 
   try {
+    // The same picture as the ticket download: the ticket's own design first, then the event cover.
+    const picture = await loadTicketPicture(
+      [ticketDesign.backgroundImageUrl, await eventCoverUrl(ticketId), page.coverImage, page.heroImage],
+      appBaseUrl,
+    );
     const element = React.createElement(TicketPDFDocument, {
       data: {
         eventName,
@@ -103,7 +125,7 @@ export async function generateAndSendTicket(payload: TicketEmailPayload): Promis
         visitorCode: ticketDesign.showVisitorCode !== false ? visitorCode : undefined,
         appDownloadQrUri: appDownloadQrUri ?? undefined,
         design: {
-          backgroundImageUrl: ticketDesign.backgroundImageUrl,
+          backgroundImageUrl: picture,
           labelColor: ticketDesign.labelColor ?? "#2563EB",
           textColor: ticketDesign.textColor ?? "#111111",
           visibleFields: ticketDesign.visibleFields,
