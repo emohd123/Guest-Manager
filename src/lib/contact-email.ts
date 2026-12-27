@@ -1,3 +1,4 @@
+import { sendEmail } from "@/lib/send-email";
 import { client, escapeHtml, layout } from "@/lib/transfer-emails";
 
 /** Where contact form messages go. Set CONTACT_INBOX_EMAIL in Vercel to change it (comma-separate for several). */
@@ -24,7 +25,7 @@ export async function sendContactMessage(data: { name: string; email: string; ph
     ],
     button: { label: `Reply to ${data.name}`, href: `mailto:${encodeURIComponent(data.email)}?subject=${encodeURIComponent("Re: your message to iTicket")}` },
   });
-  const result = await resend.emails.send({
+  const result = await sendEmail(resend, {
     from,
     to: contactInbox(),
     replyTo: data.email,

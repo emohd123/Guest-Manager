@@ -63,7 +63,7 @@ export default function SentEmailsPage({ params }: { params: Promise<{ eventId: 
       accessorKey: "state",
       header: "Delivery State",
       cell: ({ row }: { row: any }) => (
-        <Badge className="bg-green-500/10 text-green-500 border-none rounded-full px-3 py-0.5 font-black text-[8px] uppercase tracking-widest italic">{row.original.state}</Badge>
+        <Badge className={`${["Failed", "Bounced"].includes(row.original.state) ? "bg-red-500/10 text-red-500" : "bg-green-500/10 text-green-500"} border-none rounded-full px-3 py-0.5 font-black text-[8px] uppercase tracking-widest italic`}>{row.original.state}</Badge>
       )
     },
     {

@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, protectedProcedure } from "../index";
 import { generateAndSendTicket } from "@/server/actions/generateAndSendTicket";
@@ -192,7 +193,7 @@ export const ticketsRouter = router({
       const eventData = event as EventRow | null;
       const appBaseUrl = getAppUrl();
 
-      await generateAndSendTicket({
+      const sent = await generateAndSendTicket({
         ticketId: ticket.id,
         toEmail: ticket.attendee_email,
         attendeeName: ticket.attendee_name ?? "Attendee",
@@ -205,6 +206,7 @@ export const ticketsRouter = router({
         eventSettings: eventData?.settings,
         visitorCode: eventData?.visitor_code ?? undefined,
       });
+      if (!sent) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The ticket email could not be sent. Please try again later." });
 
       return { success: true };
     }),

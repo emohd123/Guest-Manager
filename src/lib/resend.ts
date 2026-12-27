@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { sendEmail } from "@/lib/send-email";
 import { supportReplyTo } from "@/lib/support-email";
 import { getAppUrl } from "@/lib/app-urls";
 import { escapeHtml } from "@/lib/transfer-emails";
@@ -127,7 +128,7 @@ export async function sendRegistrationConfirmation(data: RegistrationEmailData) 
     .map((ticket) => `- ${ticket.name} x ${ticket.quantity}: ${ticket.price === 0 ? "Free" : formatMoney(ticket.price * ticket.quantity, ticket.currency ?? data.currency ?? "BHD")}`)
     .join("\n")}\n\nTotal: ${data.isFree ? "Free" : formatMoney(data.total, data.currency ?? data.tickets[0]?.currency ?? "BHD")}\n\nNeed help? Email ${supportReplyTo()} or reply to this email.\nPowered by iTicket`;
 
-  return resend.emails.send({
+  return sendEmail(resend, {
     from: fromEmail,
     to: data.to,
     replyTo: supportReplyTo(),

@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { getAppUrlObject } from "@/lib/app-urls";
 import { AppEmbedBridge } from "@/components/layout/app-embed-bridge";
+import { ProblemReporter } from "@/components/layout/problem-reporter";
 import "./globals.css";
 
 const inter = Inter({
@@ -66,6 +67,7 @@ export default function RootLayout({
           {children}
           <Toaster />
           <AppEmbedBridge />
+          <ProblemReporter />
         </ThemeProvider>
       </body>
     </html>
