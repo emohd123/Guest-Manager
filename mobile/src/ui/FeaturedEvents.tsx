@@ -24,18 +24,19 @@ const SOFT_WIDTH = 256;
 /** A big card on the home page: an event sold on iTicket, or one from the What's on guide. */
 export type FeaturedEvent = { id: string; imageUrl: string } & ({ kind: "event"; event: DiscoverEvent } | { kind: "guide"; item: WhatsOnItem });
 
-/** Events sold on iTicket come first. Free places go to the guide, one from each category in turn. */
+/** Guide events marked as featured come first, then events sold on iTicket. Free places go to the guide, one from each category in turn. */
 export function featuredEvents(events: DiscoverEvent[], guide: WhatsOnGuide): FeaturedEvent[] {
-  const own = events.filter((event) => event.coverImageUrl).slice(0, LIMIT).map((event) => ({ kind: "event" as const, id: event.id, imageUrl: event.coverImageUrl as string, event }));
+  const own = events.filter((event) => event.coverImageUrl).map((event) => ({ kind: "event" as const, id: event.id, imageUrl: event.coverImageUrl as string, event }));
   const today = bahrainDate(new Date());
+  const pinned = guide.items.filter((item) => item.featured && item.to >= today && item.imageUrl).map((item) => ({ kind: "guide" as const, id: item.id, imageUrl: item.imageUrl, item }));
   const groups = new Map<string, WhatsOnItem[]>();
   for (const item of guide.items) {
-    if (item.to < today || item.repeats || !item.officialImage || !item.imageUrl) continue;
+    if (item.featured || item.to < today || item.repeats || !item.officialImage || !item.imageUrl) continue;
     groups.set(item.category, [...groups.get(item.category) ?? [], item]);
   }
   // In each category, events still to start go before the ones already running for weeks.
   const queues = [...groups.values()].map((items) => [...items].sort((a, b) => Number(a.from < today) - Number(b.from < today) || a.from.localeCompare(b.from)));
-  const picks: FeaturedEvent[] = [...own];
+  const picks: FeaturedEvent[] = [...pinned, ...own].slice(0, LIMIT);
   for (let round = 0; picks.length < LIMIT && queues.some((queue) => queue[round]); round += 1) {
     for (const queue of queues) if (queue[round] && picks.length < LIMIT) picks.push({ kind: "guide", id: queue[round].id, imageUrl: queue[round].imageUrl, item: queue[round] });
   }
