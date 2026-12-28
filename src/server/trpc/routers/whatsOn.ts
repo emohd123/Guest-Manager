@@ -28,6 +28,7 @@ const itemInput = z.object({
   free: z.boolean(),
   url: webAddress,
   imageUrl: z.string().trim().max(1000).refine(isPictureAddress, "Add a picture"),
+  gallery: z.array(z.string().trim().max(1000).refine(isPictureAddress, "Add a picture")).max(20).optional(),
   imageCredit: z.string().trim().max(200),
   officialImage: z.boolean(),
   alsoCategory: z.string().refine((slug) => !slug || whatsOnCategories.some((category) => category.slug === slug), "Choose a category").optional(),
