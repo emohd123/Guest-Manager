@@ -10,6 +10,8 @@ export type WhatsOnItem = {
   url: string; imageUrl: string; imageCredit: string;
   /** All pictures of the event, in order, when it has several. */
   gallery?: string[];
+  /** True puts the event before all others in the featured cards, until it ends. */
+  featured?: boolean;
   /** False when the picture only illustrates the event. */
   officialImage: boolean;
   checked: string;
