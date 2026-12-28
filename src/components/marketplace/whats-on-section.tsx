@@ -1,7 +1,8 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight, Clock, ExternalLink, MapPin, PlusCircle } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, ExternalLink, MapPin, PlusCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { withPublicLocale, type LocaleCode } from "@/lib/marketplace";
 import { Photo } from "@/components/shared/photo";
@@ -113,9 +114,11 @@ export function WhatsOnDetails({ locale, item, onClose }: { locale: LocaleCode; 
       <DialogContent dir={ar ? "rtl" : "ltr"} className="z-[100] [&>button:last-child]:rounded-full [&>button:last-child]:bg-white [&>button:last-child]:p-1.5 [&>button:last-child]:text-slate-900 [&>button:last-child]:opacity-100 max-h-[92svh] gap-0 overflow-y-auto border-slate-200 bg-white p-0 text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-white sm:max-w-lg">
         {item ? (
           <>
-            <div className="relative aspect-video bg-slate-900">
-              <Photo src={item.imageUrl} sizes="(max-width: 640px) 70vw, 512px" loading="eager" className="h-full w-full object-cover" />
-            </div>
+            {item.gallery && item.gallery.length > 1 ? <Gallery key={item.id} pictures={item.gallery} locale={locale} /> : (
+              <div className="relative aspect-video bg-slate-900">
+                <Photo src={item.imageUrl} sizes="(max-width: 640px) 70vw, 512px" loading="eager" className="h-full w-full object-cover" />
+              </div>
+            )}
             {!item.officialImage || item.imageCredit ? <p className="px-6 pt-3 text-xs text-slate-600 dark:text-slate-400">{[item.officialImage ? "" : t.illustration, item.imageCredit].filter(Boolean).join(" · ")}</p> : null}
             <div className="space-y-4 p-6 pt-4">
               <p className="text-xs font-black text-cyan-700 dark:text-cyan-300">{whatsOnCategoryLabel(item, locale)}{item.free ? ` · ${t.free}` : ""}</p>
@@ -132,6 +135,27 @@ export function WhatsOnDetails({ locale, item, onClose }: { locale: LocaleCode; 
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** All pictures of one event, whole and in order. Swipe, or use the arrows. */
+function Gallery({ pictures, locale }: { pictures: string[]; locale: LocaleCode }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(0);
+  const ar = locale === "ar";
+  const go = (index: number) => row.current?.children[index]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+  const arrow = "absolute top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-slate-900/75 text-white";
+  return (
+    <div className="relative bg-slate-900">
+      <div ref={row} tabIndex={0} role="group" aria-label={ar ? "صور الفعالية" : "Event pictures"} onScroll={(event) => setShown(Math.round(Math.abs(event.currentTarget.scrollLeft) / event.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {pictures.map((picture, index) => (
+          <Photo key={picture} src={picture} alt={ar ? `صورة ${index + 1} من ${pictures.length}` : `Picture ${index + 1} of ${pictures.length}`} sizes="(max-width: 640px) 100vw, 512px" loading={index < 2 ? "eager" : "lazy"} className="h-[60svh] w-full shrink-0 snap-start object-contain" />
+        ))}
+      </div>
+      {shown > 0 ? <button type="button" onClick={() => go(shown - 1)} aria-label={ar ? "الصورة السابقة" : "Previous picture"} className={`${arrow} start-3`}><ChevronLeft className="h-5 w-5 rtl:rotate-180" /></button> : null}
+      {shown < pictures.length - 1 ? <button type="button" onClick={() => go(shown + 1)} aria-label={ar ? "الصورة التالية" : "Next picture"} className={`${arrow} end-3`}><ChevronRight className="h-5 w-5 rtl:rotate-180" /></button> : null}
+      <span dir="ltr" className="absolute bottom-3 start-3 rounded-full bg-slate-900/75 px-3 py-1 text-xs font-bold text-white">{shown + 1} / {pictures.length}</span>
+    </div>
   );
 }
 
