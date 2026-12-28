@@ -22,14 +22,14 @@ const MAX_STRETCH = 1.35;
 /** A big card on the home page: an event sold on iTicket, or one from the What's on guide. */
 export type FeaturedEvent = { id: string; imageUrl: string } & ({ kind: "event"; event: MarketplaceEvent } | { kind: "guide"; item: WhatsOnItem });
 
-/** Events sold on iTicket come first. Free places go to the guide, one from each category in turn. */
+/** Guide events marked as featured come first, then events sold on iTicket. Free places go to the guide, one from each category in turn. */
 export function featuredEvents(events: MarketplaceEvent[], guide: WhatsOnGuide): FeaturedEvent[] {
-  const picks: FeaturedEvent[] = [];
-  for (const event of events) if (event.coverImageUrl && picks.length < LIMIT) picks.push({ kind: "event", id: event.id, imageUrl: event.coverImageUrl, event });
   const today = bahrainToday();
+  const picks: FeaturedEvent[] = guide.items.filter((item) => item.featured && item.to >= today && item.imageUrl).slice(0, LIMIT).map((item) => ({ kind: "guide", id: item.id, imageUrl: item.imageUrl, item }));
+  for (const event of events) if (event.coverImageUrl && picks.length < LIMIT) picks.push({ kind: "event", id: event.id, imageUrl: event.coverImageUrl, event });
   const groups = new Map<string, WhatsOnItem[]>();
   for (const item of guide.items) {
-    if (item.to < today || item.repeats || !item.officialImage || !item.imageUrl) continue;
+    if (item.featured || item.to < today || item.repeats || !item.officialImage || !item.imageUrl) continue;
     groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
   }
   // In each category, events still to start go before the ones already running for weeks.
