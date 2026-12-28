@@ -8,6 +8,8 @@ export type WhatsOnItem = {
   from: string; to: string;
   hours: string; hoursAr: string; venue: string; venueAr: string; free: boolean;
   url: string; imageUrl: string; imageCredit: string;
+  /** All pictures of the event, in order, when it has several. */
+  gallery?: string[];
   /** False when the picture only illustrates the event. */
   officialImage: boolean;
   checked: string;

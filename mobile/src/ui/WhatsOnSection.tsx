@@ -136,6 +136,22 @@ export const WhatsOnSection = React.memo(function WhatsOnSection({ guide, locale
   </View>;
 });
 
+/** All pictures of one event, whole and in order, one swipe each. */
+function Gallery({ pictures, locale }: { pictures: string[]; locale: AppLocale }) {
+  const { width: screen, height: screenHeight } = useWindowDimensions();
+  const [width, setWidth] = useState(Math.min(screen, 600));
+  const [shown, setShown] = useState(0);
+  const ar = locale === "ar";
+  const height = Math.round(Math.min(width * 4 / 3, screenHeight * 0.62));
+  return <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <FlatList horizontal pagingEnabled inverted={ar} data={pictures} extraData={width} keyExtractor={(uri) => uri} showsHorizontalScrollIndicator={false} style={{ height, flexGrow: 0, flexShrink: 0 }}
+      initialNumToRender={2} windowSize={3} getItemLayout={(_data, index) => ({ length: width, offset: width * index, index })}
+      scrollEventThrottle={32} onScroll={(event) => setShown(Math.max(0, Math.min(pictures.length - 1, Math.round(event.nativeEvent.contentOffset.x / width))))}
+      renderItem={({ item, index }) => <Picture uri={item} width={width} accessible accessibilityLabel={ar ? `صورة ${index + 1} من ${pictures.length}` : `Picture ${index + 1} of ${pictures.length}`} style={{ width, height }} resizeMode="contain" />} />
+    <View pointerEvents="none" style={{ position: "absolute", bottom: 10, left: 12, backgroundColor: "#0F172ABF", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 }}><Text style={{ color: "white", fontSize: 11, fontWeight: "700" }}>{`${shown + 1} / ${pictures.length}`}</Text></View>
+  </View>;
+}
+
 /** One guide event with its date, place and link, sliding up from the bottom. */
 export function WhatsOnDetails({ guide, item: open, locale, onClose }: { guide: WhatsOnGuide; item: WhatsOnItem | null; locale: AppLocale; onClose: () => void }) {
   const { dark } = useAppAppearance();
@@ -147,7 +163,7 @@ export function WhatsOnDetails({ guide, item: open, locale, onClose }: { guide: 
   const illustration = ar ? "صورة توضيحية" : "Illustration photo";
   return <Modal visible={!!open} transparent animationType="slide" onRequestClose={() => onClose()}><View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000A" }}>
     {open ? <View style={{ maxHeight: "90%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF" }}><ScrollView>
-      <View style={{ aspectRatio: 16 / 9, backgroundColor: block }}><Picture uri={open.imageUrl} width={width} style={{ width: "100%", height: "100%" }} resizeMode="cover" /><Pressable accessibilityRole="button" accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => onClose()} style={{ position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "#0F172ABF", alignItems: "center", justifyContent: "center" }}><Feather name="x" size={20} color="white" /></Pressable></View>
+      <View style={{ backgroundColor: block }}>{open.gallery && open.gallery.length > 1 ? <Gallery key={open.id} pictures={open.gallery} locale={locale} /> : <Picture uri={open.imageUrl} width={width} style={{ width: "100%", aspectRatio: 16 / 9 }} resizeMode="cover" />}<Pressable accessibilityRole="button" accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => onClose()} style={{ position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "#0F172ABF", alignItems: "center", justifyContent: "center" }}><Feather name="x" size={20} color="white" /></Pressable></View>
       {!open.officialImage || open.imageCredit ? <Text style={{ color: muted, fontSize: 11, lineHeight: 17, paddingHorizontal: 18, paddingTop: 10, textAlign: align }}>{[open.officialImage ? "" : illustration, open.imageCredit].filter(Boolean).join(" · ")}</Text> : null}
       <View style={{ padding: 18, gap: 12 }}>
         <Text style={{ color: accent, fontSize: 12, fontWeight: "800", textAlign: align }}>{whatsOnCategory(guide, open, locale)}{open.free ? ar ? " · دخول مجاني" : " · Free entry" : ""}</Text>
