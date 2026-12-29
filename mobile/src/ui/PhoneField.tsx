@@ -34,7 +34,7 @@ export function PhoneField({ label, locale, value, country, onChange, onCountry 
         <Text style={{ color: s.input.color, fontWeight: "800", fontSize: 15 }}>+{selected.dial}</Text>
         <Feather name="chevron-down" size={16} color="#7E8EA7" />
       </Pressable>
-      <RNTextInput accessibilityLabel={label} value={number} onChangeText={(text) => { const next = text.replace(/[^\d\s-]/g, ""); setNumber(next); onChange(joinPhone(iso, next)); }} keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" placeholder={selected.iso === "BH" ? "3333 4444" : ar ? "رقم الهاتف" : "Mobile number"} placeholderTextColor="#7E8EA7" style={[s.input, { flex: 1, textAlign: "left" }]} />
+      <RNTextInput accessibilityLabel={label} value={number} onChangeText={(text) => { const next = text.replace(/[^\d\s-]/g, ""); setNumber(next); onChange(joinPhone(iso, next)); }} keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" placeholder={selected.iso === "BH" ? "3333 4444" : ar ? "رقم الهاتف" : "Mobile number"} placeholderTextColor="#7E8EA7" style={[s.input, { flex: 1, minWidth: 0, textAlign: "left" }]} />
     </View>
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
       <View style={{ flex: 1, backgroundColor: "white", paddingTop: 16 }}>

@@ -19,7 +19,13 @@ export type WhatsOnItem = {
   alsoCategory?: string;
   /** Shown in place of the dates for weekly events, such as "Every Friday". */
   repeats?: string; repeatsAr?: string;
+  /** A prize draw that iTicket runs for this event. closes has its time zone; announced is a Bahrain day. */
+  draw?: { tickets: number; closes: string; announced: string; /** Upright video for the top of the event. The same name with .jpg shows until it plays. */ video?: string };
 };
+
+export function drawIsOpen(item: Pick<WhatsOnItem, "draw">) {
+  return !!item.draw && Date.parse(item.draw.closes) > Date.now();
+}
 
 /** A category only this guide has, such as Brunches. The server sends it only while it has events. */
 export type WhatsOnSeason = { slug: string; label: string; labelAr: string; imageUrl: string };
