@@ -9,7 +9,7 @@ import { formatEventPrice, withPublicLocale, type LocaleCode } from "@/lib/marke
 import { parseDbTimestamp } from "@/lib/timezones";
 import { useComputer } from "@/lib/use-computer";
 import { cn } from "@/lib/utils";
-import { bahrainToday, whatsOnCategoryLabel, whatsOnDates, type WhatsOnGuide, type WhatsOnItem } from "@/lib/whats-on";
+import { bahrainToday, drawIsOpen, whatsOnCategoryLabel, whatsOnDates, type WhatsOnGuide, type WhatsOnItem } from "@/lib/whats-on";
 import type { MarketplaceEvent } from "@/types/marketplace";
 
 const LIMIT = 6;
@@ -22,10 +22,10 @@ const MAX_STRETCH = 1.35;
 /** A big card on the home page: an event sold on iTicket, or one from the What's on guide. */
 export type FeaturedEvent = { id: string; imageUrl: string } & ({ kind: "event"; event: MarketplaceEvent } | { kind: "guide"; item: WhatsOnItem });
 
-/** Guide events marked as featured come first, then events sold on iTicket. Free places go to the guide, one from each category in turn. */
+/** Guide events marked as featured come first (an open ticket draw before the others), then events sold on iTicket. Free places go to the guide, one from each category in turn. */
 export function featuredEvents(events: MarketplaceEvent[], guide: WhatsOnGuide): FeaturedEvent[] {
   const today = bahrainToday();
-  const picks: FeaturedEvent[] = guide.items.filter((item) => item.featured && item.to >= today && item.imageUrl).slice(0, LIMIT).map((item) => ({ kind: "guide", id: item.id, imageUrl: item.imageUrl, item }));
+  const picks: FeaturedEvent[] = guide.items.filter((item) => item.featured && item.to >= today && item.imageUrl).sort((a, b) => Number(drawIsOpen(b)) - Number(drawIsOpen(a))).slice(0, LIMIT).map((item) => ({ kind: "guide", id: item.id, imageUrl: item.imageUrl, item }));
   for (const event of events) if (event.coverImageUrl && picks.length < LIMIT) picks.push({ kind: "event", id: event.id, imageUrl: event.coverImageUrl, event });
   const groups = new Map<string, WhatsOnItem[]>();
   for (const item of guide.items) {
@@ -142,6 +142,7 @@ function Slide({ featured, locale, first, active, saved, onSave, onGuide }: { fe
   const venue = own ? own.venueName || own.locationText || (ar ? "البحرين" : "Bahrain") : item ? (ar && item.venueAr) || item.venue : "";
   const category = own ? whatsOnCategoryLabel({ category: own.categorySlug ?? "" }, locale) || own.category : item ? whatsOnCategoryLabel(item, locale) : "";
 
+  const draw = item && drawIsOpen(item) ? item.draw : null;
   const button = "flex min-h-12 flex-1 sm:min-h-[50px] items-center justify-center rounded-full bg-white px-6 text-[15px] font-black text-slate-900 transition after:absolute after:inset-0 hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:max-w-xs";
   const shape = video ? { aspectRatio: `${video.width} / ${video.height}` } : undefined;
   const loading = first ? "eager" as const : "lazy" as const;
@@ -167,13 +168,14 @@ function Slide({ featured, locale, first, active, saved, onSave, onGuide }: { fe
       <div className="absolute inset-0 hidden bg-gradient-to-r from-[#050814]/90 from-10% via-[#050814]/45 via-35% to-transparent to-55% rtl:bg-gradient-to-l lg:block" />
       <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-10 sm:px-8 sm:pb-11 lg:bottom-auto lg:top-1/2 lg:max-w-[37%] lg:-translate-y-1/2 lg:pb-0 lg:pe-0 lg:ps-20">
         {category ? <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold backdrop-blur-sm lg:text-sm">{category}</span> : null}
+        {draw ? <span suppressHydrationWarning className="ms-2 inline-block rounded-full bg-amber-300 px-3 py-1 text-[11px] font-black text-slate-900 lg:text-sm">{ar ? "اربح تذكرتين" : `Win ${draw.tickets} tickets`}</span> : null}
         <h2 className="mt-1.5 line-clamp-3 text-[28px] sm:mt-2 sm:text-[31px] font-black leading-[1.16] tracking-tight rtl:leading-[1.45] lg:text-4xl xl:text-5xl">{title}</h2>
         <p className="mt-1.5 flex items-center gap-2 text-sm sm:mt-2 font-bold text-slate-200 lg:text-base"><Calendar className="h-4 w-4 shrink-0 text-cyan-200" /><span suppressHydrationWarning>{date}</span></p>
         <p className="mt-1 flex items-center gap-2 text-sm font-bold text-slate-200 sm:mt-1.5 lg:text-base"><MapPin className="h-4 w-4 shrink-0 text-cyan-200" /><span className="line-clamp-1">{venue}</span></p>
         <div className="mt-3 flex items-center gap-2.5 sm:mt-4 lg:mt-6">
           {own
             ? <Link href={withPublicLocale(own.publicUrl, locale)} className={button}>{ar ? "احجز تذكرتك" : "Get tickets"} · {formatEventPrice(own, locale)}</Link>
-            : item ? <button type="button" onClick={() => onGuide(item)} className={button}>{ar ? "عرض الفعالية" : "See event"}</button> : null}
+            : item ? <button type="button" onClick={() => onGuide(item)} className={button}><span suppressHydrationWarning>{draw ? (ar ? "سجّل في السحب" : "Register for the draw") : ar ? "عرض الفعالية" : "See event"}</span></button> : null}
           {own ? (
             <button type="button" aria-pressed={saved} aria-label={ar ? "حفظ الفعالية" : "Save event"} onClick={onSave} className="relative z-10 flex h-12 w-12 shrink-0 sm:h-[50px] sm:w-[50px] items-center justify-center rounded-full border border-white/25 bg-slate-900/45 transition hover:bg-slate-900/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               <Heart className={cn("h-5 w-5", saved && "fill-pink-400 text-pink-400")} />

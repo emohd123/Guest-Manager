@@ -35,6 +35,7 @@ const itemInput = z.object({
   alsoCategory: z.string().refine((slug) => !slug || whatsOnCategories.some((category) => category.slug === slug), "Choose a category").optional(),
   repeats: z.string().trim().max(80).optional(),
   repeatsAr: z.string().trim().max(80).optional(),
+  draw: z.object({ tickets: z.number().int().min(1).max(100), closes: z.string().datetime({ offset: true }), announced: day, video: z.string().max(500).optional() }).optional(),
 }).refine((item) => item.to >= item.from, { message: "The last day can't be before the first day", path: ["to"] });
 
 const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
