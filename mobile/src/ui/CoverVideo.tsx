@@ -25,7 +25,7 @@ if(!matchMedia("(prefers-reduced-motion: reduce)").matches)play();
  * The event's cover video: silent, over and over, filling the box it is placed in, on top of the cover picture.
  * It uses the WebView that is already in the app, so it needs no new app build.
  */
-export function CoverVideo({ url, active = true, controls = false, ar = false }: { url: string; active?: boolean; controls?: boolean; ar?: boolean }) {
+export function CoverVideo({ url, active = true, controls = false, ar = false, side = 0 }: { url: string; active?: boolean; controls?: boolean; ar?: boolean; /** Empty space left and right of an upright video. The buttons stand there, off the picture. */ side?: number }) {
   const web = useRef<{ injectJavaScript: (script: string) => void }>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -76,10 +76,10 @@ export function CoverVideo({ url, active = true, controls = false, ar = false }:
 
   const button = (icon: React.ComponentProps<typeof Feather>["name"], label: string, onPress: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "#0F172A99", borderWidth: 1, borderColor: "#FFFFFF40" }}><Feather name={icon} size={18} color="white" /></Pressable>;
   return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { left: side, right: side }]}>
       {Platform.OS === "web" ? React.createElement("iframe", { ref: frame, srcDoc: source.html, title: "", allow: "autoplay", style: { border: 0, width: "100%", height: "100%", display: "block" } }) : <PhonePage ref={web} source={source} onMessage={receive} />}
     </View>
-    {controls ? <View style={{ position: "absolute", bottom: 12, [ar ? "left" : "right"]: 12, flexDirection: ar ? "row-reverse" : "row", gap: 8 }}>
+    {controls ? <View style={{ position: "absolute", bottom: 12, [ar ? "left" : "right"]: 12, flexDirection: side ? "column" : ar ? "row-reverse" : "row", gap: 8 }}>
       {button(playing ? "pause" : "play", playing ? (ar ? "إيقاف الفيديو" : "Pause video") : ar ? "تشغيل الفيديو" : "Play video", () => { stopped.current = playing; send(playing ? "pause" : "play"); })}
       {button(muted ? "volume-x" : "volume-2", muted ? (ar ? "تشغيل الصوت" : "Turn sound on") : ar ? "كتم الصوت" : "Turn sound off", () => { send(muted ? "unmute" : "mute"); setMuted(!muted); })}
     </View> : null}

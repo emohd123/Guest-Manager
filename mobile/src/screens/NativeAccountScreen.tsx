@@ -14,12 +14,12 @@ import { useForcedDark } from "../features/appAppearance";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ReceiveEmailSheet } from "../ui/ReceiveEmailSheet";
 
-export function NativeAccountScreen({ locale, wallet, initialEventId, onStaff, onOpenPage, onLocale }: { locale: AppLocale; wallet?: boolean; initialEventId?: string | null; onStaff: () => void; onOpenPage: (path: string) => void; onLocale?: () => void }) {
+export function NativeAccountScreen({ locale, wallet, initialSignup = false, initialEventId, onStaff, onOpenPage, onLocale }: { locale: AppLocale; wallet?: boolean; /** Start on "Create your account" instead of "Welcome back". */ initialSignup?: boolean; initialEventId?: string | null; onStaff: () => void; onOpenPage: (path: string) => void; onLocale?: () => void }) {
   const s = useNativeStyles();
   const customer = useCustomer();
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => ar ? arabic : en;
-  const [signup, setSignup] = useState(false);
+  const [signup, setSignup] = useState(initialSignup);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
