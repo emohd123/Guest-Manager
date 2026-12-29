@@ -75,6 +75,8 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
   const [saved, setSaved] = useState<string[]>([]);
   const [selected, setSelected] = useState<DiscoverEvent | null>(null);
   const [guideEvent, setGuideEvent] = useState<WhatsOnItem | null>(null);
+  // The event whose ticket draw sent the person to sign in. It opens again once they are in.
+  const [drawEvent, setDrawEvent] = useState<WhatsOnItem | null>(null);
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight, tablet, twoColumns } = useScreen();
   const [rootHeight, setRootHeight] = useState(windowHeight - insets.bottom);
@@ -88,6 +90,11 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
   const [scannerEventId, setScannerEventId] = useState<string | null>(null);
   // Other ways into the scanner (Profile > Staff scanner) use the event code.
   useEffect(() => { if (screen !== "staff" && screen !== "organizer") setScannerEventId(null); }, [screen]);
+  useEffect(() => {
+    if (!drawEvent) return;
+    if (customer.session) { if (screen === "account") { setScreen(null); setGuideEvent(drawEvent); } }
+    else if (screen !== "account") setDrawEvent(null);
+  }, [customer.session, drawEvent, screen]);
   // Set after a payment so My tickets opens that event's tickets straight away.
   const [walletEventId, setWalletEventId] = useState<string | null>(null);
   useEffect(() => { if (screen !== "wallet") setWalletEventId(null); }, [screen]);
@@ -297,7 +304,7 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
   if (screen === "conference") return <NativeConferenceScreen locale={locale} onExit={() => setScreen(null)} onSignIn={() => setScreen("account")} />;
   if (screen === "account" || screen === "wallet") return <View style={s.root}>
     <View style={s.header}><Pressable accessibilityRole="button" style={s.smallButton} onPress={() => setScreen(null)}><Text style={s.link}>‹ {c.back}</Text></Pressable><BrandWordmark /></View>
-    <NativeAccountScreen key={`${screen}-${customer.session?.userId || "guest"}`} locale={locale} wallet={screen === "wallet"} initialEventId={screen === "wallet" ? walletEventId : null} onStaff={() => setScreen("staff")} onOpenPage={openPage} onLocale={() => { const next = locale === "ar" ? "en" : "ar"; setLocale(next); void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true)); reportPushLocale(next); }} />
+    <NativeAccountScreen key={`${screen}-${customer.session?.userId || "guest"}`} locale={locale} wallet={screen === "wallet"} initialSignup={!!drawEvent} initialEventId={screen === "wallet" ? walletEventId : null} onStaff={() => setScreen("staff")} onOpenPage={openPage} onLocale={() => { const next = locale === "ar" ? "en" : "ar"; setLocale(next); void AsyncStorage.setItem(LOCALE_KEY, next).catch(() => setStorageError(true)); reportPushLocale(next); }} />
     <MarketplaceDock s={s} rtl={rtl} active="tickets" onNavigate={navigateDock} />
   </View>;
 
@@ -369,7 +376,7 @@ export const NativeMarketplaceScreen = React.memo(function NativeMarketplaceScre
     />}
     {immersive ? <HomeTopBar scrollY={scrollY} fade={fade} topInset={insets.top} locale={locale} dark={appearance.dark} userInitial={customer.session ? customer.session.name?.slice(0, 1).toUpperCase() || "M" : null}
       colors={{ background: s.root.backgroundColor, border: s.header.borderColor, icon: s.link.color }} onAppearance={appearance.toggle} onLanguage={switchLanguage} onAccount={() => openPage("/account")} /> : null}
-    <WhatsOnDetails guide={whatsOn} item={guideEvent} locale={locale} onClose={() => setGuideEvent(null)} />
+    <WhatsOnDetails guide={whatsOn} item={guideEvent} locale={locale} drawOpen={!!drawEvent && drawEvent.id === guideEvent?.id} onSignIn={(item) => { setGuideEvent(null); setDrawEvent(item); setScreen("account"); }} onClose={() => { setGuideEvent(null); setDrawEvent(null); }} />
     <MarketplaceDock s={s} rtl={rtl} active={selected ? null : tab} onNavigate={navigateDock} />
   </View>;
 });

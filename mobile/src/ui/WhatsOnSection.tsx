@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FlatList, Linking, Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { CoverVideo } from "./CoverVideo";
 import { Picture } from "./Picture";
 import { page, useScreen } from "./page";
+import { TicketDraw } from "./TicketDraw";
 import { Text } from "./typography";
 import { useAppAppearance } from "../features/appAppearance";
 import { bahrainDate, chosenDays, discoveryCategories, type SearchFilters } from "../features/discoveryFilters";
 import { matchesSearch, type AppLocale } from "../features/nativeMarketplace";
 import { fetchWhatsOn } from "../api/mobileClient";
-import { isOnDay, whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "../features/whatsOn";
+import { drawIsOpen, isOnDay, whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "../features/whatsOn";
 
 const CACHE_KEY = "iticket_whats_on_v2";
 
@@ -154,25 +156,28 @@ function Gallery({ pictures, locale }: { pictures: string[]; locale: AppLocale }
 }
 
 /** One guide event with its date, place and link, sliding up from the bottom. */
-export function WhatsOnDetails({ guide, item: open, locale, onClose }: { guide: WhatsOnGuide; item: WhatsOnItem | null; locale: AppLocale; onClose: () => void }) {
+export function WhatsOnDetails({ guide, item: open, locale, drawOpen = false, onSignIn, onClose }: { guide: WhatsOnGuide; item: WhatsOnItem | null; locale: AppLocale; /** Back from signing in for the ticket draw: open its form. */ drawOpen?: boolean; onSignIn: (item: WhatsOnItem) => void; onClose: () => void }) {
   const { dark } = useAppAppearance();
-  const { width } = useScreen();
+  const { width, height } = useScreen();
   const ar = locale === "ar";
   const row = ar ? "row-reverse" as const : "row" as const, align = ar ? "right" as const : "left" as const;
   const fg = dark ? "#F1F5F9" : "#101B32", muted = dark ? "#A4B4CB" : "#53647A", accent = dark ? "#67E8F9" : "#007F99";
+  const video = open && drawIsOpen(open) ? open.draw?.video : undefined;
+  const videoHeight = Math.round(Math.min(height * 0.5, width * 16 / 9));
   const surface = dark ? "#181818" : "#F1F5FC", block = dark ? "#111111" : "#E5EBF5";
   const illustration = ar ? "صورة توضيحية" : "Illustration photo";
-  return <Modal visible={!!open} transparent animationType="slide" onRequestClose={() => onClose()}><View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000A" }}>
-    {open ? <View style={{ ...page(600), maxHeight: "90%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF" }}><ScrollView>
-      <View style={{ backgroundColor: block }}>{open.gallery && open.gallery.length > 1 ? <Gallery key={open.id} pictures={open.gallery} locale={locale} /> : <Picture uri={open.imageUrl} width={width} style={{ width: "100%", aspectRatio: 16 / 9 }} resizeMode="cover" />}<Pressable accessibilityRole="button" accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => onClose()} style={{ position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "#0F172ABF", alignItems: "center", justifyContent: "center" }}><Feather name="x" size={20} color="white" /></Pressable></View>
+  return <Modal visible={!!open} transparent animationType="slide" onRequestClose={() => onClose()}><KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000A" }}>
+    {open ? <View style={{ ...page(600), maxHeight: "90%", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden", backgroundColor: dark ? "#111111" : "#FFFFFF" }}><ScrollView keyboardShouldPersistTaps="handled">
+      <View style={{ backgroundColor: video ? "#05060F" : block }}>{video ? <View style={{ height: videoHeight }}><Picture uri={video.replace(/\.mp4$/, ".jpg")} width={width} style={{ alignSelf: "center", height: "100%", aspectRatio: 9 / 16 }} resizeMode="cover" /><CoverVideo url={video} controls ar={ar} side={Math.round((Math.min(width, 600) - videoHeight * 9 / 16) / 2)} /></View> : open.gallery && open.gallery.length > 1 ? <Gallery key={open.id} pictures={open.gallery} locale={locale} /> : <Picture uri={open.imageUrl} width={width} style={{ width: "100%", aspectRatio: 16 / 9 }} resizeMode="cover" />}<Pressable accessibilityRole="button" accessibilityLabel={ar ? "إغلاق" : "Close"} onPress={() => onClose()} style={{ position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "#0F172ABF", alignItems: "center", justifyContent: "center" }}><Feather name="x" size={20} color="white" /></Pressable></View>
       {!open.officialImage || open.imageCredit ? <Text style={{ color: muted, fontSize: 11, lineHeight: 17, paddingHorizontal: 18, paddingTop: 10, textAlign: align }}>{[open.officialImage ? "" : illustration, open.imageCredit].filter(Boolean).join(" · ")}</Text> : null}
       <View style={{ padding: 18, gap: 12 }}>
         <Text style={{ color: accent, fontSize: 12, fontWeight: "800", textAlign: align }}>{whatsOnCategory(guide, open, locale)}{open.free ? ar ? " · دخول مجاني" : " · Free entry" : ""}</Text>
         <Text style={{ color: fg, fontSize: 23, lineHeight: 32, fontWeight: "900", textAlign: align }}>{(ar && open.titleAr) || open.title}</Text>
+        {open.draw ? <TicketDraw key={open.id} item={{ ...open, draw: open.draw }} locale={locale} startOpen={drawOpen} onSignIn={() => onSignIn(open)} /> : null}
         {([["calendar", whatsOnDates(open, locale)], ["clock", (ar && open.hoursAr) || open.hours || (ar ? "الوقت على صفحة الفعالية" : "See the event page for times")], ["map-pin", (ar && open.venueAr) || open.venue]] as const).map(([icon, text]) => <View key={icon} style={{ flexDirection: row, gap: 11, alignItems: "center" }}><Feather name={icon} size={17} color={accent} /><Text style={{ flex: 1, color: fg, fontSize: 14, lineHeight: 21, textAlign: align }}>{text}</Text></View>)}
         <View style={{ borderRadius: 12, backgroundColor: surface, padding: 13 }}><Text style={{ color: muted, fontSize: 12, lineHeight: 19, textAlign: align }}>{ar ? "هذه الفعالية ليست من تنظيم iTicket ولا تُباع تذاكرها هنا." : "This event is not organized or sold by iTicket."}</Text></View>
         <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(open.url)} style={{ backgroundColor: "#2563EB", borderRadius: 999, minHeight: 48, flexDirection: row, gap: 8, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "white", fontSize: 14, fontWeight: "900" }}>{ar ? "افتح صفحة الفعالية" : "Open event page"}</Text><Feather name="external-link" size={16} color="white" /></Pressable>
       </View>
     </ScrollView></View> : null}
-  </View></Modal>;
+  </KeyboardAvoidingView></Modal>;
 }
