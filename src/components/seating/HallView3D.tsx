@@ -210,6 +210,184 @@ function chairFrameGeometry(style: RoomLook["chair"]) {
   return mergeParts(parts);
 }
 
+/** Outline of a cinema seat back: straight sides, softly rounded shoulders. */
+function seatBackShape(w: number, h: number, r: number) {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2 + 0.06, 0);
+  s.lineTo(w / 2 - 0.06, 0);
+  s.quadraticCurveTo(w / 2, 0, w / 2, 0.08);
+  s.lineTo(w / 2, h - r);
+  s.quadraticCurveTo(w / 2, h, w / 2 - r, h);
+  s.lineTo(-w / 2 + r, h);
+  s.quadraticCurveTo(-w / 2, h, -w / 2, h - r);
+  s.lineTo(-w / 2, 0.08);
+  s.quadraticCurveTo(-w / 2, 0, -w / 2 + 0.06, 0);
+  return s;
+}
+
+/** A padded panel: the shape pushed out with soft round edges, centred on its depth. */
+function paddedPanel(shape: THREE.Shape, depth: number, bevel: number) {
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.9, bevelSegments: 2, curveSegments: 5 });
+  geo.translate(0, 0, -depth / 2);
+  return geo;
+}
+
+/** Theatre seat padding (price colour): thick seat cushion and a sculpted back with a lumbar roll. */
+function theatreFabricGeometry() {
+  const seat = new RoundedBoxGeometry(0.78, 0.2, 0.72, 2, 0.09);
+  seat.rotateX(-0.06);
+  seat.translate(0, 0.93, -0.07);
+  const back = paddedPanel(seatBackShape(0.74, 1.02, 0.26), 0.1, 0.07);
+  back.rotateX(0.17);
+  back.translate(0, 1.04, 0.34);
+  const lumbar = new RoundedBoxGeometry(0.7, 0.2, 0.12, 2, 0.06);
+  lumbar.rotateX(0.17);
+  lumbar.translate(0, 1.2, 0.27);
+  return mergeParts([seat, back, lumbar]);
+}
+
+/** Theatre seat frame: hard back shell, shaped side standards, armrests with cup holders. */
+function theatreFrameGeometry() {
+  const parts: THREE.BufferGeometry[] = [];
+  const shell = paddedPanel(seatBackShape(0.82, 1.1, 0.3), 0.04, 0.025);
+  shell.rotateX(0.17);
+  shell.translate(0, 0.98, 0.46);
+  parts.push(shell);
+  // Side standard: wide foot, narrowing to the armrest (profile in z-y).
+  const side = new THREE.Shape();
+  side.moveTo(-0.34, 0);
+  side.lineTo(0.4, 0);
+  side.lineTo(0.36, 0.2);
+  side.quadraticCurveTo(0.3, 0.9, 0.34, 1.1);
+  side.lineTo(-0.3, 1.1);
+  side.quadraticCurveTo(-0.24, 0.6, -0.34, 0);
+  for (const sx of [-1, 1]) {
+    const panel = new THREE.ExtrudeGeometry(side, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 1, curveSegments: 4 });
+    panel.rotateY(-Math.PI / 2);
+    panel.translate(sx * 0.47 + 0.025, 0, 0);
+    const arm = new RoundedBoxGeometry(0.11, 0.07, 0.74, 2, 0.03);
+    arm.translate(sx * 0.47, 1.14, -0.02);
+    parts.push(panel, arm);
+  }
+  const cup = new THREE.TorusGeometry(0.065, 0.018, 4, 12);
+  cup.rotateX(Math.PI / 2);
+  cup.translate(-0.47, 1.17, -0.34);
+  const pan = new THREE.BoxGeometry(0.8, 0.08, 0.64);
+  pan.translate(0, 0.8, -0.06);
+  parts.push(cup, pan);
+  return mergeParts(parts);
+}
+
+/** A tablecloth falling to the floor in soft folds (open tube, top at y = h). */
+function drapedCloth(r: number, h: number) {
+  const geo = new THREE.CylinderGeometry(r, r * 1.05, h, 120, 10, true);
+  const folds = Math.max(10, Math.round(r * 30));
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const t = Math.pow(1 - (y + h / 2) / h, 1.4);
+    const a = Math.atan2(z, x);
+    const k = 1 + t * (0.035 * Math.sin(a * folds) + 0.012 * Math.sin(a * folds * 2.3 + 1.7));
+    pos.setXYZ(i, x * k, y, z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Table setting pieces, sized for a plate of radius 1. */
+function plateGeometry() {
+  const points = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.62, 0),
+    new THREE.Vector2(0.68, 0.04),
+    new THREE.Vector2(0.95, 0.1),
+    new THREE.Vector2(1, 0.13),
+    new THREE.Vector2(0.97, 0.14),
+    new THREE.Vector2(0.7, 0.07),
+    new THREE.Vector2(0, 0.06),
+  ];
+  return new THREE.LatheGeometry(points, 32);
+}
+
+function glassGeometry() {
+  const points = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.28, 0),
+    new THREE.Vector2(0.3, 0.02),
+    new THREE.Vector2(0.04, 0.05),
+    new THREE.Vector2(0.03, 0.55),
+    new THREE.Vector2(0.12, 0.62),
+    new THREE.Vector2(0.27, 0.8),
+    new THREE.Vector2(0.3, 1.0),
+    new THREE.Vector2(0.27, 1.25),
+    new THREE.Vector2(0.255, 1.25),
+    new THREE.Vector2(0.28, 1.0),
+    new THREE.Vector2(0, 0.64),
+  ];
+  return new THREE.LatheGeometry(points, 20);
+}
+
+function cutleryGeometry() {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    const piece = new THREE.BoxGeometry(0.07, 0.015, 0.95);
+    piece.translate(side * 1.3, 0.01, 0);
+    parts.push(piece);
+  }
+  return mergeParts(parts);
+}
+
+/** A napkin folded into a standing triangle on the plate. */
+function napkinGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.45, 0);
+  shape.lineTo(0.45, 0);
+  shape.lineTo(0, 0.55);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 });
+  geo.translate(0, 0.08, -0.11);
+  return geo;
+}
+
+/** Give a piece one colour (vertex colours), for mixed bouquets in one mesh. */
+function paint(geo: THREE.BufferGeometry, hex: string) {
+  const c = new THREE.Color(hex);
+  const flat = geo.index ? geo.toNonIndexed() : geo;
+  if (flat !== geo) geo.dispose();
+  const n = flat.attributes.position.count;
+  const colors = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
+  flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return flat;
+}
+
+/** Flowers for a centrepiece: a dome of small round blooms (radius about 1). */
+function bloomsGeometry() {
+  const parts: THREE.BufferGeometry[] = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const count = 26;
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (i / (count - 1)) * 1.15;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const a = i * golden;
+    const bloom = new THREE.IcosahedronGeometry(0.3 + ((i * 7) % 5) * 0.02, 1);
+    bloom.translate(Math.cos(a) * r * 0.82, Math.max(-0.15, y) * 0.82, Math.sin(a) * r * 0.82);
+    parts.push(paint(bloom, ['#fbf4f2', '#f4c7cf', '#e98ba0', '#fdf0d5'][(i * 5) % 4]));
+  }
+  // Leaves around the foot of the flowers.
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const leaf = new THREE.SphereGeometry(0.32, 8, 4);
+    leaf.scale(1.3, 0.25, 0.6);
+    leaf.rotateY(-a);
+    leaf.translate(Math.cos(a) * 0.85, -0.12, Math.sin(a) * 0.85);
+    parts.push(paint(leaf, '#3f6b3a'));
+  }
+  return mergeParts(parts);
+}
+
 /** Bar stool: round padded seat with a low back ring, about 1.9x chair height. */
 function stoolSeatGeometry() {
   const seat = new THREE.CylinderGeometry(0.42, 0.4, 0.14, 24);
@@ -375,7 +553,7 @@ const LIGHT_MODES: Record<RoomLook["lights"], LightMode> = {
   cool: { sky: "#dbe7ff", key: "#eef4ff", rim: "#9cc7ff", hemi: 0.9, keyI: 2, rimI: 0.4, spots: ["#dbeafe", "#dbeafe"], spotI: 7, env: 0.65, beams: [] },
   restaurant: { sky: "#ffe0bd", key: "#ffe6c4", rim: "#ffc98a", hemi: 0.7, keyI: 1.35, rimI: 0.3, spots: ["#ffd29a", "#ffe2b8"], spotI: 5, env: 0.5, beams: [] },
   bar: { sky: "#ffc58a", key: "#ffbe7a", rim: "#ff9448", hemi: 0.5, keyI: 0.75, rimI: 0.25, spots: ["#ffb35c", "#ff9a3d"], spotI: 5, env: 0.28, beams: [] },
-  show: { sky: "#aab4d6", key: "#c7d2fe", rim: "#6366f1", hemi: 0.5, keyI: 0.75, rimI: 0.3, spots: ["#ffffff", "#e0e7ff"], spotI: 16, env: 0.3, beams: ["#ffffff", "#c7d2fe", "#fef3c7"] },
+  show: { sky: "#c3c9e0", key: "#e0e4ff", rim: "#6366f1", hemi: 0.8, keyI: 1.15, rimI: 0.3, spots: ["#ffffff", "#e0e7ff"], spotI: 16, env: 0.3, beams: ["#ffffff", "#c7d2fe", "#fef3c7"] },
   club: { sky: "#9a7ae0", key: "#a78bfa", rim: "#ec4899", hemi: 0.5, keyI: 0.6, rimI: 0.5, spots: ["#ec4899", "#22d3ee"], spotI: 12, env: 0.25, beams: ["#a855f7", "#22d3ee", "#f472b6", "#84cc16"] },
   party: { sky: "#f5d0fe", key: "#fbcfe8", rim: "#38bdf8", hemi: 0.55, keyI: 1, rimI: 0.45, spots: ["#f472b6", "#38bdf8"], spotI: 9, env: 0.4, beams: ["#f472b6", "#38bdf8", "#facc15"] },
 };
@@ -1084,7 +1262,7 @@ export default function HallView3D({
         const height = 0.85;
         const body = new THREE.Mesh(
           keep(new RoundedBoxGeometry(lw, height, ld, 2, 0.08)),
-          keep(new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color("#475569"), 0.6), roughness: 0.5 })),
+          keep(new THREE.MeshStandardMaterial({ map: keep(curtainTexture("#26242c")), roughness: 0.95 })),
         );
         body.position.y = height / 2;
         body.castShadow = true;
@@ -1135,7 +1313,7 @@ export default function HallView3D({
           drape.castShadow = true;
           group.add(drape);
         }
-        stageCenter = new THREE.Vector3(x, height + 0.6, z);
+        stageCenter = new THREE.Vector3(x, height + 0.3, z);
         // Two coloured spotlights washing the stage.
         for (const side of [-1, 1]) {
           const spot = new THREE.SpotLight(
@@ -1232,6 +1410,18 @@ export default function HallView3D({
 
     // ---- Tables and seat blocks ----
     const chairs: ChairRecord[] = [];
+    const settings: Array<{ x: number; z: number; y: number; yaw: number; size: number }> = [];
+    // Shared table decor: built once, used on every table.
+    const decor = {
+      vase: keep(new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(0.42, 0), new THREE.Vector2(0.5, 0.12), new THREE.Vector2(0.46, 0.34), new THREE.Vector2(0.4, 0.38), new THREE.Vector2(0, 0.3)], 24)),
+      blooms: keep(bloomsGeometry()),
+      tea: keep(new THREE.CylinderGeometry(0.06, 0.055, 0.07, 14)),
+      flame: keep(new THREE.SphereGeometry(0.022, 8, 6).scale(1, 1.8, 1).translate(0, 0.1, 0)),
+      glass: keep(new THREE.MeshStandardMaterial({ color: "#dbeafe", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.45 })),
+      flowers: keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })),
+      teaGlass: keep(new THREE.MeshStandardMaterial({ color: "#fff7e0", roughness: 0.1, transparent: true, opacity: 0.5, emissive: "#f59e0b", emissiveIntensity: 0.25 })),
+      flameGlow: keep(new THREE.MeshBasicMaterial({ color: "#ffd27a", toneMapped: false })),
+    };
     // Rows of seats without their own style follow the room look.
     const blockDefault: SeatStyle = look.chair === "banquet" ? "chair" : look.chair === "modern" ? "simple" : "theatre";
     const numberSprites: THREE.Sprite[] = [];
@@ -1273,7 +1463,7 @@ export default function HallView3D({
         let top: THREE.Mesh;
         if (info.shape === "round") {
           const r = Math.min(bw, bd) / 2;
-          skirt = new THREE.Mesh(keep(new THREE.CylinderGeometry(r * 0.98, r * 1.06, tableHeight, 40)), skirtMaterial);
+          skirt = new THREE.Mesh(keep(drapedCloth(r * 0.99, tableHeight)), skirtMaterial);
           top = new THREE.Mesh(keep(new THREE.CylinderGeometry(r, r, 0.05, 40)), clothMaterial.clone());
           keep(top.material as THREE.Material);
         } else {
@@ -1289,13 +1479,36 @@ export default function HallView3D({
           mesh.userData = { sectionId: section.id };
           group.add(mesh);
         }
-        // A small centrepiece glow on each table.
-        const candle = new THREE.Mesh(
-          keep(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 10)),
-          keep(new THREE.MeshBasicMaterial({ color: "#fde68a" })),
-        );
-        candle.position.set(bcx, tableHeight + 0.12, bcz);
-        group.add(candle);
+        // Centrepiece: flowers in a low glass vase with tea lights around it.
+        if (!info.high) {
+          const size = Math.min(bw, bd);
+          const piece = new THREE.Group();
+          piece.position.set(bcx, tableHeight + 0.05, bcz);
+          // Sized like a real centrepiece next to a chair (about 50 cm wide).
+          const scale = chairSize * 0.3;
+          if (info.shape !== "booth" && size > 0.9) {
+            const vase = new THREE.Mesh(decor.vase, decor.glass);
+            vase.scale.setScalar(scale);
+            const blooms = new THREE.Mesh(decor.blooms, decor.flowers);
+            blooms.scale.set(scale, scale * 0.8, scale);
+            blooms.position.y = scale * 0.5;
+            blooms.castShadow = true;
+            piece.add(vase, blooms);
+          }
+          const lights = info.shape === "booth" || size <= 0.9 ? [0] : [0, 1, 2];
+          for (const i of lights) {
+            const a = (i * Math.PI * 2) / 3 + 0.4;
+            const d = lights.length > 1 ? scale * 1.35 : 0;
+            const holder = new THREE.Mesh(decor.tea, decor.teaGlass);
+            holder.scale.setScalar(chairSize * 0.6);
+            holder.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+            const flame = new THREE.Mesh(decor.flame, decor.flameGlow);
+            flame.scale.setScalar(chairSize * 0.6);
+            flame.position.copy(holder.position);
+            piece.add(holder, flame);
+          }
+          group.add(piece);
+        }
         if (info.shape === "booth") {
           // Sofa around three sides, like the flat drawing.
           const parts: Array<[number, number, number, number]> = [
@@ -1327,6 +1540,18 @@ export default function HallView3D({
           const pz = ((seat.y ?? 50) / 100 - 0.5) * drawH;
           const world = rotateLocal(px, pz, rotation);
           const yaw = Math.atan2(px - bcx, pz - bcz) - (rotation * Math.PI) / 180;
+          // A place setting on the table in front of this chair: plate, glass, cutlery, napkin.
+          if (!info.high && info.shape !== "booth") {
+            const dx = px - bcx;
+            const dz = pz - bcz;
+            const len = Math.hypot(dx, dz) || 1;
+            const ux = dx / len;
+            const uz = dz / len;
+            const edge = info.shape === "round" ? Math.min(bw, bd) / 2 : Math.min(Math.abs(bw / 2 / (ux || 1e-6)), Math.abs(bd / 2 / (uz || 1e-6)));
+            const plate = Math.min(chairSize * 0.27, edge * 0.3);
+            const at = rotateLocal(bcx + ux * (edge - plate * 1.35), bcz + uz * (edge - plate * 1.35), rotation);
+            settings.push({ x: cx + at.x, z: cz + at.z, y: tableHeight + 0.05, yaw, size: plate });
+          }
           chairs.push({
             seatId: seat.id,
             sectionId: section.id,
@@ -1367,10 +1592,12 @@ export default function HallView3D({
         // Raked seating: each row stands on a step a little higher than the one in front.
         const step = rises?.[section.name];
         const rowHeight = (rowIndex: number) =>
-          step ? Math.min(60, (step.heights?.[rowIndex] ?? step.base + step.rise * rowIndex) / 100) : 0;
+          // cm in a real hall, where a seat is about 50 cm wide: scaled to the size these seats are drawn.
+          step ? (Math.min(6000, step.heights?.[rowIndex] ?? step.base + step.rise * rowIndex) / 100) * (chairSize / 0.5) : 0;
         if (step) {
           const stepMaterial = keep(new THREE.MeshStandardMaterial({ map: keep(carpetTexture([4, 1], look.floor === "carpet" ? new THREE.Color(look.floorColor).multiplyScalar(1.3).getStyle() : "#5a4f5e")), roughness: 0.95 }));
-          const edgeMaterial = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.6, emissive: color, emissiveIntensity: 0.15 }));
+          // Warm LED strip along each step edge, like real raked seating.
+          const edgeMaterial = keep(new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false }));
           const group = new THREE.Group();
           group.position.set(cx, 0, cz);
           group.rotation.y = -(rotation * Math.PI) / 180;
@@ -1389,8 +1616,8 @@ export default function HallView3D({
             riser.castShadow = true;
             riser.receiveShadow = true;
             group.add(riser);
-            const nosing = new THREE.Mesh(keep(new THREE.BoxGeometry(width, 0.03, 0.04)), edgeMaterial);
-            nosing.position.set(midX, height + 0.015, riser.position.z - depth / 2);
+            const nosing = new THREE.Mesh(keep(new THREE.BoxGeometry(width, 0.018, 0.02)), edgeMaterial);
+            nosing.position.set(midX, height - 0.03, riser.position.z - depth / 2 - 0.006);
             group.add(nosing);
           });
         }
@@ -1423,7 +1650,7 @@ export default function HallView3D({
 
     const fabric = (color: string) => (look.chairColor === "price" ? color : look.chairColor);
     // All chairs in one instanced mesh, so big halls stay smooth.
-    const chairGeo = keep(chairFabricGeometry("theatre"));
+    const chairGeo = keep(theatreFabricGeometry());
     // Woven upholstery: a fine bump texture so seats read as fabric, not plastic.
     const weave = keep(
       canvasTexture(64, 64, (ctx) => {
@@ -1437,13 +1664,14 @@ export default function HallView3D({
           }
       }, [6, 6]),
     );
-    const chairMaterial = keep(new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, bumpMap: weave, bumpScale: 0.6 }));
+    // Velvet: a soft sheen on the edges, like real theatre fabric.
+    const chairMaterial = keep(light ? new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, bumpMap: weave, bumpScale: 0.5 }) : new THREE.MeshPhysicalMaterial({ roughness: 0.88, metalness: 0, bumpMap: weave, bumpScale: 0.5, sheen: 1, sheenRoughness: 0.42, sheenColor: new THREE.Color("#8a8a8a") }));
     // Simple plastic seats (their own meshes, same index as the chairs).
     const simpleMesh = new THREE.InstancedMesh(keep(chairFabricGeometry("modern")), keep(new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0 })), Math.max(1, chairs.length));
     const simpleFrame = new THREE.InstancedMesh(keep(chairFrameGeometry("modern")), keep(new THREE.MeshStandardMaterial({ color: "#9ca3af", roughness: 0.3, metalness: 0.85 })), Math.max(1, chairs.length));
     const frameMesh = new THREE.InstancedMesh(
-      keep(chairFrameGeometry("theatre")),
-      keep(new THREE.MeshStandardMaterial({ color: "#2a2730", roughness: 0.45, metalness: 0.4 })),
+      keep(theatreFrameGeometry()),
+      keep(new THREE.MeshStandardMaterial({ color: "#24222a", roughness: 0.55, metalness: 0.25 })),
       Math.max(1, chairs.length),
     );
     frameMesh.count = chairs.length;
@@ -1486,6 +1714,38 @@ export default function HallView3D({
     });
     for (const mesh of [chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh, simpleMesh, simpleFrame]) mesh.instanceMatrix.needsUpdate = true;
     scene.add(chairMesh, frameMesh, stoolSeatMesh, stoolFrameMesh, simpleMesh, simpleFrame);
+    // Place settings, all in a few instanced meshes.
+    if (settings.length) {
+      const n = settings.length;
+      const plates = new THREE.InstancedMesh(keep(plateGeometry()), keep(new THREE.MeshStandardMaterial({ color: "#fbfbf8", roughness: 0.18, metalness: 0 })), n);
+      const glasses = new THREE.InstancedMesh(keep(glassGeometry()), decor.glass, n);
+      const cutlery = new THREE.InstancedMesh(keep(cutleryGeometry()), keep(new THREE.MeshStandardMaterial({ color: "#d4d4d8", roughness: 0.2, metalness: 0.95 })), n);
+      const napkins = new THREE.InstancedMesh(keep(napkinGeometry()), keep(new THREE.MeshStandardMaterial({ color: new THREE.Color(look.clothColor).lerp(new THREE.Color(look.curtainColor), 0.55), roughness: 0.85 })), n);
+      settings.forEach((item, i) => {
+        dummy.rotation.set(0, item.yaw, 0);
+        dummy.position.set(item.x, item.y, item.z);
+        dummy.scale.set(item.size, item.size, item.size);
+        dummy.updateMatrix();
+        plates.setMatrixAt(i, dummy.matrix);
+        cutlery.setMatrixAt(i, dummy.matrix);
+        dummy.position.y = item.y + item.size * 0.06;
+        dummy.scale.setScalar(item.size * 0.55);
+        dummy.updateMatrix();
+        napkins.setMatrixAt(i, dummy.matrix);
+        // Glass: front right of the plate, towards the middle of the table.
+        const lx = item.size * 1.0;
+        const lz = -item.size * 1.15;
+        dummy.position.set(item.x + lx * Math.cos(item.yaw) + lz * Math.sin(item.yaw), item.y, item.z - lx * Math.sin(item.yaw) + lz * Math.cos(item.yaw));
+        dummy.scale.setScalar(item.size * 0.62);
+        dummy.updateMatrix();
+        glasses.setMatrixAt(i, dummy.matrix);
+      });
+      for (const mesh of [plates, cutlery, napkins]) {
+        mesh.receiveShadow = true;
+        mesh.castShadow = true;
+      }
+      scene.add(plates, glasses, cutlery, napkins);
+    }
     const chairIndex = new Map(chairs.map((chair, index) => [chair.seatId, index]));
 
     // Pulsing rings under picked chairs.
@@ -1636,7 +1896,8 @@ export default function HallView3D({
       // top of the chair backs (chairs are about 2 units tall at scale 1),
       // so the own chair and the row in front never fill the view.
       const chairTop = chair.scale * 2.05;
-      const eye = new THREE.Vector3(chair.x, chair.y + chairTop + Math.max(0.35, chair.scale * 0.75), chair.z);
+      // Real eye height when seated: a little above the chair back, so the rows in front show.
+      const eye = new THREE.Vector3(chair.x, chair.y + chairTop + chair.scale * 0.35, chair.z);
       const towardStage = new THREE.Vector3(look.x - eye.x, 0, look.z - eye.z);
       if (towardStage.lengthSq() > 1e-6) eye.add(towardStage.normalize().multiplyScalar(chair.scale * 0.25));
       const direction = look.clone().sub(eye).normalize();
@@ -1771,10 +2032,10 @@ export default function HallView3D({
         };
         floorMaterial.map = repeat(wood.map);
         floorMaterial.normalMap = repeat(wood.normalMap);
-        floorMaterial.roughnessMap = repeat(wood.roughnessMap);
-        floorMaterial.roughness = 1;
+        // Satin lacquer: a soft sheen, not mirror-like glare.
+        floorMaterial.roughness = 0.62;
         floorMaterial.color.set(look.floorColor).lerp(white, 0.8);
-        floorMaterial.envMapIntensity = 0.35;
+        floorMaterial.envMapIntensity = 0.12;
         floorMaterial.needsUpdate = true;
       }
       const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
