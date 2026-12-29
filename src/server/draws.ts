@@ -82,6 +82,38 @@ export async function setTags(drawId: string, entryId: string, tags: number) {
   await db.update(drawEntries).set({ tags }).where(and(eq(drawEntries.drawId, drawId), eq(drawEntries.id, entryId)));
 }
 
+/** Reads "@name 3" lines. A name written twice keeps the higher number. */
+export function readTagList(text: string) {
+  const counts = new Map<string, number>(), unread: string[] = [];
+  for (const line of text.split(/\r?\n/).map((row) => row.trim()).filter(Boolean)) {
+    const found = /^(\S+?)[\s,:;=-]+(\d{1,3})$/.exec(line);
+    const name = found && readInstagram(found[1]);
+    const tags = Number(found?.[2]);
+    if (!name || tags < 1) unread.push(line.slice(0, 60));
+    else counts.set(name, Math.max(tags, counts.get(name) ?? 0));
+  }
+  return { counts, unread };
+}
+
+/** Fills in the tags of everyone on the list, by Instagram username. People who are not on it keep their number. */
+export async function setTagList(drawId: string, text: string) {
+  const { counts, unread } = readTagList(text);
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const rows = await tx.select({ id: drawEntries.id, instagram: drawEntries.instagram, wonAt: drawEntries.wonAt }).from(drawEntries).where(eq(drawEntries.drawId, drawId));
+    if (rows.some((row) => row.wonAt)) throw new DrawError("closed", "The winner is already picked, so the tags can't change.", 400);
+    const names = rows.map((row) => row.instagram);
+    const matched = rows.filter((row) => counts.has(row.instagram));
+    for (const row of matched) await tx.update(drawEntries).set({ tags: counts.get(row.instagram)! }).where(eq(drawEntries.id, row.id));
+    return {
+      saved: matched.length,
+      notEntered: [...counts.keys()].filter((name) => !names.includes(name)),
+      twice: [...new Set(names.filter((name, index) => names.indexOf(name) !== index))],
+      unread,
+    };
+  });
+}
+
 /** The position of the entry that holds the given chance, counting each entry once per tag. */
 export function entryAtChance(tags: number[], chance: number) {
   let left = chance;

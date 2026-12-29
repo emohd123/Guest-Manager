@@ -86,6 +86,7 @@ export default function DrawEntriesPage() {
 
           {entries.length ? (
             <div className="space-y-4">
+              {winners.length ? null : <TagList id={id} />}
               <div className="relative max-w-md"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input aria-label="Search entries" placeholder="Search name, mobile, Instagram or email" className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
               <div className="theme-panel overflow-x-auto rounded-3xl">
                 <table className="w-full min-w-[820px] text-left text-sm">
@@ -123,4 +124,34 @@ function TagsBox({ name, value, disabled, onSave }: { name: string; value: numbe
     if (tags !== value) onSave(tags);
   };
   return <Input type="number" min={1} max={999} aria-label={`Friends tagged by ${name}`} disabled={disabled} className="h-9 w-20" value={text} onChange={(event) => setText(event.target.value)} onBlur={save} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />;
+}
+
+/** Fills in everyone's tags at once from a pasted list. */
+function TagList({ id }: { id: string }) {
+  const utils = trpc.useUtils();
+  const [text, setText] = useState("");
+  const save = trpc.draws.setTagList.useMutation({
+    onSuccess: () => { setText(""); void utils.draws.entries.invalidate({ id }); },
+    onError: (error) => { toast.error(error.message); },
+  });
+  const names = (list: string[]) => list.slice(0, 30).map((name) => `@${name}`).join(", ") + (list.length > 30 ? ` and ${list.length - 30} more` : "");
+  const result = save.data;
+  return (
+    <details className="theme-panel rounded-3xl p-5">
+      <summary className="cursor-pointer font-bold">Fill in all tags at once</summary>
+      <div className="mt-4 space-y-3 text-sm">
+        <label htmlFor="tag-list" className="block text-muted-foreground">Paste one person on each line: the Instagram username, then the number of friends tagged. People not on the list keep their number.</label>
+        <textarea id="tag-list" dir="ltr" rows={5} className="w-full rounded-2xl border border-border bg-background p-3 font-mono text-sm" placeholder={"@username 3\n@another.name 5"} value={text} onChange={(event) => setText(event.target.value)} />
+        <Button disabled={!text.trim() || save.isPending} onClick={() => save.mutate({ id, text })}>{save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Save tags</Button>
+        {result ? (
+          <div role="status" className="space-y-1">
+            <p className="font-bold">Tags saved for {result.saved} {result.saved === 1 ? "person" : "people"}.</p>
+            {result.notEntered.length ? <p>Tagged friends but did not register in the app: {names(result.notEntered)}</p> : null}
+            {result.twice.length ? <p>The same Instagram is on more than one entry, please check: {names(result.twice)}</p> : null}
+            {result.unread.length ? <p>Could not read these lines: {result.unread.slice(0, 10).join(" | ")}</p> : null}
+          </div>
+        ) : null}
+      </div>
+    </details>
+  );
 }

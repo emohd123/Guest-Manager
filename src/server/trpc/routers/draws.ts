@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { drawIsOpen } from "@/lib/whats-on";
-import { DrawError, drawEntryCounts, drawEntryList, findDraw, pickWinner, setTags } from "@/server/draws";
+import { DrawError, drawEntryCounts, drawEntryList, findDraw, pickWinner, setTagList, setTags } from "@/server/draws";
 import { readWhatsOn } from "@/server/whats-on";
 import { buildXlsx } from "@/server/xlsx";
 import { dashboardAdminProcedure, router } from "../index";
@@ -34,6 +34,15 @@ export const drawsRouter = router({
     await ownDraw(ctx.companyId, id);
     try {
       await setTags(id, entryId, tags);
+    } catch (error) {
+      if (error instanceof DrawError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+      throw error;
+    }
+  }),
+  setTagList: dashboardAdminProcedure.input(input.extend({ text: z.string().min(1).max(200_000) })).mutation(async ({ ctx, input: { id, text } }) => {
+    await ownDraw(ctx.companyId, id);
+    try {
+      return await setTagList(id, text);
     } catch (error) {
       if (error instanceof DrawError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
       throw error;
