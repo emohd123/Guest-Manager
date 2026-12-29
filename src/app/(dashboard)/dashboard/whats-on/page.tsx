@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CheckCircle2, Compass, Edit3, ExternalLink, ImagePlus, Loader2, Plus, Save, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, Compass, Edit3, ExternalLink, Gift, ImagePlus, Loader2, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { AppPictureCheck } from "@/components/shared/AppPictureCheck";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -34,6 +35,7 @@ function reason(message: string) {
 export default function WhatsOnPage() {
   const utils = trpc.useUtils();
   const list = trpc.whatsOn.list.useQuery();
+  const drawCounts = trpc.draws.counts.useQuery(undefined, { enabled: !!list.data?.items.some((item) => item.draw) });
   const [form, setForm] = useState<Form | null>(null);
   const [uploading, setUploading] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -169,6 +171,7 @@ export default function WhatsOnPage() {
                   {ended ? "Ended, no longer shown" : stale ? `Check the dates again. Last checked ${item.checked}` : `Checked ${item.checked}`}{item.officialImage ? "" : " · Illustration photo"}
                 </p>
               </div>
+              {item.draw ? <Button asChild size="sm" variant="outline"><Link href={`/dashboard/whats-on/draw/${encodeURIComponent(item.id)}`}><Gift className="mr-2 h-4 w-4" />Draw entries{drawCounts.data ? ` (${drawCounts.data[item.id] ?? 0})` : ""}</Link></Button> : null}
               {removing === item.id ? (
                 <div className="flex items-center gap-2">
                   <span className="text-sm">Remove it?</span>

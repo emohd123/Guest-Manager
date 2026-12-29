@@ -2,12 +2,12 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, ExternalLink, MapPin, PlusCircle } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, ExternalLink, Gift, MapPin, PlusCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { withPublicLocale, type LocaleCode } from "@/lib/marketplace";
 import { Photo } from "@/components/shared/photo";
 import { searchHref } from "@/lib/discovery-filters";
-import { splitWhatsOn, whatsOnCategoryLabel, whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "@/lib/whats-on";
+import { APP_STORE_URL, drawIsOpen, GOOGLE_PLAY_URL, splitWhatsOn, type TicketDraw, whatsOnCategoryLabel, whatsOnDates, whatsOnDay, type WhatsOnGuide, type WhatsOnItem } from "@/lib/whats-on";
 
 const copy = {
   en: {
@@ -123,6 +123,7 @@ export function WhatsOnDetails({ locale, item, onClose }: { locale: LocaleCode; 
             <div className="space-y-4 p-6 pt-4">
               <p className="text-xs font-black text-cyan-700 dark:text-cyan-300">{whatsOnCategoryLabel(item, locale)}{item.free ? ` · ${t.free}` : ""}</p>
               <DialogTitle className="text-start text-2xl font-black leading-tight">{(ar && item.titleAr) || item.title}</DialogTitle>
+              {item.draw ? <DrawBox draw={item.draw} open={drawIsOpen(item)} locale={locale} /> : null}
               <Row icon={CalendarDays}>{whatsOnDates(item, locale)}</Row>
               <Row icon={Clock}>{(ar && item.hoursAr) || item.hours || t.noTime}</Row>
               <Row icon={MapPin}>{(ar && item.venueAr) || item.venue}</Row>
@@ -135,6 +136,27 @@ export function WhatsOnDetails({ locale, item, onClose }: { locale: LocaleCode; 
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The ticket draw. Entering happens in the app, so this leads there. */
+function DrawBox({ draw, open, locale }: { draw: TicketDraw; open: boolean; locale: LocaleCode }) {
+  const ar = locale === "ar";
+  const closes = new Date(draw.closes).toLocaleString(ar ? "ar-BH" : "en-GB", { timeZone: "Asia/Bahrain", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", hour12: true });
+  const store = "flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-slate-900 px-4 text-sm font-black text-white transition hover:bg-slate-700 dark:bg-white dark:text-slate-900";
+  return (
+    <div className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-300/40 dark:bg-amber-300/10">
+      <p className="flex items-center gap-2 text-base font-black"><Gift className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-300" />{ar ? "اربح تذكرتين لهذه الفعالية" : `Win ${draw.tickets} tickets to this event`}</p>
+      {open ? (
+        <>
+          <p className="text-sm leading-6">{ar ? `سجّل في السحب من تطبيق iTicket، والمشاركة مجانية. يُغلق السحب ${closes}.` : `Register for the draw in the iTicket app. It's free. Closes ${closes}.`}</p>
+          <div className="flex flex-wrap gap-2">
+            <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className={store}>App Store</a>
+            <a href={GOOGLE_PLAY_URL} target="_blank" rel="noopener noreferrer" className={store}>Google Play</a>
+          </div>
+        </>
+      ) : <p className="text-sm leading-6">{ar ? "انتهى التسجيل في السحب." : "This draw has closed."}</p>}
+    </div>
   );
 }
 
