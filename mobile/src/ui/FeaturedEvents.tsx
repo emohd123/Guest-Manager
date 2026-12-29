@@ -5,11 +5,12 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { CoverVideo } from "./CoverVideo";
 import { Picture } from "./Picture";
+import { winTickets } from "./TicketDraw";
 import { Text } from "./typography";
 import { whatsOnCategory } from "./WhatsOnSection";
 import { bahrainDate } from "../features/discoveryFilters";
 import { eventPrice, eventTitle, nativeEventDate, type AppLocale } from "../features/nativeMarketplace";
-import { whatsOnDates, type WhatsOnGuide, type WhatsOnItem } from "../features/whatsOn";
+import { drawIsOpen, whatsOnDates, type WhatsOnGuide, type WhatsOnItem } from "../features/whatsOn";
 import type { DiscoverEvent } from "../types";
 
 const LIMIT = 6;
@@ -24,11 +25,11 @@ const SOFT_WIDTH = 256;
 /** A big card on the home page: an event sold on iTicket, or one from the What's on guide. */
 export type FeaturedEvent = { id: string; imageUrl: string } & ({ kind: "event"; event: DiscoverEvent } | { kind: "guide"; item: WhatsOnItem });
 
-/** Guide events marked as featured come first, then events sold on iTicket. Free places go to the guide, one from each category in turn. */
+/** Guide events marked as featured come first (an open ticket draw before the others), then events sold on iTicket. Free places go to the guide, one from each category in turn. */
 export function featuredEvents(events: DiscoverEvent[], guide: WhatsOnGuide): FeaturedEvent[] {
   const own = events.filter((event) => event.coverImageUrl).map((event) => ({ kind: "event" as const, id: event.id, imageUrl: event.coverImageUrl as string, event }));
   const today = bahrainDate(new Date());
-  const pinned = guide.items.filter((item) => item.featured && item.to >= today && item.imageUrl).map((item) => ({ kind: "guide" as const, id: item.id, imageUrl: item.imageUrl, item }));
+  const pinned = guide.items.filter((item) => item.featured && item.to >= today && item.imageUrl).sort((a, b) => Number(drawIsOpen(b)) - Number(drawIsOpen(a))).map((item) => ({ kind: "guide" as const, id: item.id, imageUrl: item.imageUrl, item }));
   const groups = new Map<string, WhatsOnItem[]>();
   for (const item of guide.items) {
     if (item.featured || item.to < today || item.repeats || !item.officialImage || !item.imageUrl) continue;
@@ -99,6 +100,7 @@ function Card({ featured, active, guide, locale, width, height, top, saved, onSa
 
   const own = featured.kind === "event" ? featured.event : null;
   const item = featured.kind === "guide" ? featured.item : null;
+  const draw = item && drawIsOpen(item) ? item.draw : undefined;
   const title = own ? eventTitle(own, locale) : item ? (ar && item.titleAr) || item.title : "";
   const date = own ? nativeEventDate(own.startsAt, locale, own.timezone) : item ? whatsOnDates(item, locale) : "";
   const venue = own ? (ar ? own.venueNameAr : null) || own.venueName || own.companyName : item ? (ar && item.venueAr) || item.venue : "";
@@ -109,11 +111,14 @@ function Card({ featured, active, guide, locale, width, height, top, saved, onSa
     <LinearGradient pointerEvents="none" colors={["rgba(5,8,20,0.6)", "rgba(5,8,20,0)", "rgba(5,8,20,0)", "rgba(5,8,20,0.8)", "rgba(5,8,20,0.94)"]} locations={[0, 0.2, 0.48, 0.74, 1]} style={StyleSheet.absoluteFill} />
     <View style={{ flex: 1, justifyContent: "flex-end", paddingHorizontal: 16, paddingBottom: 44 }}>
       <View style={{ gap: 7 }}>
-        {category ? <View style={{ alignSelf: ar ? "flex-end" : "flex-start", backgroundColor: "#FFFFFF2E", borderRadius: 99, paddingHorizontal: 11, paddingVertical: 4 }}><Text style={{ color: "white", fontSize: 11, lineHeight: 17, fontWeight: "700" }}>{category}</Text></View> : null}
+        <View style={{ flexDirection: row, gap: 7 }}>
+          {category ? <View style={{ backgroundColor: "#FFFFFF2E", borderRadius: 99, paddingHorizontal: 11, paddingVertical: 4 }}><Text style={{ color: "white", fontSize: 11, lineHeight: 17, fontWeight: "700" }}>{category}</Text></View> : null}
+          {draw ? <View style={{ backgroundColor: "#FCD34D", borderRadius: 99, paddingHorizontal: 11, paddingVertical: 4 }}><Text style={{ color: "#0F172A", fontSize: 11, lineHeight: 17, fontWeight: "900" }}>{winTickets(draw.tickets, ar)}</Text></View> : null}
+        </View>
         <Text numberOfLines={3} style={{ color: "white", fontSize: 31, lineHeight: ar ? 46 : 36, fontWeight: "900", textAlign: align }}>{title}</Text>
         {([["calendar", date], ["map-pin", venue]] as const).map(([icon, text]) => <View key={icon} style={{ flexDirection: row, alignItems: "center", gap: 8 }}><Feather name={icon} size={14} color="#A5F3FC" /><Text numberOfLines={1} style={{ flex: 1, color: "#E2E8F0", fontSize: 14, lineHeight: 22, fontWeight: "700", textAlign: align }}>{text}</Text></View>)}
         <View style={{ flexDirection: row, alignItems: "center", gap: 10, marginTop: 9 }}>
-          <View style={{ flex: 1, minHeight: 50, borderRadius: 999, backgroundColor: "#FFFFFF", flexDirection: row, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16 }}><Text numberOfLines={1} style={{ color: "#0F172A", fontSize: 15, lineHeight: 23, fontWeight: "900" }}>{own ? `${ar ? "احجز تذكرتك" : "Get tickets"} · ${eventPrice(own, locale)}` : ar ? "عرض الفعالية" : "See event"}</Text></View>
+          <View style={{ flex: 1, minHeight: 50, borderRadius: 999, backgroundColor: "#FFFFFF", flexDirection: row, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16 }}><Text numberOfLines={1} style={{ color: "#0F172A", fontSize: 15, lineHeight: 23, fontWeight: "900" }}>{own ? `${ar ? "احجز تذكرتك" : "Get tickets"} · ${eventPrice(own, locale)}` : draw ? ar ? "سجّل في السحب" : "Register for the draw" : ar ? "عرض الفعالية" : "See event"}</Text></View>
           {own ? <Pressable accessibilityRole="button" accessibilityLabel={ar ? "حفظ الفعالية" : "Save event"} accessibilityState={{ selected: saved }} onPress={onSave} style={{ width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: "#0F172A73", borderWidth: 1, borderColor: "#FFFFFF40" }}><Ionicons name={saved ? "heart" : "heart-outline"} size={22} color={saved ? "#F472B6" : "white"} /></Pressable> : null}
         </View>
       </View>
