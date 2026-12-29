@@ -73,9 +73,9 @@ export function TicketDraw({ item, locale, startOpen, onSignIn }: { item: DrawIt
         {link(tr("Change my details", "تعديل بياناتي"), () => setForm(true))}
       </View> : null}
     </> : !open ? line(tr("The draw has closed.", "أُغلق السحب.")) : form ? null : <>
-      {line(tr(`It's free. Register before ${closes}.`, `المشاركة مجانية. سجّل قبل ${closes}.`))}
+      {line(tr(`Register to enter the draw before ${closes}.`, `سجّل لدخول السحب قبل ${closes}.`))}
       <NativeButton title={tr("Register for the draw", "سجّل في السحب")} busy={!customer.ready} onPress={() => userId ? setForm(true) : onSignIn()} />
-      {userId ? null : line(tr("You need a free iTicket account to enter.", "تحتاج إلى حساب iTicket مجاني للمشاركة."))}
+      {userId ? null : line(tr("You need an iTicket account to enter.", "تحتاج إلى حساب iTicket للمشاركة."))}
     </>}
     {form && open ? loading ? <ActivityIndicator color={gold} style={{ padding: 20 }} accessibilityLabel={tr("Loading", "جار التحميل")} /> : failed || !known ? <>
       {line(tr("We couldn't open the form. Check your connection and try again.", "تعذر فتح النموذج. تحقق من الاتصال وحاول مرة أخرى."))}
