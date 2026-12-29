@@ -149,7 +149,7 @@ function DrawBox({ draw, open, locale }: { draw: TicketDraw; open: boolean; loca
       <p className="flex items-center gap-2 text-base font-black"><Gift className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-300" />{ar ? "اربح تذكرتين لهذه الفعالية" : `Win ${draw.tickets} tickets to this event`}</p>
       {open ? (
         <>
-          <p className="text-sm leading-6">{ar ? `سجّل في السحب من تطبيق iTicket، والمشاركة مجانية. يُغلق السحب ${closes}.` : `Register for the draw in the iTicket app. It's free. Closes ${closes}.`}</p>
+          <p className="text-sm leading-6">{ar ? `سجّل في تطبيق iTicket لدخول السحب. يُغلق السحب ${closes}.` : `Register in the iTicket app to enter the draw. Closes ${closes}.`}</p>
           <div className="flex flex-wrap gap-2">
             <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className={store}>App Store</a>
             <a href={GOOGLE_PLAY_URL} target="_blank" rel="noopener noreferrer" className={store}>Google Play</a>
