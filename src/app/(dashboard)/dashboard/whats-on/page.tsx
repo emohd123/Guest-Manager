@@ -168,7 +168,7 @@ export default function WhatsOnPage() {
                 <p className="font-bold leading-snug">{item.title}</p>
                 <p className="text-sm text-muted-foreground">{whatsOnDates(item, "en")} · {item.venue}</p>
                 <p className={cn("mt-1 text-xs", stale ? "font-bold text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
-                  {ended ? "Ended, no longer shown" : stale ? `Check the dates again. Last checked ${item.checked}` : `Checked ${item.checked}`}{item.officialImage ? "" : " · Illustration photo"}
+                  {ended ? "Ended, no longer shown" : item.hidden ? "Hidden, not shown on the website or in the app" : stale ? `Check the dates again. Last checked ${item.checked}` : `Checked ${item.checked}`}{item.officialImage ? "" : " · Illustration photo"}
                 </p>
               </div>
               {item.draw ? <Button asChild size="sm" variant="outline"><Link href={`/dashboard/whats-on/draw/${encodeURIComponent(item.id)}`}><Gift className="mr-2 h-4 w-4" />Draw entries{drawCounts.data ? ` (${drawCounts.data[item.id] ?? 0})` : ""}</Link></Button> : null}

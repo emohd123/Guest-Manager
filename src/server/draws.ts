@@ -45,7 +45,7 @@ export async function myEntry(drawId: string, userId: string) {
 /** Enters the draw, or corrects the details of an entry already made. */
 export async function enterDraw(drawId: string, user: { id: string; email?: string | null }, body: { name?: unknown; phone?: unknown; instagram?: unknown }) {
   const { item, enabled } = await findDraw(drawId);
-  if (!enabled || !drawIsOpen(item)) throw new DrawError("closed", "This draw is closed.", 410);
+  if (!enabled || item.hidden || !drawIsOpen(item)) throw new DrawError("closed", "This draw is closed.", 410);
   const name = String(body.name ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (name.length < 2) throw new DrawError("name", "Enter your full name.", 400);
   const phone = readPhone(body.phone);
