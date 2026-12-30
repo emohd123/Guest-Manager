@@ -40,6 +40,8 @@ export type WhatsOnItem = {
   repeatsAr?: string;
   /** A prize draw that iTicket runs for this event. People enter in the app. */
   draw?: TicketDraw;
+  /** Kept in the dashboard, but not shown on the website or in the app. Its draw takes no entries. */
+  hidden?: boolean;
 };
 
 export type TicketDraw = {
@@ -207,7 +209,7 @@ export const defaultWhatsOnItems: WhatsOnItem[] = [
   { ...brunch, id: "brunch-kaya", title: "Kaya Brunch", titleAr: "برانش كايا", repeats: "Every Friday and Saturday", repeatsAr: "كل جمعة وسبت", hours: "Friday 1:00 PM to 5:00 PM, Saturday 3:00 PM to 7:00 PM. Book: 1717 1722", hoursAr: "الجمعة من 1:00 إلى 5:00 مساءً، السبت من 3:00 إلى 7:00 مساءً. للحجز: 1717 1722", venue: "Kaya Restaurant & Lounge", venueAr: "مطعم ولاونج كايا", imageUrl: "/whats-on/brunch-kaya.jpg", imageCredit: "Kaya Restaurant & Lounge" },
   { ...brunch, id: "brunch-mcgettigans", title: "McGettigan's Friday Brunch", titleAr: "برانش الجمعة في ماكجيتيجانز", hours: "12:00 PM to 4:00 PM. Book: 3214 2229", hoursAr: "من 12:00 ظهرًا إلى 4:00 مساءً. للحجز: 3214 2229", venue: "McGettigan's, Adliya", venueAr: "ماكجيتيجانز، العدلية", imageUrl: "/whats-on/brunch-mcgettigans.jpg", imageCredit: "McGettigan's Bahrain" },
 
-  { ...alDana, id: "fadel-chaker-2027", featured: true, draw: { tickets: 2, closes: "2027-01-07T23:59:00+03:00", announced: "2027-01-08", video: "/whats-on/fadel-draw.mp4" }, title: "Fadel Chaker & Mohamed Chaker", titleAr: "فضل شاكر ومحمد شاكر", from: "2027-01-08", to: "2027-01-08", url: "https://www.beyonaldana.com.bh/event/fadel-chaker/", imageUrl: "/whats-on/fadel.jpg", imageCredit: "Beyon Al Dana Amphitheatre" },
+  { ...alDana, id: "fadel-chaker-2027", hidden: true, featured: true, draw: { tickets: 2, closes: "2027-01-07T23:59:00+03:00", announced: "2027-01-08", video: "/whats-on/fadel-draw.mp4" }, title: "Fadel Chaker & Mohamed Chaker", titleAr: "فضل شاكر ومحمد شاكر", from: "2027-01-08", to: "2027-01-08", url: "https://www.beyonaldana.com.bh/event/fadel-chaker/", imageUrl: "/whats-on/fadel.jpg", imageCredit: "Beyon Al Dana Amphitheatre" },
   { ...circuit, id: "darts-masters-2027", title: "Bahrain Darts Masters", titleAr: "بطولة البحرين ماسترز للسهام", from: "2027-01-14", to: "2027-01-15", url: "https://www.bahraingp.com/blog/events/bahrain-darts-masters-2/", imageUrl: "/whats-on/darts.jpg", imageCredit: "Bahrain International Circuit" },
   { ...ewb, id: "autumn-fair-2027", title: "Autumn Fair", titleAr: "معرض الخريف", category: "family-festivals", alsoCategory: "exhibitions", from: "2027-01-24", to: "2027-02-02", url: "https://www.ewbahrain.com/Events/2027/AutumnFair", imageUrl: "/whats-on/autumn.jpg", imageCredit: "Exhibition World Bahrain" },
   { ...circuit, id: "bahrain-gp-2027", title: "Bahrain Grand Prix 2027", titleAr: "جائزة البحرين الكبرى 2027", from: "2027-03-12", to: "2027-03-14", url: "https://www.bahraingp.com/blog/events/f1-2027/", imageUrl: "/whats-on/gp.jpg", imageCredit: "Bahrain International Circuit" },
@@ -242,7 +244,7 @@ export function whatsOnCategoryLabel(item: Pick<WhatsOnItem, "category">, locale
 /** Events that have not ended: those already running, then the soonest. Ties keep their order in the list. */
 export function currentWhatsOn(items: WhatsOnItem[], today = bahrainToday()) {
   const next = (item: WhatsOnItem) => (item.from > today ? item.from : today);
-  return items.filter((item) => item.to >= today).sort((a, b) => next(a).localeCompare(next(b)));
+  return items.filter((item) => !item.hidden && item.to >= today).sort((a, b) => next(a).localeCompare(next(b)));
 }
 
 /** "This week" is anything already running or starting within seven days. */
