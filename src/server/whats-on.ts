@@ -21,7 +21,10 @@ function parse(settings: Record<string, unknown> | null | undefined): WhatsOnSet
 /** The list lives in the iTicket company's settings, so no database change is needed. */
 export async function readWhatsOn(): Promise<WhatsOnSettings & { companyId: string | null }> {
   const { row } = await readRow();
-  return { ...parse(row?.settings), companyId: row?.id ?? null };
+  const { enabled, items } = parse(row?.settings);
+  // For events that are also in the code, the code alone says if they are hidden, so a list saved earlier can't bring them back.
+  const own = new Map(defaultWhatsOnItems.map((item) => [item.id, item]));
+  return { enabled, items: items.map((item) => (own.has(item.id) ? { ...item, hidden: own.get(item.id)?.hidden } : item)), companyId: row?.id ?? null };
 }
 
 /**
