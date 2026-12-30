@@ -12,6 +12,8 @@ export const drawEntries = pgTable("draw_entries", {
   instagram: varchar("instagram", { length: 30 }).notNull(),
   /** Friends tagged on Instagram, typed in by staff. Each one is a chance to win. */
   tags: integer("tags").default(1).notNull(),
+  /** Given by the database, one per entry. Shown as a reference, see drawReference. */
+  number: integer("number").generatedAlwaysAsIdentity().notNull(),
   wonAt: timestamp("won_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

@@ -35,11 +35,16 @@ export function readPhone(value: unknown) {
   return `+${text.replace(/\D/g, "").slice(0, -number.length)}${digits}`;
 }
 
-const mineColumns = { name: drawEntries.name, phone: drawEntries.phone, instagram: drawEntries.instagram };
+/** The number on a person's draw ticket, such as IT-482913. Every entry gets its own, and it doesn't tell how many people entered. */
+export const drawReference = (number: number) => `IT-${((number * 387_421) % 900_000) + 100_000}`;
+
+const withReference = <T extends { number: number }>({ number, ...row }: T) => ({ ...row, reference: drawReference(number) });
+
+const mineColumns = { number: drawEntries.number, name: drawEntries.name, phone: drawEntries.phone, instagram: drawEntries.instagram };
 
 export async function myEntry(drawId: string, userId: string) {
   const [row] = await getDb().select(mineColumns).from(drawEntries).where(and(eq(drawEntries.drawId, drawId), eq(drawEntries.userId, userId))).limit(1);
-  return row ?? null;
+  return row ? withReference(row) : null;
 }
 
 /** Enters the draw, or corrects the details of an entry already made. */
@@ -56,7 +61,7 @@ export async function enterDraw(drawId: string, user: { id: string; email?: stri
   try {
     const [row] = await getDb().insert(drawEntries).values({ drawId, userId: user.id, ...details })
       .onConflictDoUpdate({ target: [drawEntries.drawId, drawEntries.userId], set: details }).returning(mineColumns);
-    return row;
+    return withReference(row);
   } catch (error) {
     const reason = (error as { cause?: { code?: string } }).cause ?? (error as { code?: string });
     if (reason.code === "23505") throw new DrawError("phone_used", "This mobile number is already in the draw.", 409);
@@ -64,9 +69,10 @@ export async function enterDraw(drawId: string, user: { id: string; email?: stri
   }
 }
 
-export function drawEntryList(drawId: string) {
-  return getDb().select({ id: drawEntries.id, name: drawEntries.name, phone: drawEntries.phone, instagram: drawEntries.instagram, email: drawEntries.email, tags: drawEntries.tags, createdAt: drawEntries.createdAt, wonAt: drawEntries.wonAt })
+export async function drawEntryList(drawId: string) {
+  const rows = await getDb().select({ id: drawEntries.id, number: drawEntries.number, name: drawEntries.name, phone: drawEntries.phone, instagram: drawEntries.instagram, email: drawEntries.email, tags: drawEntries.tags, createdAt: drawEntries.createdAt, wonAt: drawEntries.wonAt })
     .from(drawEntries).where(eq(drawEntries.drawId, drawId)).orderBy(asc(drawEntries.createdAt));
+  return rows.map(withReference);
 }
 
 export async function drawEntryCounts() {
