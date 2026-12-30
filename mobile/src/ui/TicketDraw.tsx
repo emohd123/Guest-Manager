@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
+import { DrawTicket } from "./DrawTicket";
 import { PhoneField } from "./PhoneField";
 import { Text } from "./typography";
 import { direction, NativeButton, NativeField } from "./native-kit";
@@ -10,7 +11,7 @@ import { useAppAppearance } from "../features/appAppearance";
 import { useCustomer } from "../features/customerContext";
 import { formatDate } from "../features/format";
 import type { AppLocale } from "../features/nativeMarketplace";
-import { drawIsOpen, whatsOnDay, type WhatsOnItem } from "../features/whatsOn";
+import { drawIsOpen, whatsOnDates, whatsOnDay, type WhatsOnItem } from "../features/whatsOn";
 
 const INSTAGRAM = "iticket_bahrain";
 
@@ -62,17 +63,31 @@ export function TicketDraw({ item, locale, startOpen, onSignIn }: { item: DrawIt
   const line = (text: string) => <Text style={{ color: muted, fontSize: 14, lineHeight: 22, textAlign: align }}>{text}</Text>;
   const link = (title: string, onPress: () => void) => <Pressable accessibilityRole="button" onPress={onPress} hitSlop={6} style={{ alignSelf: ar ? "flex-end" : "flex-start", minHeight: 36, justifyContent: "center" }}><Text style={{ color: gold, fontSize: 13, fontWeight: "800" }}>{title}</Text></Pressable>;
 
+  const rules = <>
+    {link(showRules ? tr("Hide the rules", "إخفاء الشروط") : tr("Draw rules", "شروط السحب"), () => setShowRules((value) => !value))}
+    {showRules ? <View style={{ gap: 9 }}>{drawRules(item, closes, announced, ar).map((rule) => <Text key={rule} style={{ color: muted, fontSize: 13, lineHeight: 21, textAlign: align }}>{`• ${rule}`}</Text>)}</View> : null}
+  </>;
+
+  if (entry && !form) return <View testID="ticket-draw" style={{ gap: 10 }}>
+    <DrawTicket locale={locale} prize={winTickets(item.draw.tickets, ar)} title={(ar && item.titleAr) || item.title} date={whatsOnDates(item, locale)} venue={(ar && item.venueAr) || item.venue} entry={entry} conditions={[
+      ...(open ? [
+        tr(`Follow @${INSTAGRAM} on Instagram.`, `تابع \u200E@${INSTAGRAM}\u200E على إنستغرام.`),
+        tr("Tag a friend under the draw post. More tags = more chances!", "منشن صديقًا في تعليقات منشور السحب. كل ما زاد المنشن، زادت فرصك!"),
+        tr(`The draw closes ${closes}.`, `يُغلق السحب ${closes}.`),
+      ] : [tr("The draw has closed.", "أُغلق السحب.")]),
+      tr(`One winner is picked at random and announced on ${announced}.`, `يُختار فائز واحد عشوائيًا ويُعلن يوم ${announced}.`),
+      tr("This is your entry in the draw. It does not let you into the event.", "هذه مشاركتك في السحب، ولا تتيح دخول الفعالية."),
+    ]} />
+    {open ? <>
+      <NativeButton title={tr("Open Instagram", "افتح إنستغرام")} onPress={() => void Linking.openURL(`https://www.instagram.com/${INSTAGRAM}/`)} />
+      {link(tr("Change my details", "تعديل بياناتي"), () => setForm(true))}
+    </> : null}
+    {rules}
+  </View>;
+
   return <View testID="ticket-draw" style={{ borderRadius: 16, borderWidth: 1, borderColor: dark ? "#FCD34D66" : "#FCD34D", backgroundColor: dark ? "#FCD34D14" : "#FFFBEB", padding: 15, gap: 10 }}>
     <View style={{ flexDirection: row, alignItems: "center", gap: 9 }}><Feather name="gift" size={20} color={gold} /><Text accessibilityRole="header" style={{ flex: 1, color: fg, fontSize: 17, lineHeight: 26, fontWeight: "900", textAlign: align }}>{winTickets(item.draw.tickets, ar)}</Text></View>
-    {entry ? <>
-      <View accessibilityRole="alert" style={{ flexDirection: row, alignItems: "center", gap: 9 }}><Feather name="check-circle" size={20} color={dark ? "#4ADE80" : "#15803D"} /><Text style={{ flex: 1, color: fg, fontSize: 15, lineHeight: 23, fontWeight: "800", textAlign: align }}>{tr("You're in the draw. Good luck!", "أنت مشارك في السحب. حظًا موفقًا!")}</Text></View>
-      {form ? null : line(`${entry.name}\n\u200E${entry.phone}\n\u200E@${entry.instagram}`)}
-      {line(open ? tr(`To win, also follow @${INSTAGRAM} and tag a friend under the draw post on Instagram. More tags = more chances! The winner is announced on ${announced}.`, `للفوز، تابع أيضًا \u200E@${INSTAGRAM}\u200E ومنشن صديقًا في تعليقات منشور السحب على إنستغرام. كل ما زاد المنشن، زادت فرصك! يُعلن الفائز يوم ${announced}.`) : tr(`The draw has closed. The winner is announced on ${announced}.`, `أُغلق السحب. يُعلن الفائز يوم ${announced}.`))}
-      {open && !form ? <View style={{ gap: 4 }}>
-        <NativeButton title={tr("Open Instagram", "افتح إنستغرام")} onPress={() => void Linking.openURL(`https://www.instagram.com/${INSTAGRAM}/`)} />
-        {link(tr("Change my details", "تعديل بياناتي"), () => setForm(true))}
-      </View> : null}
-    </> : !open ? line(tr("The draw has closed.", "أُغلق السحب.")) : form ? null : <>
+    {entry ? null : !open ? line(tr("The draw has closed.", "أُغلق السحب.")) : form ? null : <>
       {line(tr(`Register to enter the draw before ${closes}.`, `سجّل لدخول السحب قبل ${closes}.`))}
       <NativeButton title={tr("Register for the draw", "سجّل في السحب")} busy={!customer.ready} onPress={() => userId ? setForm(true) : onSignIn()} />
       {userId ? null : line(tr("You need an iTicket account to enter.", "تحتاج إلى حساب iTicket للمشاركة."))}
@@ -84,8 +99,7 @@ export function TicketDraw({ item, locale, startOpen, onSignIn }: { item: DrawIt
       const saved = await sendDrawEntry(await token(), item.id, details);
       setEntry(saved.entry); setKnown(saved.entry); setForm(false);
     }} /> : null}
-    {link(showRules ? tr("Hide the rules", "إخفاء الشروط") : tr("Draw rules", "شروط السحب"), () => setShowRules((value) => !value))}
-    {showRules ? <View style={{ gap: 9 }}>{drawRules(item, closes, announced, ar).map((rule) => <Text key={rule} style={{ color: muted, fontSize: 13, lineHeight: 21, textAlign: align }}>{`• ${rule}`}</Text>)}</View> : null}
+    {rules}
   </View>;
 }
 
