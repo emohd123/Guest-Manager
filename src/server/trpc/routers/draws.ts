@@ -61,8 +61,8 @@ export const drawsRouter = router({
     await ownDraw(ctx.companyId, id);
     const when = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bahrain", dateStyle: "short", timeStyle: "short" });
     const entries = await drawEntryList(id);
-    const rows = entries.map((entry, index) => [String(index + 1), entry.name, entry.phone, `@${entry.instagram}`, String(entry.tags), entry.email, when.format(entry.createdAt), entry.wonAt ? "Winner" : ""]);
-    const file = buildXlsx([{ name: "Draw entries", widths: [6, 28, 18, 26, 8, 34, 20, 10], numericColumns: [0, 4], rows: [["#", "Name", "Mobile", "Instagram", "Tags", "Email", "Entered (Bahrain time)", "Winner"], ...rows] }]);
+    const rows = entries.map((entry) => [entry.reference, entry.name, entry.phone, `@${entry.instagram}`, String(entry.tags), entry.email, when.format(entry.createdAt), entry.wonAt ? "Winner" : ""]);
+    const file = buildXlsx([{ name: "Draw entries", widths: [14, 28, 18, 26, 8, 34, 20, 10], numericColumns: [4], rows: [["Reference", "Name", "Mobile", "Instagram", "Tags", "Email", "Entered (Bahrain time)", "Winner"], ...rows] }]);
     return { filename: `${id}-draw-entries.xlsx`, base64: Buffer.from(file).toString("base64") };
   }),
 });

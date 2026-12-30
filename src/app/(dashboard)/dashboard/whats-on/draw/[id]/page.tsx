@@ -46,7 +46,7 @@ export default function DrawEntriesPage() {
   const winners = entries.filter((entry) => entry.wonAt).sort((a, b) => +new Date(b.wonAt!) - +new Date(a.wonAt!));
   const words = search.trim().toLowerCase();
   const digits = words.replace(/\D/g, "");
-  const shown = entries.map((entry, index) => ({ ...entry, number: index + 1 })).filter((entry) => !words || [entry.name, entry.instagram, entry.email].some((text) => text.toLowerCase().includes(words.replace(/^@/, ""))) || (digits.length > 2 && entry.phone.includes(digits)));
+  const shown = entries.filter((entry) => !words || [entry.name, entry.instagram, entry.email, entry.reference].some((text) => text.toLowerCase().includes(words.replace(/^@/, ""))) || (digits.length > 2 && entry.phone.includes(digits)));
 
   return (
     <div className="space-y-8 pb-20">
@@ -79,7 +79,7 @@ export default function DrawEntriesPage() {
           {winners.map((winner, index) => (
             <div key={winner.id} className={cn("theme-panel flex flex-wrap items-center gap-4 rounded-3xl p-5", index ? "opacity-70" : "border-amber-400")}>
               <Trophy className="h-8 w-8 shrink-0 text-amber-500" />
-              <div className="min-w-0 flex-1 basis-56"><p className="text-xs font-bold text-muted-foreground">{index ? "Picked before" : "Winner"} · {bahrain(winner.wonAt!, moment)}</p><p className="text-xl font-black">{winner.name}</p></div>
+              <div className="min-w-0 flex-1 basis-56"><p className="text-xs font-bold text-muted-foreground">{index ? "Picked before" : "Winner"} · {bahrain(winner.wonAt!, moment)}</p><p className="text-xl font-black">{winner.name}</p><p className="font-mono text-sm text-muted-foreground">{winner.reference}</p></div>
               <p className="text-sm"><a dir="ltr" className="font-bold underline-offset-4 hover:underline" href={`tel:${winner.phone}`}>{winner.phone}</a><br /><a className="underline-offset-4 hover:underline" href={`https://www.instagram.com/${winner.instagram}/`} target="_blank" rel="noopener noreferrer">@{winner.instagram}</a></p>
             </div>
           ))}
@@ -87,14 +87,14 @@ export default function DrawEntriesPage() {
           {entries.length ? (
             <div className="space-y-4">
               {winners.length ? null : <TagList id={id} />}
-              <div className="relative max-w-md"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input aria-label="Search entries" placeholder="Search name, mobile, Instagram or email" className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+              <div className="relative max-w-md"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input aria-label="Search entries" placeholder="Search name, mobile, Instagram, email or reference" className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
               <div className="theme-panel overflow-x-auto rounded-3xl">
                 <table className="w-full min-w-[820px] text-left text-sm">
-                  <thead className="text-xs text-muted-foreground"><tr>{["#", "Name", "Mobile", "Instagram", "Tags", "Email", "Entered"].map((title) => <th key={title} scope="col" className="px-4 py-3 font-bold">{title}</th>)}</tr></thead>
+                  <thead className="text-xs text-muted-foreground"><tr>{["Reference", "Name", "Mobile", "Instagram", "Tags", "Email", "Entered"].map((title) => <th key={title} scope="col" className="px-4 py-3 font-bold">{title}</th>)}</tr></thead>
                   <tbody>
                     {shown.map((entry) => (
                       <tr key={entry.id} className="border-t border-border">
-                        <td className="px-4 py-3 text-muted-foreground">{entry.number}</td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-muted-foreground">{entry.reference}</td>
                         <td className="px-4 py-3 font-bold">{entry.name}{entry.wonAt ? <Trophy aria-label="Winner" className="ml-2 inline h-4 w-4 text-amber-500" /> : null}</td>
                         <td className="whitespace-nowrap px-4 py-3">{entry.phone}</td>
                         <td className="px-4 py-3"><a className="underline-offset-4 hover:underline" href={`https://www.instagram.com/${entry.instagram}/`} target="_blank" rel="noopener noreferrer">@{entry.instagram}</a></td>
