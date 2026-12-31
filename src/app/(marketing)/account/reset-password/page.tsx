@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { PASSWORD_HINT, passwordProblem } from "@/lib/password-rule";
 import { usePublicCopy } from "@/lib/use-public-copy";
 import { AuthCard, AuthMessage, authPrimaryButtonClass } from "@/components/auth/auth-card";
 import { PasswordInput } from "@/components/auth/password-input";
@@ -46,10 +47,11 @@ function ResetPasswordContent() {
     const { error: updateError } = await supabase.auth.updateUser({ password });
     if (updateError) {
       const text = updateError.message.toLowerCase();
+      const weakPassword = passwordProblem(updateError);
       setError(
         text.includes("different from the old")
           ? tr("Please choose a password that is different from your old one.")
-          : updateError.message
+          : weakPassword ? tr(weakPassword) : updateError.message
       );
       setLoading(false);
       return;
@@ -104,7 +106,7 @@ function ResetPasswordContent() {
             showLabel={tr("Show password")}
             hideLabel={tr("Hide password")}
           />
-          <p className="text-xs text-slate-500 dark:text-white/50">{tr("At least 8 characters.")}</p>
+          <p className="text-xs text-slate-500 dark:text-white/50">{tr(PASSWORD_HINT)}</p>
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirm-new-password">{tr("Confirm password")}</Label>
