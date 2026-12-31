@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError } from "../../utils";
+import { passwordProblem } from "@/lib/password-rule";
 import { clientIp, tooMany, withinLimit } from "@/server/rate-limit";
 import { createClient } from "@supabase/supabase-js";
 
@@ -37,15 +38,18 @@ export async function POST(request: NextRequest) {
     });
 
     if (signUpError) {
-      console.error("[visitor/register] Supabase createUser error:", signUpError);
-      // Supabase returns this for duplicate emails
+      // Supabase answers 422 for weak passwords as well as for duplicate emails,
+      // so go by the reason, never by the status.
+      const weakPassword = passwordProblem(signUpError);
+      if (weakPassword) return jsonError(weakPassword, 400, "weak_password");
       if (
-        signUpError.message?.toLowerCase().includes("already") ||
-        signUpError.message?.toLowerCase().includes("registered") ||
-        signUpError.status === 422
+        signUpError.code === "user_already_exists" ||
+        signUpError.code === "email_exists" ||
+        signUpError.message?.toLowerCase().includes("already")
       ) {
         return jsonError("An account with this email already exists. Please sign in.", 409, "email_taken");
       }
+      console.error("[visitor/register] Supabase createUser error:", signUpError);
       return jsonError(signUpError.message ?? "Failed to create account", 400, "signup_failed");
     }
 

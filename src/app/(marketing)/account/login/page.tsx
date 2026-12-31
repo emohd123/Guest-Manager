@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { AuthCard, AuthMessage, authInputClass, authPrimaryButtonClass } from "@/components/auth/auth-card";
 import { PasswordInput } from "@/components/auth/password-input";
 import { cn } from "@/lib/utils";
+import { PASSWORD_HINT, passwordProblem } from "@/lib/password-rule";
 import { sanitizeRedirect } from "@/lib/safe-redirect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -86,7 +87,7 @@ function BuyerLoginPageContent() {
           });
 
     if (result.error) {
-      showMessage(friendlyAuthError(result.error.message, tr));
+      showMessage(friendlyAuthError(result.error, tr));
       setLoading(false);
       return;
     }
@@ -268,7 +269,7 @@ function BuyerLoginPageContent() {
             hideLabel={tr("Hide password")}
           />
           {isSignup ? (
-            <p className="text-xs text-slate-500 dark:text-white/50">{tr("At least 8 characters.")}</p>
+            <p className="text-xs text-slate-500 dark:text-white/50">{tr(PASSWORD_HINT)}</p>
           ) : null}
         </div>
         {isSignup ? (
@@ -355,7 +356,8 @@ function FacebookIcon() {
 }
 
 /** Turns Supabase's English error codes into short, friendly sentences. */
-function friendlyAuthError(raw: string, tr: (text: string) => string) {
+function friendlyAuthError(error: { message: string; code?: string }, tr: (text: string) => string) {
+  const raw = error.message;
   const text = raw.toLowerCase();
   if (text.includes("invalid login credentials")) return tr("Wrong email or password. Try again, or tap Forgot password?");
   if (text.includes("email not confirmed")) return tr("Please confirm your email first. Check your inbox for the link we sent.");
@@ -363,7 +365,8 @@ function friendlyAuthError(raw: string, tr: (text: string) => string) {
     return tr("This email already has an account. Sign in instead, or reset your password.");
   }
   if (text.includes("rate limit") || text.includes("too many")) return tr("Too many attempts. Please wait a few minutes and try again.");
-  if (text.includes("password should be")) return tr("Password must be at least 8 characters.");
+  const weakPassword = passwordProblem(error);
+  if (weakPassword) return tr(weakPassword);
   return raw;
 }
 
