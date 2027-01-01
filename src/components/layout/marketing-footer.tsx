@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BrandWordmark } from "@/components/brand/brand-wordmark";
 
+// Bahrain's year, so the server and every visitor agree around New Year.
+const bahrainYear = () => new Date(Date.now() + 3 * 60 * 60 * 1000).getUTCFullYear();
+
 const footerLinks = {
   Marketplace: [
     { name: "Browse Events", href: "/search" },
@@ -89,7 +92,7 @@ export function MarketingFooter() {
 
         <div className="mt-12 flex flex-col items-center justify-between border-t border-slate-200 pt-8 dark:border-slate-800 md:flex-row">
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            &copy; {new Date().getFullYear()} iTicket. {ar ? "جميع الحقوق محفوظة. بدعم من" : "All rights reserved. Powered by"}{" "}
+            &copy; {bahrainYear()} iTicket. {ar ? "جميع الحقوق محفوظة. بدعم من" : "All rights reserved. Powered by"}{" "}
             <a
               href="https://onestoneads.com/"
               target="_blank"

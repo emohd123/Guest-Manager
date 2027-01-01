@@ -41,7 +41,8 @@ export function MarketingNavbar() {
       const start = end / 4;
       const solid = Math.max(0, Math.min(1, (window.scrollY - start) / (end - start)));
       header.style.setProperty("--home-bar", solid.toFixed(3));
-      header.toggleAttribute("data-solid", solid > 0.5);
+      if (solid > 0.5) header.setAttribute("data-solid", "");
+      else header.removeAttribute("data-solid");
     };
     const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
     update();

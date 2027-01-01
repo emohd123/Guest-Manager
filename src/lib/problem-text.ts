@@ -39,7 +39,7 @@ export function areaOf(path: string) {
   return "customer";
 }
 
-/** Not faults of iTicket: a lost connection, a browser add-on, a page that was closed, a notice from Node.js itself. */
+/** Not faults of iTicket: a lost connection, a browser add-on, a page that was closed, a notice from Node.js itself, the Instagram or Facebook app's own browser scripts. */
 export function isNoise(text: string) {
-  return /^\(node:\d+\) (\[\w+\] )?(Experimental|Deprecation)Warning:|ResizeObserver loop|^Script error\.?$|Failed to fetch|Load failed|NetworkError|Network request failed|Network error\. Check|AbortError|aborted|chrome-extension:|moz-extension:|safari-(web-)?extension:|Non-Error promise rejection captured|__firefox__|webkit\.messageHandlers|NEXT_REDIRECT|NEXT_NOT_FOUND|NEXT_HTTP_ERROR|DYNAMIC_SERVER_USAGE/i.test(text);
+  return /^\(node:\d+\) (\[\w+\] )?(Experimental|Deprecation)Warning:|iabjs:\/\/|Java object is gone|ResizeObserver loop|^Script error\.?$|Failed to fetch|Load failed|NetworkError|Network request failed|Network error\. Check|AbortError|aborted|chrome-extension:|moz-extension:|safari-(web-)?extension:|Non-Error promise rejection captured|__firefox__|webkit\.messageHandlers|NEXT_REDIRECT|NEXT_NOT_FOUND|NEXT_HTTP_ERROR|DYNAMIC_SERVER_USAGE/i.test(text);
 }
